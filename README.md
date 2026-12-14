@@ -208,7 +208,15 @@ Field reference:
 
 ### Rust (clap) — built in
 
-`docli::clap_model::from_clap` maps a live `clap::Command` onto the model:
+`docli::clap_model::from_clap` maps a live `clap::Command` onto the model.
+The crate is published as `sc-docli`; its library is imported as `docli`:
+
+```toml
+[dependencies]
+sc-docli = "0.2"   # `use docli::...` in code
+```
+
+For a CLI type that `main` can reach:
 
 ```rust
 use clap::{Parser, CommandFactory};
@@ -224,7 +232,36 @@ fn main() {
 ```
 
 Pipe that JSON into `docli generate` (or write a hidden dump subcommand) and
-regenerate on every release. clap's `possible_values` maps to `choices`,
+regenerate on every release.
+
+When the `Parser` type is private to a binary crate, nothing outside the crate
+can call `Demo::command()`. Make `sc-docli` (and `serde_json`) a
+dev-dependency and write the model from an ignored unit test next to the type:
+
+```rust
+#[cfg(test)]
+mod docli_model {
+    use clap::CommandFactory;
+
+    /// Writes the clap tree as docli's model to the file `DOCLI_MODEL_OUT` names.
+    #[test]
+    #[ignore = "run on demand; needs DOCLI_MODEL_OUT"]
+    fn dump() {
+        let out = std::env::var_os("DOCLI_MODEL_OUT").expect("DOCLI_MODEL_OUT is set");
+        let model = docli::from_clap(&super::Demo::command());
+        let json = serde_json::to_string_pretty(&model).expect("model serializes");
+        std::fs::write(out, json).expect("write model");
+    }
+}
+```
+
+```sh
+DOCLI_MODEL_OUT="$PWD/target/demo.cli-model.json" \
+  cargo test -- --ignored --exact docli_model::dump
+docli generate --input target/demo.cli-model.json --html site/cli
+```
+
+clap's `possible_values` maps to `choices`,
 `value_names` to `value_name`, and `num_args` to `min_values`/`max_values`.
 
 ### Go (cobra) and .NET (System.CommandLine) — short term
