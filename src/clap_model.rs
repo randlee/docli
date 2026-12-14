@@ -25,19 +25,30 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
             .get_long_help()
             .map(ToString::to_string)
             .unwrap_or_default();
+        // A flag (`SetTrue`, `SetFalse`, `Count`, ...) takes no value. clap
+        // still reports a value name for it (derive sets one from the field
+        // name), `true`/`false` as possible values, and, once the command is
+        // built, an implicit default of `false` or `0`. `--help` shows none
+        // of these for a flag, so the model does not carry them either.
+        let takes_values = arg.get_action().takes_values();
         let value_name = arg
             .get_value_names()
+            .filter(|_| takes_values)
             .and_then(|names| names.first())
             .map(ToString::to_string);
         let default_value = arg
             .get_default_values()
             .first()
+            .filter(|_| takes_values)
             .map(|v| v.to_string_lossy().to_string());
-        let choices: Vec<String> = arg
-            .get_possible_values()
-            .into_iter()
-            .map(|v| v.get_name().to_string())
-            .collect();
+        let choices: Vec<String> = if takes_values {
+            arg.get_possible_values()
+                .into_iter()
+                .map(|v| v.get_name().to_string())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let required = arg.is_required_set();
         let num_args = arg.get_num_args();
 
