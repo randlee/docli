@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "usage": "demo send [OPTIONS] --team <TEAM> --subject <SUBJECT> <TO> [MESSAGE]",
+  "options": [{"name": "output", "long": "--output", "default_value": "a-very-long-unbroken-default-value-that-must-wrap-on-a-small-phone-screen", "help": "Output destination"}],
+  "arguments": [{"name": "recipient", "required": true}],
+  "subcommands": []
+}

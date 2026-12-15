@@ -311,6 +311,57 @@ fn templates_validate_every_repo_html_pack() {
 }
 
 #[test]
+fn mobile_layout_rules_render_for_every_pack() {
+    let dir = unique_dir();
+    let model = workspace_fixture("tests/fixtures/mobile/model.json");
+    let usage = "demo send [OPTIONS] --team <TEAM> --subject <SUBJECT> <TO> [MESSAGE]";
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let template = if pack == "default" || pack == "cli-doc" {
+            pack.to_owned()
+        } else {
+            workspace_fixture(&format!("templates/html/{pack}"))
+                .to_string_lossy()
+                .into_owned()
+        };
+        let html = render_template(&dir, &model, &template, &dir.join(pack));
+        assert!(html.contains(usage), "{pack}: long usage missing");
+        assert!(html
+            .contains("a-very-long-unbroken-default-value-that-must-wrap-on-a-small-phone-screen"));
+        if pack == "cli-doc" {
+            assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
+        } else {
+            assert!(html.contains("@media screen and (max-width:760px) {\n  table, tbody, tr, td { display:block; }"), "{pack}: mobile stacking missing");
+            for (index, label) in [
+                "Name",
+                "Short",
+                "Value",
+                "Required",
+                "Default",
+                "Choices",
+                "Description",
+            ]
+            .iter()
+            .enumerate()
+            {
+                assert!(
+                    html.contains(&format!(
+                        "tbody td:nth-child({})::before {{ content:\"{label}\"; }}",
+                        index + 1
+                    )),
+                    "{pack}: label {label} missing"
+                );
+            }
+            if pack != "default" {
+                assert!(
+                    html.contains("#quarto-content { grid-template-columns: minmax(0, 1fr); }"),
+                    "{pack}: mobile grid can overflow"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn generate_disk_extra_packs_render_with_pack_markers() {
     let dir = unique_dir();
     let model = workspace_fixture("fixtures/repos/docli.json");
