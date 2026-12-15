@@ -10,6 +10,14 @@ Release and channel checklists for maintainers are in
 [docs/release-first-crates-io.md](docs/release-first-crates-io.md) and
 [README.sc-publish.md](README.sc-publish.md).
 
+## [Unreleased]
+
+- `docli::from_clap`: a flag that takes no value (`SetTrue`, `SetFalse`,
+  `Count`) no longer gets a `value_name`, a `default_value` or `choices` in the
+  model. clap reports a derived value name, `true`/`false`, and (once the
+  command is built) an implicit `false` or `0` for such flags; `--help` prints
+  none of them. Options that take a value are unchanged.
+
 ## [0.2.0] — 2026-10-14
 
 - Published on crates.io as **`sc-docli`** (the `docli` crate name is owned elsewhere).

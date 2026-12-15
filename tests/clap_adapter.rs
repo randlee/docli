@@ -112,3 +112,55 @@ fn minimal_command_maps_name() {
     let model = from_clap(&cmd);
     assert_eq!(model.name, "test");
 }
+
+#[test]
+fn flag_without_a_value_has_no_value_name_default_or_choices() {
+    use clap::{ArgAction, CommandFactory, Parser};
+
+    #[derive(Parser)]
+    #[command(name = "demo")]
+    struct Demo {
+        /// Print JSON.
+        #[arg(long)]
+        json: bool,
+        /// More output.
+        #[arg(short, long, action = ArgAction::Count)]
+        verbose: u8,
+        /// Turn colour off.
+        #[arg(long = "no-color", action = ArgAction::SetFalse)]
+        color: bool,
+    }
+
+    // Unbuilt, as `Demo::command()` returns it, and built, as clap has it when
+    // it prints help: `build` is what adds the implicit `false` and `0` defaults.
+    let unbuilt = Demo::command();
+    let mut built = Demo::command();
+    built.build();
+
+    for (state, command) in [("unbuilt", &unbuilt), ("built", &built)] {
+        let model = from_clap(command);
+        for name in ["json", "verbose", "color"] {
+            let flag = option(&model, name);
+            assert_eq!(flag.value_name, None, "{state} {name} value_name");
+            assert_eq!(flag.default_value, None, "{state} {name} default_value");
+            assert!(flag.choices.is_empty(), "{state} {name} choices");
+        }
+    }
+}
+
+#[test]
+fn option_with_a_value_keeps_value_name_default_and_choices() {
+    let mut cmd = Command::new("app").arg(
+        Arg::new("format")
+            .long("format")
+            .value_name("FMT")
+            .default_value("json")
+            .value_parser(["json", "yaml"]),
+    );
+    cmd.build();
+    let model = from_clap(&cmd);
+    let format = option(&model, "format");
+    assert_eq!(format.value_name.as_deref(), Some("FMT"));
+    assert_eq!(format.default_value.as_deref(), Some("json"));
+    assert_eq!(format.choices, ["json", "yaml"]);
+}
