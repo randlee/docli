@@ -127,8 +127,9 @@ Each language adapter walks its native command definition and emits CliModel JSO
 - `REQ-DOCLI-RUST-002`: the clap adapter excludes auto-injected
   `--help`/`--version` and the generated `help` subcommand, includes ancestor
   global options on applicable subcommands, and preserves the full command
-  path in `usage`. Building a command before adaptation does not change its
-  model; an application-defined `help` subcommand is retained.
+  path in `usage`. The adapter builds a clone so built and unbuilt commands
+  produce the same model; an application-defined `help` subcommand is retained
+  when help-subcommand support is disabled.
 - `REQ-DOCLI-GO-001` (later): a Go adapter emits the same JSON from a cobra
   command tree, and the Go generator renders that JSON to the shared HTML and
   Markdown.

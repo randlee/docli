@@ -1,12 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- The clap adapter now includes global options on subcommands and produces the
-  same model for built and unbuilt commands, without clap's generated `help`
-  subcommand.
-
-
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
 **`cargo-docli`**. Current version **`0.2.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
@@ -19,6 +12,11 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- `docli::from_clap` builds a clone of the clap command before adapting it, so
+  built and unbuilt inputs produce the same model. Global options are listed on
+  applicable subcommands, clap's generated `help` command is omitted, and an
+  application-defined `help` command is retained when help-subcommand support
+  is disabled.
 - `docli::from_clap`: a flag that takes no value (`SetTrue`, `SetFalse`,
   `Count`) no longer gets a `value_name`, a `default_value` or `choices` in the
   model. clap reports a derived value name, `true`/`false`, and (once the

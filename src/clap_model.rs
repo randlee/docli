@@ -5,32 +5,23 @@
 //! model. Auto-injected `--help`/`--version` plumbing is excluded.
 
 use crate::schema::{ArgumentSpec, CliModel, OptionSpec};
-use clap::{Arg, ArgAction, Command};
+use clap::{Arg, Command};
 
 /// Build a [`CliModel`] from a [`clap::Command`] (typically
 /// `Cli::command()` from a `#[derive(Parser)]` type). The command does not
-/// need to be built first.
+/// need to be built first; adaptation builds a clone so clap's inferred
+/// arguments, inherited settings, and generated subcommands are consistent.
 pub fn from_clap(command: &Command) -> CliModel {
-    from_clap_path(command, command.get_name(), &[])
+    let mut built = command.clone();
+    built.build();
+    from_clap_path(&built, command.get_name())
 }
 
-fn from_clap_path<'a>(command: &'a Command, full_name: &str, ancestors: &[&'a Arg]) -> CliModel {
+fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
 
-    let own_args: Vec<&Arg> = command
-        .get_arguments()
-        .filter(|arg| !is_auto_injected(arg))
-        .collect();
-    let mut args = own_args.clone();
-    args.extend(
-        ancestors
-            .iter()
-            .copied()
-            .filter(|ancestor| !own_args.iter().any(|own| own.get_id() == ancestor.get_id())),
-    );
-
-    for arg in args {
+    for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
         let long = arg.get_long().map(|l| format!("--{l}"));
         let short = arg.get_short().map(|c| format!("-{c}"));
         let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
@@ -63,13 +54,7 @@ fn from_clap_path<'a>(command: &'a Command, full_name: &str, ancestors: &[&'a Ar
             Vec::new()
         };
         let required = arg.is_required_set();
-        // `build()` infers one value for flag actions, so only expose the
-        // explicitly meaningful value range for value-taking options.
-        let num_args = match arg.get_action() {
-            ArgAction::Set | ArgAction::Append => arg.get_num_args(),
-            _ => None,
-        }
-        .filter(|range| range.min_values() != 1 || range.max_values() != 1);
+        let num_args = arg.get_num_args();
 
         // A clap arg with neither long nor short form is positional.
         if long.is_none() && short.is_none() {
@@ -102,22 +87,15 @@ fn from_clap_path<'a>(command: &'a Command, full_name: &str, ancestors: &[&'a Ar
     options.sort_by(|a, b| a.name.cmp(&b.name));
     arguments.sort_by(|a, b| a.name.cmp(&b.name));
 
-    let mut global_args: Vec<&Arg> = ancestors
-        .iter()
-        .copied()
-        .filter(|ancestor| !own_args.iter().any(|own| own.get_id() == ancestor.get_id()))
-        .collect();
-    global_args.extend(own_args.into_iter().filter(|arg| arg.is_global_set()));
-
     let mut subcommands: Vec<CliModel> = command
         .get_subcommands()
         .filter(|c| !c.is_hide_set())
-        // clap has no public generated-subcommand marker. A built command's
-        // injected `help` node is identified by its name while the parent has
-        // help-subcommand support enabled; an app-defined `help` command must
-        // disable that support and is therefore retained.
+        // clap has no public generated-subcommand marker. After building, its
+        // generated `help` node is identified by its name while the parent
+        // has help-subcommand support enabled. An app-defined `help` command
+        // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
-        .map(|c| from_clap_path(c, &format!("{full_name} {}", c.get_name()), &global_args))
+        .map(|c| from_clap_path(c, &format!("{full_name} {}", c.get_name())))
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
 
@@ -139,19 +117,11 @@ fn from_clap_path<'a>(command: &'a Command, full_name: &str, ancestors: &[&'a Ar
         // Force the full command path into the usage line (a subcommand's own
         // `render_usage` would otherwise drop the parent, e.g. `run` vs
         // `demo run`).
-        usage: {
-            let mut built = command.clone().bin_name(full_name);
-            for ancestor in ancestors {
-                if !built
-                    .get_arguments()
-                    .any(|arg| arg.get_id() == ancestor.get_id())
-                {
-                    built = built.arg((*ancestor).clone());
-                }
-            }
-            built.build();
-            built.render_usage().to_string()
-        },
+        usage: command
+            .clone()
+            .bin_name(full_name)
+            .render_usage()
+            .to_string(),
         options,
         arguments,
         subcommands,

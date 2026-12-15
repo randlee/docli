@@ -1,6 +1,6 @@
 //! Acceptance tests for [`docli::from_clap`] (sprint a.4).
 
-use clap::{Arg, Command};
+use clap::{Arg, ArgAction, Command};
 use docli::from_clap;
 
 fn option<'a>(model: &'a docli::CliModel, name: &str) -> &'a docli::OptionSpec {
@@ -163,4 +163,158 @@ fn option_with_a_value_keeps_value_name_default_and_choices() {
     assert_eq!(format.value_name.as_deref(), Some("FMT"));
     assert_eq!(format.default_value.as_deref(), Some("json"));
     assert_eq!(format.choices, ["json", "yaml"]);
+}
+
+#[test]
+fn derived_global_flag_model_is_equal_before_and_after_build() {
+    use clap::{CommandFactory, Parser, Subcommand};
+
+    #[derive(Parser)]
+    #[command(name = "alpha", version = "1")]
+    struct Cli {
+        #[arg(long, global = true)]
+        json: bool,
+        #[command(subcommand)]
+        command: Option<Action>,
+    }
+
+    #[derive(Subcommand)]
+    enum Action {
+        List,
+    }
+
+    let unbuilt = Cli::command();
+    let mut built = Cli::command();
+    built.build();
+
+    let unbuilt_model = from_clap(&unbuilt);
+    let built_model = from_clap(&built);
+    assert_eq!(unbuilt_model, built_model);
+
+    let list = unbuilt_model
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "list")
+        .expect("list subcommand");
+    let json = option(list, "json");
+    assert_eq!(json.long.as_deref(), Some("--json"));
+    assert_eq!(
+        list.options
+            .iter()
+            .filter(|option| option.name == "json")
+            .count(),
+        1
+    );
+    assert!(unbuilt_model
+        .subcommands
+        .iter()
+        .all(|subcommand| subcommand.name != "help"));
+}
+
+#[test]
+fn built_and_unbuilt_models_match_for_inferred_args_and_nested_commands() {
+    let unbuilt = Command::new("alpha")
+        .version("1")
+        .propagate_version(true)
+        .disable_help_subcommand(true)
+        .arg(
+            Arg::new("global")
+                .long("global")
+                .action(ArgAction::SetTrue)
+                .global(true),
+        )
+        .arg(
+            Arg::new("count")
+                .short('v')
+                .action(ArgAction::Count)
+                .global(true),
+        )
+        .arg(Arg::new("pair").long("pair").value_names(["K", "V"]))
+        .arg(Arg::new("zero").long("zero").num_args(0))
+        .subcommand(
+            Command::new("group")
+                // Same id as the root global. clap's local definition wins;
+                // it must not be duplicated in the model.
+                .arg(
+                    Arg::new("global")
+                        .long("child-global")
+                        .action(ArgAction::SetTrue),
+                )
+                .subcommand(Command::new("leaf"))
+                .subcommand(Command::new("help")),
+        )
+        .subcommand(Command::new("nested").subcommand(Command::new("leaf")));
+    let mut built = unbuilt.clone();
+    built.build();
+
+    let unbuilt_model = from_clap(&unbuilt);
+    assert_eq!(unbuilt_model, from_clap(&built));
+
+    let group = unbuilt_model
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "group")
+        .expect("group subcommand");
+    assert_eq!(
+        group
+            .options
+            .iter()
+            .filter(|option| option.name == "global")
+            .count(),
+        1
+    );
+    assert_eq!(
+        option(group, "global").long.as_deref(),
+        Some("--child-global")
+    );
+    let leaf = group
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "leaf")
+        .expect("leaf subcommand");
+    assert_eq!(leaf.version.as_deref(), Some("1"));
+    assert!(group
+        .subcommands
+        .iter()
+        .any(|subcommand| subcommand.name == "help"));
+    assert!(unbuilt_model
+        .subcommands
+        .iter()
+        .all(|subcommand| subcommand.name != "help"));
+
+    let pair = option(&unbuilt_model, "pair");
+    assert_eq!(pair.min_values, Some(2));
+    assert_eq!(pair.max_values, Some(2));
+    let zero = option(&unbuilt_model, "zero");
+    assert_eq!(zero.min_values, Some(0));
+    assert_eq!(zero.max_values, Some(0));
+
+    let nested = unbuilt_model
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "nested")
+        .expect("nested subcommand");
+    assert_eq!(
+        nested
+            .options
+            .iter()
+            .filter(|option| option.name == "global")
+            .count(),
+        1
+    );
+    let nested_leaf = nested
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "leaf")
+        .expect("nested leaf subcommand");
+    assert_eq!(
+        nested_leaf
+            .options
+            .iter()
+            .filter(|option| option.name == "global")
+            .count(),
+        1
+    );
+    assert_eq!(option(nested, "count").long, None);
+    assert_eq!(option(nested_leaf, "count").long, None);
 }

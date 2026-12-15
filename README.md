@@ -209,6 +209,8 @@ Field reference:
 ### Rust (clap) — built in
 
 `docli::clap_model::from_clap` maps a live `clap::Command` onto the model.
+The command need not be built first; global options appear on each applicable
+subcommand, while clap's generated `help` command is omitted.
 The crate is published as `sc-docli`; its library is imported as `docli`:
 
 ```toml
