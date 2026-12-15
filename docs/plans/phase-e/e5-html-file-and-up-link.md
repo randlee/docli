@@ -39,7 +39,7 @@ A single page can be written to an exact path, and the header link's target and 
 | `--no-up-link` | off | off |
 
 - `--no-up-link` with either other flag is `DOCLI.USAGE`. `--up-href` starting with `javascript:` or `data:` (case-insensitive, after trimming) is `DOCLI.USAGE`.
-- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; packs with only breadcrumbs (`quarto-docs`, `fancytree-nav`) get the same `up` link if they render one today, otherwise the PR states that they render none and why. `_skeleton` shows the pattern.
+- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; add the same configurable up link to `quarto-docs` and `fancytree-nav` without replacing their existing breadcrumbs, so all four packs support these flags. `_skeleton` shows the pattern.
 
 ## Out of Scope
 
@@ -52,10 +52,10 @@ A single page can be written to an exact path, and the header link's target and 
 - `--html-file` with `--html`, with `--preview`, or with two inputs: `DOCLI.USAGE`, nothing written.
 - No `up` flags, one input: output byte-identical to the e.4 tip.
 - `--up-href ../../ --up-label Home` renders `<a class="crumb" href="../../">Home</a>`; values are escaped; rejected schemes and flag conflicts are `DOCLI.USAGE`.
-- Multi-input: each page's header link points to the index file; an explicit `--up-href` wins.
+- Multi-input: each page's header link points to the index file in all four packs; an explicit `--up-href` wins, and `--no-index` uses `../`.
 - `--no-up-link`: no `crumb` link in any pack; header still renders (test).
 - README, `docs/templates/AUTHOR.md` (`up`), `REQ-DOCLI-HTML-006`, regenerated `site/cli/`.
 
 ## Required Validation
 
-README gates, plus `scripts/regenerate-site-cli.sh` followed by an empty `git diff`.
+README gates, including the post-commit regeneration stability check.

@@ -58,7 +58,7 @@ A Rust project that only needs `from_clap` and the model types depends on `sc-do
 - `cargo build --no-default-features --lib` succeeds.
 - `cargo tree --no-default-features -e normal` lists none of `minijinja`, `include_dir`, `sha2`, `toml`.
 - `cargo test --no-default-features --lib --test adapter_only` passes.
-- Default `cargo test --no-fail-fast` passes with no test removed: the PR body lists the test count before and after.
+- Default `cargo test --no-fail-fast` has no test removed: the PR body lists the test count before and after and applies the README known-host-failure rule.
 - `cargo install --path . --root <scratch>` installs `docli` and `cargo-docli`.
 - `cargo package --list` still includes the template packs.
 
@@ -67,7 +67,8 @@ A Rust project that only needs `from_clap` and the model types depends on `sc-do
 README gates, plus:
 
 ```text
-cargo tree --no-default-features -e normal | rg -c 'minijinja|include_dir|sha2|toml'   # 0
+cargo tree --no-default-features -e normal > /tmp/docli-adapter-tree.txt
+if rg 'minijinja|include_dir|sha2|toml' /tmp/docli-adapter-tree.txt; then exit 1; fi
 cargo test --no-default-features --lib --test adapter_only
 cargo install --path . --root "$SCRATCH/install" && ls "$SCRATCH/install/bin"
 ```

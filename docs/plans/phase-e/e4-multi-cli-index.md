@@ -33,13 +33,13 @@ One `docli generate` run renders several CLIs into one directory and writes an i
 | `--no-index` | flag | off | Two or more inputs: write pages, no index |
 
 - With one input, `--index-name`, `--index-title`, `--no-index` are `DOCLI.USAGE`.
-- `--dotnet-project` stays single-model and exclusive with `--input`.
+- `--dotnet-project` stays single-model and exclusive with `--input`. Two stdin inputs, an index name containing a path separator, `.` or `..`, and multi-input `--markdown` are `DOCLI.USAGE` before any output is written.
 
 ### Layout (ADR-008)
 
 - One input: `<html>/index.html`, as today.
 - Two or more: `<html>/<slug>.html` per model (`search::slug(CliModel.name)`) and `<html>/<index-name>`.
-- `DOCLI.USAGE`, nothing written, naming both inputs: two models with the same slug; a slug equal to the index file's stem; an empty slug.
+- `DOCLI.USAGE`, nothing written, naming both inputs: two models with the same slug; a page filename equal to the index filename; an empty slug. Name both inputs for duplicate slugs; for the other cases identify the offending input and filename.
 - `--preview` writes the same layout under the preview directory.
 
 ### Index page (operator decision 4)
@@ -53,7 +53,7 @@ One `docli generate` run renders several CLIs into one directory and writes an i
 ### Envelope and `show`
 
 - `GenerateResponse`: additive `pages: [{name, path, bytes, sha256}]` and `index: Option<{path, bytes, sha256}>`; existing single-input fields unchanged in value for one input. Envelope shape changes follow ARCH-RULE-007.
-- `docli show --html <dir>`: if `<dir>/index.html` carries `#docli-site`, report the index and each listed page; otherwise today's behaviour.
+- `docli show --html <dir> [--index-name <FILE_NAME>]` reads the selected bare index name (default `index.html`). If it carries `#docli-site`, report the index and each listed page; otherwise report the selected HTML file as today. Reject invalid index names as `DOCLI.USAGE`; a missing index or listed page is `DOCLI.OUTPUT_NOT_FOUND`.
 
 ## Out of Scope
 
@@ -66,11 +66,12 @@ One `docli generate` run renders several CLIs into one directory and writes an i
 - One input and no new flags: every output file is byte-identical to the e.3 tip (test).
 - Two inputs: three files; each card has name, version, description, usage, one card link, and one link per top-level subcommand; a test resolves every `href` on the index against the written files and their element ids.
 - Index renders in all four packs; `templates validate` fails on a broken `index.html.j2`.
-- Each collision case is `DOCLI.USAGE` and writes nothing (`tests/error_contract.rs`).
+- Each collision, invalid index name, repeated stdin, index flag with one input, and multi-input Markdown case is `DOCLI.USAGE` and writes nothing (`tests/error_contract.rs`).
+- A custom index name and `--no-index` produce the specified file sets; `show --index-name` reads the custom name and reports missing listed pages as `DOCLI.OUTPUT_NOT_FOUND`. Two identical runs produce identical bytes.
 - `show` reports index and pages with matching hashes.
 - The index page works with JavaScript disabled (test checks the links are in the static HTML, not built by script).
 - README "Usage", `docs/templates/AUTHOR.md` (`site`, `index.html.j2`), regenerated `site/cli/`.
 
 ## Required Validation
 
-README gates, plus `scripts/regenerate-site-cli.sh` followed by an empty `git diff`.
+README gates, including the post-commit regeneration stability check.

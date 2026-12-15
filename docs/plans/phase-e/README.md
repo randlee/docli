@@ -79,6 +79,8 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 | e.5 | [e5-html-file-and-up-link.md](e5-html-file-and-up-link.md) | #68, #69 | e.4 |
 | e.6 | [e6-cross-links-see-also.md](e6-cross-links-see-also.md) | #66 | e.4 (e.5 for stack order only) |
 
+The e.0 base includes the `develop` changes from #78 (clap usage parity for built and unbuilt command trees) and #79 (`.gitattributes`). e.3 must preserve the existing usage behavior and tests while adding environment derivation; fixture refreshes start from that base.
+
 The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator **go**). e.3 precedes e.4 because both touch every template pack and the stack order fixes the merge order of those edits.
 
 ## Gates (every implementation sprint, e.2–e.6)
@@ -99,7 +101,7 @@ git diff --check
 
 Sprints that change `dotnet/` (e.3, e.6) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
 
-Sprints that change docli's own CLI or model output (e.3, e.4, e.5, e.6) regenerate `fixtures/repos/docli.json` and `site/cli/` once with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. A regenerated file's diff must be explained line by line in the PR body.
+Sprints that change docli's own CLI or model output (e.3, e.4, e.5, e.6) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
 
 ## Review
 
@@ -111,6 +113,6 @@ After e.6 lands on `integrate/phase-e`, `doc-quality` re-runs the gates on the t
 
 - a model file from `develop` before Phase E (`fixtures/contract/model.json` at the e.0 base) loads and renders with only the embedded-JSON difference of decision 2;
 - `cargo tree --no-default-features -e normal` lists no `minijinja`, `include_dir`, `sha2`, or `toml`;
-- a two-input `generate` into a scratch directory produces pages whose every `href` resolves to a written file and anchor.
+- a two-input `generate` into a scratch directory produces pages whose generated internal CLI and index links resolve to written files and anchors. External URLs and the configurable up link are excluded from that file-and-anchor check.
 
 Then a phase-end docs commit sets the sprint doc statuses and the project-plan row, bumps the crate to 0.3.0, and `integrate/phase-e` merges to `develop`.

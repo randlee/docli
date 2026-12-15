@@ -57,20 +57,20 @@ New context variables, marked "available from Phase E": `site` (e.4), `up` (e.5)
 
 ## Out of Scope
 
-- Any code, test, fixture, or template change
+- Any code, test, fixture, or template change (AUTHOR.md is documentation)
 - Editing sprint docs e.2–e.6 (plan changes go through `plan/phase-e`)
 
 ## Acceptance Criteria
 
-- Every id in the table appears exactly once in `docs/requirements.md` with its closing sprint.
+- Every id in the table has one normative definition in `docs/requirements.md` with its closing sprint; index references may repeat ids. `AUTHOR.md` describes the two contexts and index template consistently with e.4 and e.5.
 - ADR-006, ADR-007, ADR-008 appear in the ADR index table and as sections; ARCH-RULE-011 and ARCH-RULE-012 appear in the rules table.
 - Nothing in either file claims Phase E behaviour as already implemented.
 
 ## Required Validation
 
 ```text
-rg -c 'REQ-DOCLI-(LIB-001|INPUT-00[678]|RUST-003|HTML-01[1-4]|CLI-01[34])' docs/requirements.md
+rg -n 'REQ-DOCLI-(LIB-001|INPUT-00[678]|RUST-003|HTML-01[1-4]|CLI-01[34])' docs/requirements.md  # inspect each normative definition and sprint
 rg -n 'ADR-00[678]|ARCH-RULE-01[12]' docs/architecture.md
 git diff --check
-git diff --name-only origin/integrate/phase-e... | rg -v '^docs/'   # must print nothing
+git diff --name-only origin/integrate/phase-e...  # inspect: only docs/requirements.md, docs/architecture.md, docs/templates/AUTHOR.md
 ```

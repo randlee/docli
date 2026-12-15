@@ -32,6 +32,7 @@ pub struct CliModel {
     pub sections: Sections,
 }
 
+#[derive(Default)]
 #[serde(rename_all = "snake_case")]
 pub struct Sections {
     #[serde(default)] pub environment: Vec<EnvVar>,
@@ -55,7 +56,7 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 
 ### Rendering
 
-- Every bundled pack (`default`, `cli-doc`, `quarto-docs`, `fancytree-nav`) renders non-empty kinds in the detail panel after the options table, in the fixed order Environment, Exit codes, Error codes, as tables. Empty kinds render nothing. Mobile rules from #60 apply to the new tables.
+- Every bundled pack (`default`, `cli-doc`, `quarto-docs`, `fancytree-nav`) renders non-empty kinds in the detail panel after the options table, in the fixed order Environment, Exit codes, Error codes, as tables. Empty kinds render nothing. Mobile rules from #60 apply to the new tables, with labels matching each section's actual columns; do not apply the seven argument-table labels to section cells. Scope the existing argument-table CSS to its own table, and keep desktop and print tables unchanged.
 - `src/render/markdown.rs`: a heading and pipe table per non-empty kind.
 - `src/search.rs`: env names, codes, and meanings are indexed against the command.
 - All content escaped; no HTML/Markdown passthrough.
@@ -80,7 +81,7 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 
 - A model with all three kinds renders all three, in order, in every bundled pack and in Markdown; a test checks each pack.
 - Page search finds a command by an error code and by an env name.
-- `from_clap` on a command with `#[arg(env = "X")]` yields an `environment` entry for `X`; built and unbuilt give the same model (the #67 equality test is extended).
+- `from_clap` on a command with `#[arg(env = "X")]` yields an `environment` entry for `X`; built and unbuilt give the same model (extend the existing usage parity tests from #78, preserving explicit and derived usage and multicall behavior).
 - Malformed sections fail with `DOCLI.INPUT_INVALID` and the documented `details` (tests in `tests/error_contract.rs`).
 - Compatibility tests (a) and (b) pass and fail when, respectively, `#[serde(default)]` is removed or `skip_serializing_if` is added (mutation-checked by the reviewer).
 - docli's page lists every `DOCLI.*` code and exit code; the source-of-truth test fails if a code is added to `contract.rs` only.
@@ -88,4 +89,4 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 
 ## Required Validation
 
-README gates, plus the .NET host gate from Phase D and `scripts/regenerate-site-cli.sh` followed by an empty `git diff`.
+README gates, including the .NET host gate and the post-commit regeneration stability check.

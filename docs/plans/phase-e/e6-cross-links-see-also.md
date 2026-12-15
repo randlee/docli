@@ -36,7 +36,7 @@ pub struct SeeAlso {
 ```
 
 - No `skip_serializing_if`. `from_clap` and the .NET adapter write `"see_also": []`.
-- `DOCLI.INPUT_INVALID` regardless of other flags: `href` together with `cli`/`command`; none of `href`, `cli`, `command`; `href` not starting with `https://` or `http://`.
+- `DOCLI.INPUT_INVALID` regardless of other flags: `href` together with `cli` or a nonempty `command`; neither `href` nor `cli` nor a nonempty `command`; `href` not starting with `https://` or `http://`. A `cli` alone targets that CLI's root. An absent or empty `command` has the same meaning; this matches its defaulted vector representation.
 
 ### Flags
 
@@ -53,7 +53,7 @@ pub struct SeeAlso {
 ### Compatibility
 
 - Extend e.3's ADR-006 tests: the pre-Phase-E model still loads and renders (visible content unchanged); `minimal()` and `from_clap` output contain `"see_also": []`.
-- Without `--cross-links` and with empty `see_also`, visible page output equals the e.5 tip.
+- Without `--cross-links` and with empty `see_also`, visible page output equals the e.5 tip. The contract HTML golden may change only by the embedded new empty keys; Markdown stays unchanged.
 
 ## Out of Scope
 
@@ -69,4 +69,4 @@ pub struct SeeAlso {
 
 ## Required Validation
 
-README gates, plus the .NET host gate from Phase D and `scripts/regenerate-site-cli.sh` followed by an empty `git diff`.
+README gates, including the .NET host gate and the post-commit regeneration stability check.
