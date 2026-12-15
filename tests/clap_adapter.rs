@@ -19,26 +19,41 @@ fn argument<'a>(model: &'a docli::CliModel, name: &str) -> &'a docli::ArgumentSp
         .unwrap_or_else(|| panic!("argument {name:?} not found"))
 }
 
-fn assert_all_usages_match_clap(command: &Command) {
-    fn assert_tree(command: &Command, model: &docli::CliModel) {
-        assert_eq!(
-            model.usage,
-            command.clone().render_usage().to_string(),
-            "usage mismatch for {:?}",
-            command.get_name()
-        );
-        for subcommand in &model.subcommands {
-            let clap_subcommand = command
-                .find_subcommand(&subcommand.name)
-                .unwrap_or_else(|| panic!("clap subcommand {:?} not found", subcommand.name));
-            assert_tree(clap_subcommand, subcommand);
-        }
-    }
+fn help_usage(mut command: Command, argv: &[&str]) -> String {
+    let error = command
+        .try_get_matches_from_mut(argv.iter().copied())
+        .expect_err("--help exits with clap's rendered help");
+    assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
 
+    let help = error.to_string();
+    let mut lines = help.lines();
+    let first = lines
+        .find(|line| line.starts_with("Usage:"))
+        .expect("help contains a Usage line");
+    let mut usage = vec![first];
+    for line in lines {
+        if line.is_empty() || !line.starts_with(' ') {
+            break;
+        }
+        usage.push(line);
+    }
+    usage.join("\n")
+}
+
+fn assert_usage_matches_help(command: Command, argv: &[&str], path: &[&str]) {
+    let model = from_clap(&command);
     let mut built = command.clone();
     built.build();
-    let model = from_clap(command);
-    assert_tree(&built, &model);
+    assert_eq!(model, from_clap(&built), "built and unbuilt model differ");
+    let mut command_model = &model;
+    for name in path {
+        command_model = command_model
+            .subcommands
+            .iter()
+            .find(|subcommand| subcommand.name == *name)
+            .unwrap_or_else(|| panic!("model subcommand {name:?} not found"));
+    }
+    assert_eq!(command_model.usage, help_usage(command, argv));
 }
 
 #[test]
@@ -342,44 +357,95 @@ fn built_and_unbuilt_models_match_for_inferred_args_and_nested_commands() {
 }
 
 #[test]
-fn usage_matches_clap_for_plain_binary_multicall_and_nested_commands() {
-    assert_all_usages_match_clap(&Command::new("alpha").subcommand(Command::new("list")));
+fn usage_matches_actual_clap_help_for_binary_and_multicall_commands() {
+    let plain = Command::new("alpha").subcommand(Command::new("list"));
+    assert_usage_matches_help(plain.clone(), &["alpha", "--help"], &[]);
+    assert_usage_matches_help(plain, &["alpha", "list", "--help"], &["list"]);
 
-    assert_all_usages_match_clap(
-        &Command::new("alpha")
-            .bin_name("alpha-bin")
-            .subcommand(Command::new("list")),
-    );
+    let root_bin_name = Command::new("alpha")
+        .bin_name("alpha-bin")
+        .subcommand(Command::new("list"));
+    assert_usage_matches_help(root_bin_name.clone(), &["alpha-bin", "--help"], &[]);
+    assert_usage_matches_help(root_bin_name, &["alpha-bin", "list", "--help"], &["list"]);
 
-    assert_all_usages_match_clap(
-        &Command::new("alpha")
-            .multicall(true)
-            .subcommand(Command::new("list")),
-    );
+    let subcommand_bin_name =
+        Command::new("alpha").subcommand(Command::new("list").bin_name("list-bin"));
+    assert_usage_matches_help(subcommand_bin_name, &["alpha", "list", "--help"], &["list"]);
 
-    assert_all_usages_match_clap(
-        &Command::new("alpha")
-            .multicall(true)
-            .bin_name("box")
-            .subcommand(Command::new("list")),
-    );
+    let multicall = Command::new("alpha")
+        .multicall(true)
+        .subcommand(Command::new("list"));
+    assert_usage_matches_help(multicall, &["list", "--help"], &["list"]);
 
-    assert_all_usages_match_clap(
-        &Command::new("alpha")
+    let named_multicall = Command::new("alpha")
+        .multicall(true)
+        .bin_name("box")
+        .subcommand(Command::new("list"));
+    assert_usage_matches_help(named_multicall, &["list", "--help"], &["list"]);
+
+    let named_multicall_conflicts = Command::new("alpha")
+        .multicall(true)
+        .bin_name("box")
+        .subcommand(
+            Command::new("g")
+                .args_conflicts_with_subcommands(true)
+                .arg(Arg::new("verbose").long("verbose"))
+                .subcommand(Command::new("generate")),
+        );
+    assert_usage_matches_help(named_multicall_conflicts, &["g", "--help"], &["g"]);
+
+    let empty_name_multicall = Command::new("")
+        .multicall(true)
+        .subcommand(Command::new("list"));
+    assert_usage_matches_help(empty_name_multicall, &["list", "--help"], &["list"]);
+
+    let conflicts = Command::new("g")
+        .args_conflicts_with_subcommands(true)
+        .arg(Arg::new("verbose").long("verbose"))
+        .subcommand(Command::new("generate"));
+    assert_usage_matches_help(conflicts, &["g", "--help"], &[]);
+
+    let multicall_conflicts = Command::new("alpha").multicall(true).subcommand(
+        Command::new("g")
             .args_conflicts_with_subcommands(true)
             .arg(Arg::new("verbose").long("verbose"))
             .subcommand(Command::new("generate")),
     );
-
-    assert_all_usages_match_clap(
-        &Command::new("alpha")
-            .bin_name("alpha-bin")
-            .arg(
-                Arg::new("config")
-                    .long("config")
-                    .value_name("FILE")
-                    .required(true),
-            )
-            .subcommand(Command::new("group").subcommand(Command::new("list"))),
+    assert_usage_matches_help(multicall_conflicts.clone(), &["g", "--help"], &["g"]);
+    assert_usage_matches_help(
+        multicall_conflicts,
+        &["g", "generate", "--help"],
+        &["g", "generate"],
     );
+
+    let nested_multicall = Command::new("alpha")
+        .multicall(true)
+        .bin_name("box")
+        .subcommand(Command::new("list").subcommand(Command::new("nested")));
+    assert_usage_matches_help(
+        nested_multicall,
+        &["list", "nested", "--help"],
+        &["list", "nested"],
+    );
+
+    let nested = Command::new("alpha")
+        .bin_name("alpha-bin")
+        .subcommand(Command::new("group").subcommand(Command::new("list")));
+    assert_usage_matches_help(
+        nested,
+        &["alpha-bin", "group", "list", "--help"],
+        &["group", "list"],
+    );
+}
+
+#[test]
+fn multicall_root_name_does_not_select_a_root_help_command() {
+    let mut command = Command::new("alpha")
+        .multicall(true)
+        .subcommand(Command::new("list"));
+    let error = command
+        .try_get_matches_from_mut(["alpha", "--help"])
+        .expect_err("multicall argv[0] must select an applet");
+
+    assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
 }

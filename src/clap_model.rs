@@ -19,7 +19,25 @@ use clap::{Arg, Command};
 pub fn from_clap(command: &Command) -> CliModel {
     let mut built = command.clone();
     built.build();
-    from_clap_path(&built)
+    let mut model = from_clap_path(&built);
+
+    if built.is_multicall_set() {
+        let root_bin_name = built.get_bin_name().unwrap_or_default();
+        // clap's applet help treats the selected applet as argv[0]. For an
+        // unbuilt command, setting an empty bin name before building reproduces
+        // that usage path. If the input was already built, clap retains its
+        // old usage_name, so normalization also removes the original root
+        // binary name when present.
+        let mut multicall_usage = command.clone().bin_name("");
+        multicall_usage.build();
+        copy_multicall_subcommand_usages(
+            &mut model,
+            &from_clap_path(&multicall_usage),
+            root_bin_name,
+        );
+    }
+
+    model
 }
 
 fn from_clap_path(command: &Command) -> CliModel {
@@ -125,6 +143,60 @@ fn from_clap_path(command: &Command) -> CliModel {
         subcommands,
         extra: serde_json::Map::new(),
     }
+}
+
+fn copy_multicall_subcommand_usages(
+    model: &mut CliModel,
+    usage_model: &CliModel,
+    root_bin_name: &str,
+) {
+    for subcommand in &mut model.subcommands {
+        let Some(usage_subcommand) = usage_model
+            .subcommands
+            .iter()
+            .find(|candidate| candidate.name == subcommand.name)
+        else {
+            continue;
+        };
+        subcommand.usage =
+            normalize_multicall_subcommand_usage(&usage_subcommand.usage, root_bin_name);
+        copy_multicall_subcommand_usages(subcommand, usage_subcommand, root_bin_name);
+    }
+}
+
+fn normalize_multicall_subcommand_usage(usage: &str, root_bin_name: &str) -> String {
+    let mut lines = usage.lines();
+    let first = lines.next().unwrap_or_default();
+    let root_prefix = format!("{root_bin_name} ");
+    let (first, remove_empty_bin_separator) = if let Some(rest) = first.strip_prefix("Usage:  ") {
+        (format!("Usage: {rest}"), true)
+    } else if !root_bin_name.is_empty() {
+        let prefix = format!("Usage: {root_prefix}");
+        if let Some(rest) = first.strip_prefix(&prefix) {
+            (format!("Usage: {rest}"), false)
+        } else {
+            (first.to_string(), false)
+        }
+    } else {
+        (first.to_string(), false)
+    };
+
+    std::iter::once(first)
+        .chain(lines.map(|line| {
+            if remove_empty_bin_separator {
+                line.strip_prefix(' ')
+                    .map_or_else(|| line.to_string(), str::to_string)
+            } else if !root_bin_name.is_empty() {
+                let indent_len = line.chars().take_while(|char| *char == ' ').count();
+                let (indent, rest) = line.split_at(indent_len);
+                rest.strip_prefix(&root_prefix)
+                    .map_or_else(|| line.to_string(), |rest| format!("{indent}{rest}"))
+            } else {
+                line.to_string()
+            }
+        }))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn is_auto_injected(arg: &Arg) -> bool {
