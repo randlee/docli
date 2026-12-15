@@ -22,19 +22,8 @@ pub fn from_clap(command: &Command) -> CliModel {
     let mut model = from_clap_path(&built);
 
     if built.is_multicall_set() {
-        let root_bin_name = built.get_bin_name().unwrap_or_default();
-        // clap's applet help treats the selected applet as argv[0]. For an
-        // unbuilt command, setting an empty bin name before building reproduces
-        // that usage path. If the input was already built, clap retains its
-        // old usage_name, so normalization also removes the original root
-        // binary name when present.
-        let mut multicall_usage = command.clone().bin_name("");
-        multicall_usage.build();
-        copy_multicall_subcommand_usages(
-            &mut model,
-            &from_clap_path(&multicall_usage),
-            root_bin_name,
-        );
+        let root_bin_name = built.get_bin_name().unwrap_or_default().to_string();
+        normalize_multicall_subcommand_usages(&mut model, &built, &root_bin_name);
     }
 
     model
@@ -145,22 +134,23 @@ fn from_clap_path(command: &Command) -> CliModel {
     }
 }
 
-fn copy_multicall_subcommand_usages(
+fn normalize_multicall_subcommand_usages(
     model: &mut CliModel,
-    usage_model: &CliModel,
+    command: &Command,
     root_bin_name: &str,
 ) {
     for subcommand in &mut model.subcommands {
-        let Some(usage_subcommand) = usage_model
-            .subcommands
-            .iter()
-            .find(|candidate| candidate.name == subcommand.name)
+        let Some(usage_subcommand) = command
+            .get_subcommands()
+            .find(|candidate| candidate.get_name() == subcommand.name)
         else {
             continue;
         };
-        subcommand.usage =
-            normalize_multicall_subcommand_usage(&usage_subcommand.usage, root_bin_name);
-        copy_multicall_subcommand_usages(subcommand, usage_subcommand, root_bin_name);
+        if usage_subcommand.get_overridden_usage().is_none() {
+            subcommand.usage =
+                normalize_multicall_subcommand_usage(&subcommand.usage, root_bin_name);
+        }
+        normalize_multicall_subcommand_usages(subcommand, usage_subcommand, root_bin_name);
     }
 }
 
