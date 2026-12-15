@@ -10,7 +10,7 @@ This planning branch does not edit [`docs/requirements.md`](../../requirements.m
 
 ## Source issues
 
-The sprint index maps the six source issues to their closing layers. Issue bodies are input, not authority; operator decisions below govern differences.
+The sprint index maps the six source issues to their closing layers: #71 optional renderer, #70 model sections, #63 multi-CLI index, #68 exact HTML path, #69 configurable up link, and #66 cross-links. Issue bodies are input, not authority; operator decisions below govern differences.
 
 ## Operator decisions (2026-12-15)
 
@@ -27,7 +27,7 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 
 ## Operator clarification (2026-12-15)
 
-**This clarification narrows decision 2(a) above and takes precedence over its unqualified old-JSON sentence.** The operator approved one narrowing of compatibility rule (a): a pre-Phase-E model that already used `sections` or `see_also` with an incompatible shape fails with `DOCLI.INPUT_INVALID` naming the key. Other pre-Phase-E models continue to load, validate and render. No tolerant deserializer is used.
+**This clarification narrows decision 2(a) above and takes precedence over its unqualified old-JSON sentence.** The operator approved one narrowing of compatibility rule (a): a pre-Phase-E model that already used `sections` or `see_also` with an incompatible shape or invalid content fails with `DOCLI.INPUT_INVALID` naming the key. Old models without those keys continue to load, validate and render. No tolerant deserializer is used.
 
 ## Decisions taken in this plan (operator may overrule at review)
 
@@ -50,9 +50,9 @@ The sprint index names the closing layer for each issue.
 - Splitting the adapter into a separate crate (`sc-docli-model`)
 - Making `clap` optional
 - Free-form or rich-text sections; sections on options or arguments
-- Deriving exit or error codes from source code
+- Automatically deriving exit or error codes from arbitrary adapter consumers’ source code (docli supplies its own contract codes from shared declarations)
 - Links to CLIs rendered in a different `generate` run, other than `see_also[].href`
-- A general header navigation with several links
+- General user-configured multi-link header navigation (the e.9 CLI switcher is included)
 - Search across CLIs on the index page
 - A .NET CI job (unchanged from Phase D)
 - crates.io publication of 0.3.0 (a release step after phase end)

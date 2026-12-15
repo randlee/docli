@@ -39,7 +39,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ## Acceptance Criteria
 
-- `git merge-base --is-ancestor origin/develop origin/integrate/phase-e`
+- `git merge-base --is-ancestor origin/develop origin/integrate/phase-e`; verify the integration tip contains the #78 usage-parity and #79 .gitattributes merge commits already present on `origin/develop`.
 - `git ls-tree -r origin/integrate/phase-e --name-only` includes `docs/plans/phase-e/README.md`
 - When worktrees are used, `git worktree list` contains a row whose path ends with `docli-worktrees/integrate/phase-e` and whose branch is `integrate/phase-e`
 
@@ -55,6 +55,7 @@ git branch integrate/phase-e origin/develop
 git push -u origin integrate/phase-e
 git worktree add ../docli-worktrees/integrate/phase-e integrate/phase-e
 git merge-base --is-ancestor origin/develop origin/integrate/phase-e
+git log --oneline origin/integrate/phase-e  # verify #78 and #79 merges are present
 git ls-tree -r origin/integrate/phase-e --name-only | rg '^docs/plans/phase-e/README.md$'
 git worktree list
 ```
@@ -66,6 +67,7 @@ git fetch origin develop integrate/phase-e
 git -C ../docli-worktrees/integrate/phase-e merge origin/develop
 git -C ../docli-worktrees/integrate/phase-e push origin integrate/phase-e
 git merge-base --is-ancestor origin/develop origin/integrate/phase-e
+git log --oneline origin/integrate/phase-e  # verify #78 and #79 merges are present
 git ls-tree -r origin/integrate/phase-e --name-only | rg '^docs/plans/phase-e/README.md$'
 git worktree list
 ```

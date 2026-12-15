@@ -38,7 +38,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - `src/lib.rs`: `cli`, `contract`, `ops`, `render`, `templates` and their re-exports behind `#[cfg(feature = "render")]`. `schema`, `clap_model`, `search` and `from_clap` always available.
 - Any item in `schema`, `clap_model`, or `search` that today reaches into a gated module is moved or split so ARCH-RULE-011 holds. List each such move in the PR body.
 - Tests that use gated modules carry `#![cfg(feature = "render")]` (or `required-features` in `Cargo.toml` `[[test]]` entries). A new test file `tests/adapter_only.rs` exercises `from_clap` → `serde_json` round-trip with no gated module.
-- CI (`.github/workflows/ci.yml`): add an `adapter-only` job on `ubuntu-latest` running `cargo build --no-default-features --lib` and `cargo test --no-default-features --lib --test adapter_only`; retain the existing all-targets CI checks.
+- CI (`.github/workflows/ci.yml`): add an `adapter-only` job as an ubuntu-latest, windows-latest and macos-latest matrix running `cargo build --no-default-features --lib` and `cargo test --no-default-features --lib --test adapter_only`; retain the existing all-targets CI checks.
 - README "Language adapters": the adapter-only dependency line
 
   ```toml
@@ -46,7 +46,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   sc-docli = { version = "0.3", default-features = false }
   ```
 
-  The 0.3 dependency line is usable after the 0.3.0 release. Document the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later, except that old models which used `sections` or `see_also` with an incompatible shape are rejected with `DOCLI.INPUT_INVALID` naming the key.
+  The 0.3 dependency line is usable after the 0.3.0 release. Document the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later, except that old models which used `sections` or `see_also` with an incompatible shape or invalid content will be rejected starting in e.3 for `sections` and e.8 for `see_also` with `DOCLI.INPUT_INVALID` naming the key.
 - CHANGELOG `[Unreleased]` entry.
 
 ## Out of Scope

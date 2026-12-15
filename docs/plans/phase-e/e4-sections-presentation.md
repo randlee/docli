@@ -21,13 +21,18 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - Markdown renders headings and escaped pipe tables; `src/search.rs` indexes environment names, codes and meanings. Escape all content and reject HTML/Markdown passthrough.
 - `src/contract.rs` owns one exhaustive declaration (a macro generating the `ErrorCode` enum, `ErrorCode::ALL`, and metadata/mappings together) and an `EXIT_CODES: &[(i32, &str)]` table used by `exit_code()` and model generation. A new code must be declared in that source, preventing a separate hand-maintained list. Map contract codes to `schema::ErrorCodeSpec` explicitly. A shared docli model-enrichment function is called by both `dump-cli-model` and `gen-fixtures`; test both paths against the contract table, and mutation-check a new declared code appears in the model. Update README and CHANGELOG `[Unreleased]`, regenerate fixture and site.
 
+- Revise e.3 `sections_empty_keys_emit`: keep the same checks for `minimal`, `from_clap`, embedded JSON and dump-model serialization using an explicitly empty fixture model passed through the same serializer function extracted from the dump binary; keep a separate integration test of the real dump binary. Separately assert `dump-cli-model` for docli contains the complete populated contract codes. Do not weaken empty-key checks.
+- Update `docs/templates/AUTHOR.md` with the sections context and mobile table labeling contract; e.3 documents model fields and e.5 has no new pack context.
+
+
 ## Out of Scope
 
 Model and adapter changes (e.3), free-form or rich sections and deriving codes from source.
 
 ## Acceptance Criteria
 
-- Parameterized tests render all kinds in order in all four packs and Markdown; empty kinds are absent. A mobile test checks section labels and width, while desktop and print retain table layout.
+- Parameterized tests render all kinds in order in all four packs and Markdown; empty kinds are absent. A deterministic browser test uses 375px and 1280px viewports plus print media, drives page load without sleeps, checks each section cell label matches its actual header and its table stays inside the viewport; desktop and print retain table layout.
+- The revised empty-model test still asserts all three keys are empty arrays at each emitter, and the docli dump test asserts all contract codes are populated.
 - Search finds a command by environment name and error code; values are escaped. docli's page lists every contract error and exit code, and the shared declaration and both generation paths include a newly declared contract code (mutation-checked).
 
 ## Required Validation

@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Complete #63, `REQ-DOCLI-CLI-013`, `REQ-DOCLI-HTML-012`, and ARCH-RULE-012. Requires e.5.
+Complete #63, `REQ-DOCLI-CLI-013`, `REQ-DOCLI-HTML-012`, and ARCH-RULE-012, including the JS/Rust parity gate. Requires e.5.
 
 ## Deliverables
 
@@ -33,7 +33,7 @@ pub struct RenderContext {
     pub site: Option<SiteNav>,
     pub links: BTreeMap<Vec<String>, Vec<ResolvedLink>>,
 }
-pub struct UpLink { pub href: String, pub label: String }
+pub struct UpLink { pub href: String, pub label: String, pub explicit: bool }
 pub struct SiteNav { pub pages: Vec<SiteNavEntry> }
 pub struct SiteNavEntry { pub name: String, pub file: String, pub current: bool }
 pub struct IndexEntry {
@@ -52,19 +52,22 @@ These return strings only: `ops` owns file writes and envelopes (ARCH-RULE-002/0
 
 - With `--no-index`, `show --html <dir>` reports `DOCLI.OUTPUT_NOT_FOUND` when `index.html` is absent. Per-page `show --html-file` becomes available in e.7; until then callers inspect the files directly.
 
+- Add a shared JSON fixture of command paths and collision cases and deterministic in-crate test `javascript_anchor_parity`: invoke the actual `slug`/`uniqueAnchor` implementations in all five named JS files under Node and compare their results with Rust helpers for every fixture case. Cover nested paths, Unicode, punctuation, empty slug and suffix collisions; test the generated fancytree bundle against its source. Use controlled inputs and a fixed execution order, never timing or sleeps. CI installs Node on all three OS jobs and runs this gate. Add `docs/templates/AUTHOR.md` guidance for pack anchor mirrors and parity. e.9 extends the fixture with cross-link targets.
+
+
 ## Out of Scope
 
 Cross-CLI search; option tables and subcommand descriptions on the index; header up-link defaults (e.7).
 
 ## Acceptance Criteria
 
-- All four packs produce self-contained static cards and links usable without JavaScript; custom index name, no-index, preview, collision and one-input errors are covered. One input with no flags stays byte-identical to e.5.
+- With JavaScript disabled, parse the generated static index in each of the four packs and resolve each card and subcommand href to a generated file and element; verify card data is present without executing scripts. All four packs produce self-contained static cards and links usable without JavaScript; custom index name, no-index, preview, collision and one-input errors are covered. One input with no flags stays byte-identical to e.5.
 - `show` reads default and custom index names and computes sizes and hashes for every listed output; a missing listed page fails. Two identical runs have identical bytes.
 - In-crate `#[cfg(test)]` test `index_anchors_match_search_helpers` compares all rendered page anchors and index hrefs to `anchor_for_path` and `unique_anchor`, including collisions; resolve each generated internal link to a written file and element. Compare page filenames from `ops` and links from `src/templates` to the shared slug helper (ARCH-RULE-012).
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers`.
+Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers` and `cargo test --lib javascript_anchor_parity`; both must pass on each CI OS.
 
 After committing the intended generated changes, run:
 

@@ -55,7 +55,7 @@ Phase D execution is complete on `integrate/phase-d`; phase-end QA merges it to 
 Phase B and Phase D follow [codex-orchestration](../../.claude/skills/codex-orchestration/SKILL.md):
 sprint docs are authoritative for `req-qa` deliverable enumeration.
 
-**Plan authority:** [`docs/plans/phase-d/`](phase-d/README.md) is the planning authority.
+**Plan authority:** [`docs/plans/phase-e/`](phase-e/README.md) is the Phase E planning authority; [`docs/plans/phase-d/`](phase-d/README.md) remains the Phase D authority.
 [`docs/plans/phase-b/`](phase-b/README.md) sprint docs stay the record for Phase B and must be **correct**.
 Merging to **`develop`** is how the team shares the plan; it does **not** freeze it. If the
 plan is wrong, change it on the **planning branch** (re-run **`/plan-hardening`** when the
