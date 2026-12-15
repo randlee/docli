@@ -37,10 +37,10 @@ Docli.CommandLineAdapter.FromCommand produces CliModel JSON and does not call ht
 
 | Layer | Module(s) | Responsibility |
 |-------|-----------|----------------|
-| Operations API | `src/ops.rs`, `src/contract.rs` | Stable integration boundary; I/O, hashing, envelopes; Phase E: `render` feature only |
-| CLI transport | `src/cli.rs` (`#[doc(hidden)]`) | clap argv → ops; not for other crates; Phase E: `render` feature only |
-| Render bytes | `src/render/` | `render(model) -> String`; no I/O, no envelope; Phase E: `render` feature only |
-| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; planned e.6 optional index template and `render_index_pack`; Phase E: `render` feature only |
+| Operations API | `src/ops.rs`, `src/contract.rs` | Stable integration boundary; I/O, hashing, envelopes; Planned (e.2): `render` feature only |
+| CLI transport | `src/cli.rs` (`#[doc(hidden)]`) | clap argv → ops; not for other crates; Planned (e.2): `render` feature only |
+| Render bytes | `src/render/` | `render(model) -> String`; no I/O, no envelope; Planned (e.2): `render` feature only |
+| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; Planned (e.6): optional index template and `render_index_pack`; Planned (e.2): `render` feature only |
 | Search index | `src/search.rs` | `SearchEntry`, `search_index`, `matching_anchors` |
 | Input model | `src/schema.rs` | `CliModel`, `OptionSpec`, `ArgumentSpec` |
 | clap adapter | `src/clap_model.rs` | `from_clap` |
@@ -63,8 +63,8 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
 | [ADR-005](#adr-005--net-emits-climodel-json-rust-renders-html) | .NET emits CliModel JSON; Rust renders HTML | Accepted |
 | [ADR-006](#adr-006--model-additions-are-backward-readable-and-forward-complete) | Model additions are backward-readable and forward-complete | Planned (e.3a–e.8) |
 | [ADR-007](#adr-007--renderer-is-an-optional-default-on-cargo-feature) | Renderer is an optional, default-on cargo feature | Planned (e.2) |
-| [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Planned (e.5–e.6) |
-| [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Planned (e.8–e.9b) |
+| [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Planned (e.5–e.7) |
+| [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Planned (e.7–e.9b) |
 
 ### ADR-001 — Operations are the library boundary
 
@@ -185,7 +185,7 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
 
 **Decision**
 
-- `default` and `cli-doc` are the embedded packs, compiled into the binary
+- “Bundled” means the embedded `default` and `cli-doc` packs. They are compiled into the binary
   with `include_dir`; `cargo install` renders them from embedded bytes without
   reading their directories. The other two in-repo packs, `quarto-docs` and
   `fancytree-nav`, are loaded from disk, not embedded. Each of the four in-repo
@@ -196,9 +196,10 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
   all four in-repo directories and be embedded for `default` and `cli-doc`.
   Validation will compile it when present, and a pack without it will fall
   back to the embedded default template.
-- **Planned 0.3 API (e.5–e.7):** `GenerateRequest.inputs` replaces the
-  single input, `render_pack` accepts render context, and `render_index_pack`
-  returns index bytes. `ops` retains ownership of output writes and envelopes;
+- **Planned 0.3 API:** e.5 replaces the single input with
+  `GenerateRequest.inputs`; e.6 introduces render context for `render_pack`
+  and introduces `render_index_pack`; e.7 extends the request inputs and
+  render context. `ops` retains ownership of output writes and envelopes;
   rendering returns strings only. The template-pack layer above records the
   index-rendering entry point.
 - `templates/html/_skeleton/` is an author starter. It is not a bundled id.
@@ -307,7 +308,7 @@ feature keeps existing installation behavior.
 
 ### ADR-008 — A multi-input run writes a flat site
 
-**Status**: Planned (e.5–e.6)
+**Status**: Planned (e.5–e.7)
 **Requirements**: `REQ-DOCLI-CLI-013`, `REQ-DOCLI-HTML-012`, `REQ-DOCLI-CLI-014`
 
 One input retains `<html>/index.html` and writes no separate index. Two or
@@ -316,13 +317,13 @@ more inputs write `<html>/<slug>.html` per CLI, plus the index at
 inter-page links use bare relative filenames. An index is rendered with the
 selected pack's optional `index.html.j2`; an absent template falls back to
 the embedded default pack. Slug collisions and invalid names fail before
-writing. The public `GenerateRequest.inputs`, context-aware `render_pack`, and
-`render_index_pack` are intentional 0.3 API changes; `ops` owns writes and
-envelopes, and render functions return strings only (ADR-001/004).
+writing. The 0.3 API changes and their sprint ownership are recorded in
+ADR-004; `ops` owns writes and envelopes, and render functions return strings
+only (ADR-001/004).
 
 ### ADR-009 — Cross-link resolution
 
-**Status**: Planned (e.8–e.9b)
+**Status**: Planned (e.7–e.9b)
 **Requirements**: `REQ-DOCLI-INPUT-008`, `REQ-DOCLI-HTML-013`, `REQ-DOCLI-HTML-014`, `REQ-DOCLI-CLI-015`
 
 `ops` resolves targets by exact case-sensitive root model name and shared
@@ -355,7 +356,7 @@ These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
 | **ARCH-RULE-006** | ADR-002 | CLI pages embed `docli-data` and `docli-search`; search JSON comes from `search_index(model)` and the detail panel reads only `docli-data`. Planned e.6 index pages instead embed `docli-site`; planned e.8 CLI data includes the resolved-link projection. `html.rs` must not redefine search types. |
 | **ARCH-RULE-007** | ADR-003 | CLI envelope and error shape changes require `REQ-DOCLI-CLI-*` and creating-ai-clis alignment. |
 | **ARCH-RULE-008** | ADR-001 | Widening `cli` visibility or moving argv parsing into `ops` requires a new ADR and requirements update. |
-| **ARCH-RULE-009** | ADR-004 | Bundled packs are embedded with `include_dir`. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Planned e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
+| **ARCH-RULE-009** | ADR-004 | `default` and `cli-doc` are embedded with `include_dir`; `quarto-docs` and `fancytree-nav` are loaded from disk. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Planned e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
 | **ARCH-RULE-010** | ADR-005 | The `dotnet/` tree may serialize `CliModel` JSON and walk `System.CommandLine`. It must not render HTML or Markdown, embed template packs, or define a second renderer. HTML bytes for that JSON come from the Rust `docli generate` path. arch-qa runs the three ARCH-RULE-010 gate commands listed directly under this table. |
 | **ARCH-RULE-011** | ADR-007 | Planned e.2: `src/schema.rs`, `src/clap_model.rs`, and `src/search.rs` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
 | **ARCH-RULE-012** | ADR-008 | Planned e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |

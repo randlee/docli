@@ -203,7 +203,8 @@ These rules apply to every language implementation.
   extra pack installed under `share/docli/templates`. Copy the starter and
   change `id` before treating it as an installable extra.
 - `REQ-DOCLI-HTML-010`: `docs/templates/AUTHOR.md` documents the ADR-004
-  install layout (bundled packs embedded with `include_dir`;
+  install layout (`default` and `cli-doc` embedded with `include_dir`;
+  `quarto-docs` and `fancytree-nav` loaded from disk;
   `share/docli/templates` holds optional extra packs only) and the b.7
   `theme_schema` object form (`type`, `default`, and `description` on every
   key). `docs/templates/AGENT-PREVIEW.md` discovers `default` and `cli-doc`
@@ -366,7 +367,9 @@ prompts.
     Each template has `id`, `name`, `version`, and `path`. The embedded
     `default` pack is always listed. Its `path` is `embedded:default`. The
     embedded `cli-doc` pack is listed as `embedded:cli-doc`
-    (`REQ-DOCLI-HTML-008`). A pack id that starts with `_`, including
+    (`REQ-DOCLI-HTML-008`). `default` and `cli-doc` are embedded with
+    `include_dir`; the in-repo `quarto-docs` and `fancytree-nav` packs are
+    loaded from disk when selected by path. A pack id that starts with `_`, including
     `_skeleton`, is omitted (`REQ-DOCLI-HTML-009`). Extra
     directories that fail to load are omitted; `validate` reports that failure.
     A missing install root is an empty extra list.
@@ -532,7 +535,7 @@ substitute for those sections.
 | `REQ-DOCLI-HTML-003` | Indented tree, selection, and expand/collapse | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-004` | Detail panel fields for arguments and options | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-005` | Search keeps matching nested commands and ancestors | section 6 | ADR-002 |
-| `REQ-DOCLI-HTML-006` | Default HTML directory is `site/cli` | section 6 | ADR-002 |
+| `REQ-DOCLI-HTML-006` | Default HTML directory is `site/cli`; planned e.7 multi-input up link targets the index | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-007` | Embedded `default` template pack; byte match without `--template` | section 6 | ADR-004 |
 | `REQ-DOCLI-HTML-008` | `cli-doc` pack layout markers, still self-contained | section 6 | ADR-004 |
 | `REQ-DOCLI-HTML-009` | `_skeleton` validates and is omitted from `templates list` | section 6 | ADR-004 |
@@ -546,24 +549,24 @@ substitute for those sections.
 | `REQ-DOCLI-CLI-002` | Envelope version `"1"` with `ok`, `data`, and `error` | section 9 | ADR-003 |
 | `REQ-DOCLI-CLI-003` | Actionable `error` object and stable `DOCLI.*` codes | section 9 | ADR-003 |
 | `REQ-DOCLI-CLI-004` | Exit codes `0`, `2`, `3`, `4`, `1` by outcome | section 9 | ADR-003 |
-| `REQ-DOCLI-CLI-005` | `generate` writes HTML under `--html` (default `site/cli`) | section 9 | ADR-001 |
-| `REQ-DOCLI-CLI-006` | `show` readback of written artifacts | section 9 | ADR-001 |
-| `REQ-DOCLI-CLI-007` | Human output uses only `--json` fields | section 9 | ADR-001 |
+| `REQ-DOCLI-CLI-005` | `generate` writes HTML under `--html` (default `site/cli`) | section 9 | ADR-001, ADR-003 |
+| `REQ-DOCLI-CLI-006` | `show` readback of written artifacts | section 9 | ADR-001, ADR-003 |
+| `REQ-DOCLI-CLI-007` | Human output uses only `--json` fields | section 9 | ADR-001, ADR-003 |
 | `REQ-DOCLI-CLI-008` | Every stable code has `tests/error_contract.rs` coverage | text lands in sprint b.1 (section 9); test closure is sprint b.2 | ADR-003 |
 | `REQ-DOCLI-CLI-009` | `--json` failures are one stdout envelope; human mode uses stderr | text lands in sprint b.1 (section 9); test closure is sprint b.2 (also cited by b.3) | ADR-003 |
 | `REQ-DOCLI-CLI-010` | `cargo docli` matches `docli` exit and stdout on error scenarios | text lands in sprint b.1 (section 9); test closure is sprint b.2 | ADR-003 |
 | `REQ-DOCLI-CLI-011` | `docli templates` list, show, and validate | section 9 | ADR-001 |
 | `REQ-DOCLI-CLI-012` | `generate --template`, `--theme`, and `--preview` | section 9 | ADR-001 |
-| `REQ-DOCLI-LIB-001` | Adapter-only library feature | planned §9.1 (e.2) | ADR-007 |
+| `REQ-DOCLI-LIB-001` | Adapter-only library feature | planned §9.1 (e.2) | ADR-001, ADR-004, ADR-007 |
 | `REQ-DOCLI-INPUT-006` | Model compatibility and complete emission | planned §9.1 (closes e.8; contributions e.3a/e.3b) | ADR-006 |
 | `REQ-DOCLI-INPUT-007` | Fixed sections and validation | planned §9.1 (e.3b) | ADR-006 |
 | `REQ-DOCLI-RUST-003` | clap environment derivation | planned §9.1 (e.3a) | ADR-006 |
-| `REQ-DOCLI-HTML-011` | Render and search sections | planned §9.1 (e.4) | ADR-006 |
-| `REQ-DOCLI-CLI-013` | Multi-input generation and index flags | planned §9.1 (closes e.6; contribution e.5) | ADR-008 |
-| `REQ-DOCLI-HTML-012` | Static summary-card index | planned §9.1 (e.6) | ADR-008 |
-| `REQ-DOCLI-CLI-014` | Exact HTML file path | planned §9.1 (e.7) | ADR-008 |
+| `REQ-DOCLI-HTML-011` | Render and search sections | planned §9.1 (e.4) | ADR-002, ADR-004, ADR-006 |
+| `REQ-DOCLI-CLI-013` | Multi-input generation and index flags | planned §9.1 (closes e.6; contribution e.5) | ADR-001, ADR-008 |
+| `REQ-DOCLI-HTML-012` | Static summary-card index | planned §9.1 (e.6) | ADR-002, ADR-004, ADR-008 |
+| `REQ-DOCLI-CLI-014` | Exact HTML file path | planned §9.1 (e.7) | ADR-001, ADR-008 |
 | `REQ-DOCLI-HTML-013` | Configurable header up link | planned §9.1 (e.7) | ADR-009 |
-| `REQ-DOCLI-INPUT-008` | See-also model and local rendering | planned §9.1 (e.8) | ADR-006, ADR-009 |
-| `REQ-DOCLI-CLI-015` | Input-invalid details variants | planned §9.1 (closes e.9a; contributions e.3b/e.8) | ADR-003 |
-| `REQ-DOCLI-HTML-014` | Cross-CLI links and switcher | planned §9.1 (closes e.9b; contribution e.9a) | ADR-009 |
+| `REQ-DOCLI-INPUT-008` | See-also model and local rendering | planned §9.1 (e.8) | ADR-002, ADR-006, ADR-009 |
+| `REQ-DOCLI-CLI-015` | Input-invalid details variants | planned §9.1 (closes e.9a; contributions e.3b/e.8) | ADR-003, ADR-009 |
+| `REQ-DOCLI-HTML-014` | Cross-CLI links and switcher | planned §9.1 (closes e.9b; contribution e.9a) | ADR-002, ADR-009 |
 | `REQ-DOCLI-DIST-001` | MIT license | section 10 | — |
