@@ -378,6 +378,12 @@ models a browser but is not proof of browser rendering. CI pins Node 22 via
 `actions/setup-node` on the three-OS test matrix. Missing Node fails the test;
 render-gated parity/panel tests do not run in adapter-only builds. e.4 layout
 checks are static CSS and DOM structure checks, not automated viewport rendering.
+The e.6 gates are `cargo test --lib javascript_anchor_parity` and
+`cargo test --lib index_anchors_match_search_helpers`; e.9a adds
+`cargo test --lib cross_links_match_search_helpers`. The stub self-test checks
+its exported supported surface and executes each app script against controlled
+fixtures; unsupported operations throw. See the e.6 sprint for the harness
+and CI ownership.
 
 ## Error contract verification
 
