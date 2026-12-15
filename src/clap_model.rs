@@ -11,13 +11,25 @@ use clap::{Arg, Command};
 /// `Cli::command()` from a `#[derive(Parser)]` type). The command does not
 /// need to be built first; adaptation builds a clone so clap's inferred
 /// arguments, inherited settings, and generated subcommands are consistent.
+///
+/// # Panics
+///
+/// Panics in debug builds if clap's debug assertions reject the command tree
+/// while building the clone, such as when arguments or subcommands conflict.
 pub fn from_clap(command: &Command) -> CliModel {
     let mut built = command.clone();
     built.build();
-    from_clap_path(&built, command.get_name())
+    let mut model = from_clap_path(&built);
+
+    if built.is_multicall_set() {
+        let root_bin_name = built.get_bin_name().unwrap_or_default().to_string();
+        normalize_multicall_subcommand_usages(&mut model, &built, &root_bin_name);
+    }
+
+    model
 }
 
-fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
+fn from_clap_path(command: &Command) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
 
@@ -95,7 +107,7 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
         // has help-subcommand support enabled. An app-defined `help` command
         // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
-        .map(|c| from_clap_path(c, &format!("{full_name} {}", c.get_name())))
+        .map(from_clap_path)
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
 
@@ -114,19 +126,67 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
             .get_after_help()
             .map(ToString::to_string)
             .unwrap_or_default(),
-        // Force the full command path into the usage line (a subcommand's own
-        // `render_usage` would otherwise drop the parent, e.g. `run` vs
-        // `demo run`).
-        usage: command
-            .clone()
-            .bin_name(full_name)
-            .render_usage()
-            .to_string(),
+        usage: command.clone().render_usage().to_string(),
         options,
         arguments,
         subcommands,
         extra: serde_json::Map::new(),
     }
+}
+
+fn normalize_multicall_subcommand_usages(
+    model: &mut CliModel,
+    command: &Command,
+    root_bin_name: &str,
+) {
+    for subcommand in &mut model.subcommands {
+        let Some(usage_subcommand) = command
+            .get_subcommands()
+            .find(|candidate| candidate.get_name() == subcommand.name)
+        else {
+            continue;
+        };
+        if usage_subcommand.get_overridden_usage().is_none() {
+            subcommand.usage =
+                normalize_multicall_subcommand_usage(&subcommand.usage, root_bin_name);
+        }
+        normalize_multicall_subcommand_usages(subcommand, usage_subcommand, root_bin_name);
+    }
+}
+
+fn normalize_multicall_subcommand_usage(usage: &str, root_bin_name: &str) -> String {
+    let mut lines = usage.lines();
+    let first = lines.next().unwrap_or_default();
+    let root_prefix = format!("{root_bin_name} ");
+    let (first, remove_empty_bin_separator) = if let Some(rest) = first.strip_prefix("Usage:  ") {
+        (format!("Usage: {rest}"), true)
+    } else if !root_bin_name.is_empty() {
+        let prefix = format!("Usage: {root_prefix}");
+        if let Some(rest) = first.strip_prefix(&prefix) {
+            (format!("Usage: {rest}"), false)
+        } else {
+            (first.to_string(), false)
+        }
+    } else {
+        (first.to_string(), false)
+    };
+
+    std::iter::once(first)
+        .chain(lines.map(|line| {
+            if remove_empty_bin_separator {
+                line.strip_prefix(' ')
+                    .map_or_else(|| line.to_string(), str::to_string)
+            } else if !root_bin_name.is_empty() {
+                let indent_len = line.chars().take_while(|char| *char == ' ').count();
+                let (indent, rest) = line.split_at(indent_len);
+                rest.strip_prefix(&root_prefix)
+                    .map_or_else(|| line.to_string(), |rest| format!("{indent}{rest}"))
+            } else {
+                line.to_string()
+            }
+        }))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn is_auto_injected(arg: &Arg) -> bool {

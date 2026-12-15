@@ -126,10 +126,21 @@ Each language adapter walks its native command definition and emits CliModel JSO
   `value_names` to `value_name`, and `num_args` to `min_values`/`max_values`.
 - `REQ-DOCLI-RUST-002`: the clap adapter excludes auto-injected
   `--help`/`--version` and the generated `help` subcommand, includes ancestor
-  global options on applicable subcommands, and preserves the full command
-  path in `usage`. The adapter builds a clone so built and unbuilt commands
-  produce the same model; an application-defined `help` subcommand is retained
-  when help-subcommand support is disabled.
+  global options on applicable subcommands, and preserves clap's command path
+  in usage. Usage ordinarily matches clap's `--help` output, including
+  required parent arguments and configured binary names. Known exceptions are
+  `flatten_help` (which changes usage formatting, including a trailing `...`
+  and continuation indentation) and multicall applets with their own
+  `bin_name`. An applet whose name equals the root `bin_name` and an
+  `override_usage` beginning with that name are covered by the adapter's
+  parity handling. Multicall root usage is not a parity guarantee: clap help
+  prints `Usage: <COMMAND>`, while the model keeps the built root usage (for
+  example, `Usage: box <COMMAND>`). clap dispatches `argv[0]` as an applet, so
+  a same-named root applet follows applet help (BusyBox style), and an
+  unmatched root name returns `InvalidSubcommand`.
+  The adapter builds a clone so built and unbuilt commands produce the same
+  model; an application-defined `help` subcommand is retained when
+  help-subcommand support is disabled.
 - `REQ-DOCLI-GO-001` (later): a Go adapter emits the same JSON from a cobra
   command tree, and the Go generator renders that JSON to the shared HTML and
   Markdown.

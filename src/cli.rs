@@ -15,7 +15,11 @@ use crate::ops::{
 };
 
 #[derive(Parser)]
-#[command(version, about = "Language-agnostic CLI documentation generator")]
+#[command(
+    name = "docli",
+    version,
+    about = "Language-agnostic CLI documentation generator"
+)]
 pub struct Cli {
     /// Print only the version `"1"` envelope on stdout.
     #[arg(long, global = true)]
