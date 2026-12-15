@@ -1,6 +1,6 @@
 {
   "name": "docli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Language-agnostic CLI documentation generator",
   "long_description": "",
   "epilogue": "",
@@ -12,15 +12,12 @@
       "short": null,
       "help": "Print only the version `\"1\"` envelope on stdout",
       "long_help": "",
-      "value_name": "JSON",
+      "value_name": null,
       "required": false,
       "default_value": null,
-      "choices": [
-        "true",
-        "false"
-      ],
-      "min_values": null,
-      "max_values": null
+      "choices": [],
+      "min_values": 0,
+      "max_values": 0
     }
   ],
   "arguments": [],
@@ -34,6 +31,19 @@
       "usage": "Usage: docli generate [OPTIONS]",
       "options": [
         {
+          "name": "dotnet_project",
+          "long": "--dotnet-project",
+          "short": null,
+          "help": ".NET export project. Rust runs `docli-dotnet project` and renders that JSON",
+          "long_help": "",
+          "value_name": "CSPROJ",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
           "name": "html",
           "long": "--html",
           "short": null,
@@ -43,21 +53,34 @@
           "required": false,
           "default_value": null,
           "choices": [],
-          "min_values": null,
-          "max_values": null
+          "min_values": 1,
+          "max_values": 1
         },
         {
           "name": "input",
           "long": "--input",
           "short": null,
           "help": "Input CLI-model JSON. Pass `-` to read stdin",
-          "long_help": "",
+          "long_help": "Input CLI-model JSON. Pass `-` to read stdin.\n\nMutually exclusive with a non-stdin file when `--dotnet-project` is set.",
           "value_name": "FILE",
           "required": false,
           "default_value": "-",
           "choices": [],
-          "min_values": null,
-          "max_values": null
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "json",
+          "long": "--json",
+          "short": null,
+          "help": "Print only the version `\"1\"` envelope on stdout",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
         },
         {
           "name": "markdown",
@@ -69,8 +92,47 @@
           "required": false,
           "default_value": null,
           "choices": [],
-          "min_values": null,
-          "max_values": null
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "preview",
+          "long": "--preview",
+          "short": null,
+          "help": "Write index.html under a temporary preview directory instead of --html",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
+          "name": "template",
+          "long": "--template",
+          "short": null,
+          "help": "Bundled template id or pack directory",
+          "long_help": "",
+          "value_name": "ID|PATH",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "theme",
+          "long": "--theme",
+          "short": null,
+          "help": "Theme overrides as a JSON object of strings",
+          "long_help": "",
+          "value_name": "JSON",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
         }
       ],
       "arguments": [],
@@ -94,8 +156,21 @@
           "required": false,
           "default_value": null,
           "choices": [],
-          "min_values": null,
-          "max_values": null
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "json",
+          "long": "--json",
+          "short": null,
+          "help": "Print only the version `\"1\"` envelope on stdout",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
         },
         {
           "name": "markdown",
@@ -107,12 +182,129 @@
           "required": false,
           "default_value": null,
           "choices": [],
-          "min_values": null,
-          "max_values": null
+          "min_values": 1,
+          "max_values": 1
         }
       ],
       "arguments": [],
       "subcommands": []
+    },
+    {
+      "name": "templates",
+      "version": null,
+      "description": "Discover and validate HTML template packs",
+      "long_description": "",
+      "epilogue": "",
+      "usage": "Usage: docli templates [OPTIONS] <COMMAND>",
+      "options": [
+        {
+          "name": "json",
+          "long": "--json",
+          "short": null,
+          "help": "Print only the version `\"1\"` envelope on stdout",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        }
+      ],
+      "arguments": [],
+      "subcommands": [
+        {
+          "name": "list",
+          "version": null,
+          "description": "List the embedded `default` pack and optional extra packs",
+          "long_description": "",
+          "epilogue": "",
+          "usage": "Usage: docli templates list [OPTIONS]",
+          "options": [
+            {
+              "name": "json",
+              "long": "--json",
+              "short": null,
+              "help": "Print only the version `\"1\"` envelope on stdout",
+              "long_help": "",
+              "value_name": null,
+              "required": false,
+              "default_value": null,
+              "choices": [],
+              "min_values": 0,
+              "max_values": 0
+            }
+          ],
+          "arguments": [],
+          "subcommands": []
+        },
+        {
+          "name": "show",
+          "version": null,
+          "description": "Show one pack's manifest, theme schema, and example generate argv",
+          "long_description": "",
+          "epilogue": "",
+          "usage": "Usage: docli templates show [OPTIONS] <TEMPLATE>",
+          "options": [
+            {
+              "name": "json",
+              "long": "--json",
+              "short": null,
+              "help": "Print only the version `\"1\"` envelope on stdout",
+              "long_help": "",
+              "value_name": null,
+              "required": false,
+              "default_value": null,
+              "choices": [],
+              "min_values": 0,
+              "max_values": 0
+            }
+          ],
+          "arguments": [
+            {
+              "name": "template",
+              "help": "Bundled id, installed extra id, or pack directory",
+              "required": true,
+              "default_value": null,
+              "choices": []
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "validate",
+          "version": null,
+          "description": "Check that a pack directory loads and its templates compile",
+          "long_description": "",
+          "epilogue": "",
+          "usage": "Usage: docli templates validate [OPTIONS] <PATH>",
+          "options": [
+            {
+              "name": "json",
+              "long": "--json",
+              "short": null,
+              "help": "Print only the version `\"1\"` envelope on stdout",
+              "long_help": "",
+              "value_name": null,
+              "required": false,
+              "default_value": null,
+              "choices": [],
+              "min_values": 0,
+              "max_values": 0
+            }
+          ],
+          "arguments": [
+            {
+              "name": "path",
+              "help": "Pack directory containing `template.toml`",
+              "required": true,
+              "default_value": null,
+              "choices": []
+            }
+          ],
+          "subcommands": []
+        }
+      ]
     }
   ]
 }
