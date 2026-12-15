@@ -17,11 +17,12 @@ Release and channel checklists for maintainers are in
   applicable subcommands, clap's generated `help` command is omitted, and an
   application-defined `help` command is retained when help-subcommand support
   is disabled.
-- Command and subcommand usage now follows clap's `--help` output, including
-  required parent arguments and configured binary names. Multicall applet
-  usage matches applet help; the root keeps its built usage because clap uses
-  `argv[0]` to select an applet, so passing the root command name with
-  `--help` returns `InvalidSubcommand` instead of root help.
+- Usage normally follows clap's `--help` output, including required parent
+  arguments and configured binary names. Usage can differ with `flatten_help`
+  or when a multicall applet sets its own `bin_name`. For multicall roots, clap
+  help prints `Usage: <COMMAND>` while the model keeps the built root usage;
+  clap dispatches `argv[0]` to applets, including a same-named root applet, and
+  an unmatched root name returns `InvalidSubcommand`.
 - `docli::from_clap`: a flag that takes no value (`SetTrue`, `SetFalse`,
   `Count`) no longer gets a `value_name`, a `default_value` or `choices` in the
   model. clap reports a derived value name, `true`/`false`, and (once the

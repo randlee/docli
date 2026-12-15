@@ -383,6 +383,27 @@ fn usage_matches_actual_clap_help_for_binary_and_multicall_commands() {
         .subcommand(Command::new("list"));
     assert_usage_matches_help(named_multicall, &["list", "--help"], &["list"]);
 
+    let applet_named_like_root_binary = Command::new("alpha")
+        .multicall(true)
+        .bin_name("box")
+        .subcommand(Command::new("box").subcommand(Command::new("list")));
+    assert_usage_matches_help(
+        applet_named_like_root_binary.clone(),
+        &["box", "--help"],
+        &["box"],
+    );
+    assert_usage_matches_help(
+        applet_named_like_root_binary,
+        &["box", "list", "--help"],
+        &["box", "list"],
+    );
+
+    let multicall_override_usage = Command::new("alpha")
+        .multicall(true)
+        .bin_name("box")
+        .subcommand(Command::new("g").override_usage("box g [OPTIONS]"));
+    assert_usage_matches_help(multicall_override_usage, &["g", "--help"], &["g"]);
+
     let named_multicall_conflicts = Command::new("alpha")
         .multicall(true)
         .bin_name("box")
@@ -448,4 +469,5 @@ fn multicall_root_name_does_not_select_a_root_help_command() {
         .expect_err("multicall argv[0] must select an applet");
 
     assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
+    assert!(error.to_string().contains("Usage: <COMMAND>"));
 }
