@@ -42,12 +42,12 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | `REQ-DOCLI-INPUT-007` | `sections` with kinds `environment`, `exit_codes`, `error_codes`; validation | e.3 |
 | `REQ-DOCLI-RUST-003` | `from_clap` fills `environment` from clap `env` | e.3 |
 | `REQ-DOCLI-HTML-011` | Sections render in every bundled pack and in Markdown, and are searchable | e.4 |
-| `REQ-DOCLI-CLI-013` | Repeatable `--input`; `--index-name`, `--index-title`, `--no-index` | e.6 |
+| `REQ-DOCLI-CLI-013` | Repeatable `--input`; flat multi-input generation; index flags `--index-name`, `--index-title`, `--no-index` | e.6 (e.5 implements generation foundation; no closure yet) |
 | `REQ-DOCLI-HTML-012` | Summary-card index page | e.6 |
 | `REQ-DOCLI-CLI-014` | `--html-file` on `generate` and `show` | e.7 |
 | `REQ-DOCLI-HTML-013` | Header link `up` (`--up-href`, `--up-label`, `--no-up-link`) | e.7 |
-| `REQ-DOCLI-INPUT-008` | `see_also` | e.8 |
-| `REQ-DOCLI-HTML-014` | `--cross-links` switcher; unresolved-link reporting; `--strict-links` | e.9 |
+| `REQ-DOCLI-INPUT-008` | `see_also` model, input validation, local/external HTML links and Markdown behavior | e.8 |
+| `REQ-DOCLI-HTML-014` | Other-CLI `see_also` resolution, `--cross-links` switcher, unresolved-link reporting and `--strict-links` | e.9 |
 
 `REQ-DOCLI-HTML-006` gains one sentence: in a multi-input run the default header-link target is the index page (closed by e.7).
 

@@ -61,7 +61,7 @@ A single page can be written to an exact path, and the header link's target and 
 
 ## Required Validation
 
-README gates, including the post-commit regeneration stability check.
+Run the shared implementation gates in [README.md](README.md).
 
 After committing the intended generated changes, run:
 

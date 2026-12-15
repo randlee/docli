@@ -26,10 +26,12 @@ pub struct SeeAlso {
 }
 ```
 
-- No new field skips serialization; `from_clap`, .NET serializer, `docli-dotnet model` and `project` write empty arrays when unknown. Extend e.3 old-model and empty-key tests and the embedded HTML golden; Markdown golden is unchanged for empty links.
+- No new field skips serialization; `from_clap`, .NET serializer, `docli-dotnet model` and `project` write empty arrays when unknown. Extend `tests/phase_e_compat.rs::pre_phase_e_model_loads_and_renders_unchanged` and `tests/phase_e_compat.rs::phase_e_fields_default_and_serialize` and the embedded HTML golden; Markdown golden is unchanged for empty links.
 - Reject `href` together with `cli` or a nonempty command, an entry with neither href nor cli nor nonempty command, and non-http(s) hrefs as `DOCLI.INPUT_INVALID`. A cli alone selects its root; absent and empty command are equivalent.
 - All four packs render a detail-panel See also list after sections, resolving same-CLI commands to anchors and external URLs to URLs. Other-CLI and unresolved targets render escaped plain text in this intermediate layer. Markdown renders internal references as text and external URLs as links. Labels default to full path or URL. Use the shared anchor helpers.
 - Update README model reference, `docs/templates/AUTHOR.md`, CHANGELOG, and regenerated docli fixture/site; .NET model round-trips the field.
+
+- Run both `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` and `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`; both pass with the added fields and the e.3 mutation checks apply.
 
 ## Out of Scope
 
@@ -42,7 +44,7 @@ Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable.
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` and `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`.
 
 After committing the intended generated changes, run:
 

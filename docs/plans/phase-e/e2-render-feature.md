@@ -44,7 +44,7 @@ A Rust project that only needs `from_clap` and the model types depends on `sc-do
   sc-docli = { version = "0.3", default-features = false }
   ```
 
-  and the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later.
+  The 0.3 dependency line is usable after the 0.3.0 release. Document the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later.
 - CHANGELOG `[Unreleased]` entry.
 
 ## Out of Scope

@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Add the repeatable-input and flat page output foundation for #63. Requires e.4. `REQ-DOCLI-CLI-013` closes with e.6 after index support; this layer deliberately does not yet claim #63 complete.
+Add the repeatable-input and flat page output foundation for #63. Requires e.4. This layer closes no requirement id: `REQ-DOCLI-CLI-013` closes with e.6 after index support; this layer deliberately does not yet claim #63 complete.
 
 ## Deliverables
 
