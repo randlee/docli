@@ -11,13 +11,18 @@ use clap::{Arg, Command};
 /// `Cli::command()` from a `#[derive(Parser)]` type). The command does not
 /// need to be built first; adaptation builds a clone so clap's inferred
 /// arguments, inherited settings, and generated subcommands are consistent.
+///
+/// # Panics
+///
+/// Panics in debug builds if clap's debug assertions reject the command tree
+/// while building the clone, such as when arguments or subcommands conflict.
 pub fn from_clap(command: &Command) -> CliModel {
     let mut built = command.clone();
     built.build();
-    from_clap_path(&built, command.get_name())
+    from_clap_path(&built, command.get_name(), built.is_multicall_set())
 }
 
-fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
+fn from_clap_path(command: &Command, full_name: &str, in_multicall: bool) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
 
@@ -95,7 +100,7 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
         // has help-subcommand support enabled. An app-defined `help` command
         // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
-        .map(|c| from_clap_path(c, &format!("{full_name} {}", c.get_name())))
+        .map(|c| from_clap_path(c, &join_command_path(full_name, c.get_name()), in_multicall))
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
 
@@ -117,15 +122,36 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
         // Force the full command path into the usage line (a subcommand's own
         // `render_usage` would otherwise drop the parent, e.g. `run` vs
         // `demo run`).
-        usage: command
-            .clone()
-            .bin_name(full_name)
-            .render_usage()
-            .to_string(),
+        usage: normalize_multicall_usage(
+            command
+                .clone()
+                .bin_name(full_name)
+                .render_usage()
+                .to_string(),
+            in_multicall,
+        ),
         options,
         arguments,
         subcommands,
         extra: serde_json::Map::new(),
+    }
+}
+
+fn join_command_path(parent: &str, child: &str) -> String {
+    if parent.is_empty() {
+        child.to_string()
+    } else {
+        format!("{parent} {child}")
+    }
+}
+
+fn normalize_multicall_usage(usage: String, is_multicall: bool) -> String {
+    if is_multicall {
+        // clap's bin-name construction leaves its separator when a multicall
+        // command has no configured binary name, producing `Usage:  list`.
+        usage.replacen("Usage:  ", "Usage: ", 1)
+    } else {
+        usage
     }
 }
 

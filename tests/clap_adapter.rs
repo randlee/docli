@@ -318,3 +318,42 @@ fn built_and_unbuilt_models_match_for_inferred_args_and_nested_commands() {
     assert_eq!(option(nested, "count").long, None);
     assert_eq!(option(nested_leaf, "count").long, None);
 }
+
+#[test]
+fn subcommand_usage_matches_claps_required_args_and_binary_name() {
+    let command = Command::new("alpha")
+        .bin_name("alpha-bin")
+        .arg(
+            Arg::new("config")
+                .long("config")
+                .value_name("FILE")
+                .required(true),
+        )
+        .subcommand(Command::new("list"));
+
+    let model = from_clap(&command);
+    let list = model
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "list")
+        .expect("list subcommand");
+
+    assert!(list.usage.contains("alpha-bin"), "{}", list.usage);
+    assert!(list.usage.contains("--config <FILE>"), "{}", list.usage);
+}
+
+#[test]
+fn multicall_usage_does_not_have_a_leading_space_before_subcommand() {
+    let command = Command::new("")
+        .multicall(true)
+        .subcommand(Command::new("list"));
+
+    let model = from_clap(&command);
+    let list = model
+        .subcommands
+        .iter()
+        .find(|subcommand| subcommand.name == "list")
+        .expect("list subcommand");
+
+    assert!(!list.usage.contains("Usage:  list"), "{}", list.usage);
+}

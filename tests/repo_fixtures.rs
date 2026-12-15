@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use clap::CommandFactory;
 use docli::CliModel;
 use serde_json::Value;
 
@@ -61,6 +62,17 @@ fn load_model(path: &Path) -> CliModel {
         .unwrap_or_else(|err| panic!("parse fixture {} as CliModel: {err}", path.display()))
 }
 
+fn assert_usage_paths_use_docli(model: &CliModel) {
+    assert!(
+        !model.usage.contains("sc-docli"),
+        "usage path should use docli: {}",
+        model.usage
+    );
+    for subcommand in &model.subcommands {
+        assert_usage_paths_use_docli(subcommand);
+    }
+}
+
 #[test]
 fn repo_fixtures_parse_as_cli_model() {
     for rel in FIXTURES {
@@ -72,6 +84,17 @@ fn repo_fixtures_parse_as_cli_model() {
             path.display()
         );
     }
+}
+
+#[test]
+fn docli_reference_fixture_matches_the_live_cli() {
+    let fixture_path = workspace_root().join("fixtures/repos/docli.json");
+    let fixture = load_model(&fixture_path);
+    let live = docli::from_clap(&docli::cli::Cli::command());
+
+    assert_eq!(fixture, live, "{} is stale", fixture_path.display());
+    assert_eq!(fixture.name, "docli");
+    assert_usage_paths_use_docli(&fixture);
 }
 
 #[test]
