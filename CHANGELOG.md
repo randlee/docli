@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The clap adapter now includes global options on subcommands and produces the
+  same model for built and unbuilt commands, without clap's generated `help`
+  subcommand.
+
+
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
 **`cargo-docli`**. Current version **`0.2.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
