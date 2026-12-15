@@ -43,6 +43,9 @@ cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged
 cargo test --test phase_e_compat phase_e_fields_default_and_serialize
 cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid
 cargo test --lib javascript_anchor_parity
+cargo test --lib javascript_see_also_panel
+cargo test --lib render_projection_drops_reserved_extra
+cargo test --test error_contract see_also_reserved_resolved_href_rejected
 cargo test --lib index_anchors_match_search_helpers
 cargo test --lib cross_links_match_search_helpers
 cargo test --test phase_e_links phase_e_two_input_site_links_resolve

@@ -47,12 +47,12 @@ pub fn render_pack(pack: &Pack, model: &CliModel, theme: &ThemeMap, context: &Re
 pub fn render_index_pack(pack: &Pack, entries: &[IndexEntry], theme: &ThemeMap, title: &str, index: &str) -> Result<String, RenderError>;
 ```
 
-These return strings only: `ops` owns file writes and envelopes (ARCH-RULE-002/009). e.6 introduces the context with optional/default empty fields and `render_index_pack`; e.7 populates `up`; e.8 introduces `ResolvedLink` and populates `links`; e.9b populates `site` and extends resolution. `links` maps root-to-command name paths to vectors in precisely the same order and length as that command’s `model.see_also`; an empty vector means no entries. The snippet is the final target type: introduce only fields and types owned by the current layer, and derive `Default` at e.6. `Pack` stores an optional `index.html.j2` source; loading and `templates validate` compile it when present and the embedded default is the fallback. `ops` owns link resolution and supplies resolved values; templates do not resolve or write files. Link types may be introduced at their owning layers; no stubs claim behavior prematurely.
+These return strings only: `ops` owns file writes and envelopes (ARCH-RULE-002/009). e.6 introduces the context with optional/default empty fields and `render_index_pack`; e.7 populates `up`; e.8 introduces `ResolvedLink` and populates `links`; e.9a extends resolution; e.9b populates `site`. `links` maps root-to-command name paths to vectors in precisely the same order and length as that command’s `model.see_also`; an empty vector means no entries. The snippet is the final target type: introduce only fields and types owned by the current layer, and derive `Default` at e.6. `Pack` stores an optional `index.html.j2` source; loading and `templates validate` compile it when present and the embedded default is the fallback. `ops` owns link resolution and supplies resolved values; templates do not resolve or write files. Link types may be introduced at their owning layers; no stubs claim behavior prematurely.
 
 
 - With `--no-index`, `show --html <dir>` reports `DOCLI.OUTPUT_NOT_FOUND` when `index.html` is absent. Per-page `show --html-file` becomes available in e.7; until then callers inspect the files directly.
 
-- Implement `javascript_anchor_parity` with the e.1 Node 22 `vm` harness: run all five shipped scripts unmodified, feed the shared `#docli-data` cases, and compare observable ids/hrefs to Rust helpers. Fresh contexts reset state; include nested paths, Unicode, punctuation, empty slugs and collisions, and compare the fancytree bundle with source. Missing Node fails, never skips. Provision Node 22 via `actions/setup-node` in the existing three-OS test matrix. e.9a extends fixtures. Document the mirrors in AUTHOR.md.
+- Own the Node/vm harness decision from e.1: implement the in-repo `tests/js/dom-stub.js` stub and shared parity-case fixture, and pin Node 22 using `actions/setup-node` in the existing three-OS test matrix. Implement render-gated `javascript_anchor_parity`: run default, cli-doc, quarto-docs and fancytree `docli-app.js` unmodified with the e.6 stub; compare observable ids/hrefs against authoritative Rust helpers. Fresh contexts reset state; include nested paths, Unicode, punctuation, empty slugs and collisions. Independently assert the shipped fancytree `script.js` ends with `docli-app.js` byte-for-byte; do not execute bundled jQuery/fancytree. Missing Node fails, never skips. e.9a extends fixtures. Document the mirrors in AUTHOR.md.
 
 
 ## Out of Scope
@@ -63,11 +63,12 @@ Cross-CLI search; option tables and subcommand descriptions on the index; header
 
 - With JavaScript disabled, parse the generated static index in each of the four packs and resolve each card and subcommand href to a generated file and element; verify card data is present without executing scripts. All four packs produce self-contained static cards and links usable without JavaScript; custom index name, no-index, preview, collision and one-input errors are covered. One input with no flags stays byte-identical to e.5.
 - `show` reads default and custom index names and computes sizes and hashes for every listed output; a missing listed page fails. Two identical runs have identical bytes.
+- Both in-crate tests `javascript_anchor_parity` and `index_anchors_match_search_helpers` are `#[cfg(feature = "render")]`, so no-default-feature adapter tests neither run them nor require Node.
 - In-crate `#[cfg(test)]` test `index_anchors_match_search_helpers` compares all rendered page anchors and index hrefs to `anchor_for_path` and `unique_anchor`, including collisions; resolve each generated internal link to a written file and element. Compare page filenames from `ops` and links from `src/templates` to the shared slug helper (ARCH-RULE-012).
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers` and `cargo test --lib javascript_anchor_parity`; both must pass on each CI OS.
+Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers` and `cargo test --lib javascript_anchor_parity`; both must pass on each CI OS. In the adapter-only job, with Node unavailable on PATH, run `cargo test --no-default-features --lib --test adapter_only` and capture `cargo test --no-default-features --lib -- --list`; fail if that list contains either render-gated test.
 
 After committing the intended generated changes, run:
 

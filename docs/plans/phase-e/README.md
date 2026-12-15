@@ -81,7 +81,7 @@ The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator
 
 ## Gates (every implementation sprint, e.2–e.9b)
 
-Node 22 on PATH is a test prerequisite for the e.6-and-later JS parity/panel checks; missing Node fails those tests. From the sprint worktree root:
+Node 22 on PATH is a test prerequisite for the e.6-and-later render-enabled JS parity/panel checks; missing Node fails those tests. The no-default-features adapter-only job does not require Node. From the sprint worktree root:
 
 ```text
 cargo fmt --check

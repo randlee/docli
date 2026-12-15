@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Complete `REQ-DOCLI-INPUT-007` and the e.3 contribution to `REQ-DOCLI-INPUT-006` and CLI-015. Requires e.3a. Section presentation remains e.4.
+Complete `REQ-DOCLI-INPUT-007` and the e.3a/e.3b contribution to `REQ-DOCLI-INPUT-006` and CLI-015. Requires e.3a. Section presentation remains e.4.
 
 ## Deliverables
 

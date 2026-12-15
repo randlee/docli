@@ -22,7 +22,7 @@ All deliverables are production-ready within this layer.
 - `--strict-links` applies to one or multiple inputs: unresolved targets produce `DOCLI.INPUT_INVALID` with `error.details: {unresolved_links: [...]}` containing that same array (no typed `kind` or `command_path`) and write nothing. In human mode, print the same unresolved-link diagnostic as in the successful non-strict case. Validate all inputs and resolve all targets before writing. External URL validation remains e.8's rule.
 - Match `SeeAlso.cli` against the exact, case-sensitive root `CliModel.name` before slugging. Duplicate root names are rejected by e.5 as `DOCLI.USAGE` before writes; e.9a adds link-resolution test coverage for that rule; a name equal to the current model targets the same page. An empty command selects that CLI's root anchor. The report `from` is a space-joined full path for display; individual names containing spaces make it ambiguous, so it is not a machine-parseable identifier.
 - Add in-crate `cross_links_match_search_helpers` comparing generated cross-CLI hrefs, anchors and filenames to the shared Rust helpers across packs and collision cases.
-- Update README, `docs/templates/AUTHOR.md` for resolved projection, CHANGELOG, fixture and site. Extend the e.6 JS/Rust parity fixture for cross-CLI targets.
+- Update README, CHANGELOG, fixture and site; e.8 owns the AUTHOR.md resolved-projection introduction. Extend the e.6 JS/Rust parity fixture for cross-CLI targets.
 
 ## Out of Scope
 
@@ -30,7 +30,7 @@ Switcher and `--cross-links` (e.9b), external CLI runs and option/argument links
 
 ## Acceptance Criteria
 
-- Extend e.8’s actual client-side detail-panel test to assert a cross-CLI `resolved_href` read from `#docli-data` renders the expected link in all four packs; extend the JS/Rust anchor parity fixture with cross-link targets.
+- Extend e.8’s `javascript_see_also_panel` test (selecting the command by hash or click) to assert a cross-CLI `resolved_href` read from `#docli-data` renders the expected link in all four packs; extend the JS/Rust anchor parity fixture with cross-link targets.
 - `tests/error_contract.rs` checks `DOCLI.INPUT_INVALID` and `details.unresolved_links` for strict mode, confirms no writes, and checks the human-mode unresolved-link diagnostic matches the non-strict diagnostic.
 - Test single-input success with no unresolved links retains the e.5 envelope exactly and has no unresolved stderr; one unresolved entry adds the field and human-mode diagnostic without adding `pages` or `index`.
 - Unknown CLI or command yields text, successful status, structured report and human stderr; single-input and multi-input `--strict-links` both fail before writing with the documented details.
@@ -38,4 +38,4 @@ Switcher and `--cross-links` (e.9b), external CLI runs and option/argument links
 
 ## Required Validation
 
-Run the shared gates in [README.md](README.md). After committing intentional generated changes, run `scripts/regenerate-site-cli.sh` and `git diff --exit-code -- fixtures/repos/docli.json site/cli/`; the second run must be clean.
+Run the shared gates in [README.md](README.md), plus `cargo test --lib javascript_see_also_panel` and `cargo test --lib cross_links_match_search_helpers`. If `fancytree-nav/docli-app.js` changes, rebuild `script.js` with its build script and verify the bundle tail. After committing intentional generated changes, run `scripts/regenerate-site-cli.sh` and `git diff --exit-code -- fixtures/repos/docli.json site/cli/`; the second run must be clean.
