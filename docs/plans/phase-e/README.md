@@ -52,7 +52,7 @@ The sprint index names the closing layer for each issue.
 - Free-form or rich-text sections; sections on options or arguments
 - Automatically deriving exit or error codes from arbitrary adapter consumers’ source code (docli supplies its own contract codes from shared declarations)
 - Links to CLIs rendered in a different `generate` run, other than `see_also[].href`
-- General user-configured multi-link header navigation (the e.9 CLI switcher is included)
+- General user-configured multi-link header navigation (the e.9b CLI switcher is included)
 - Search across CLIs on the index page
 - A .NET CI job (unchanged from Phase D)
 - crates.io publication of 0.3.0 (a release step after phase end)
@@ -64,22 +64,24 @@ The sprint index names the closing layer for each issue.
 | e.0 | [e0-integrate-branch.md](e0-integrate-branch.md) | Sync develop to integration | plan merged |
 | e.1 | [e1-normative-baselines.md](e1-normative-baselines.md) | Requirements and ADRs | e.0 |
 | e.2 | [e2-render-feature.md](e2-render-feature.md) | #71 | e.1 |
-| e.3 | [e3-model-sections.md](e3-model-sections.md) | #70 model/adapters | e.2 |
-| e.4 | [e4-sections-presentation.md](e4-sections-presentation.md) | #70 presentation | e.3 |
+| e.3a | [e3a-model-adapters.md](e3a-model-adapters.md) | #70 types/adapters | e.2 |
+| e.3b | [e3b-model-validation.md](e3b-model-validation.md) | #70 validation | e.3a |
+| e.4 | [e4-sections-presentation.md](e4-sections-presentation.md) | #70 presentation | e.3b |
 | e.5 | [e5-multi-input.md](e5-multi-input.md) | #63 generation foundation | e.4 |
 | e.6 | [e6-multi-index.md](e6-multi-index.md) | #63 index and show | e.5 |
 | e.7 | [e7-html-file-and-up-link.md](e7-html-file-and-up-link.md) | #68, #69 | e.6 |
 | e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | e.7 |
-| e.9 | [e9-cross-links.md](e9-cross-links.md) | #66 cross-links | e.8 |
-| e.10 | [e10-phase-close.md](e10-phase-close.md) | Phase-end QA and close | e.9 |
+| e.9a | [e9a-cross-resolution.md](e9a-cross-resolution.md) | #66 resolution/strict | e.8 |
+| e.9b | [e9b-cli-switcher.md](e9b-cli-switcher.md) | #66 switcher | e.9a |
+| e.10 | [e10-phase-close.md](e10-phase-close.md) | Phase-end QA and close | e.9b |
 
-The e.0 base includes the `develop` changes from #78 (clap usage parity for built and unbuilt command trees) and #79 (`.gitattributes`). e.3 must preserve the existing usage behavior and tests while adding environment derivation; fixture refreshes start from that base.
+The e.0 base includes the `develop` changes from #78 (clap usage parity for built and unbuilt command trees) and #79 (`.gitattributes`). e.3a must preserve the existing usage behavior and tests while adding environment derivation; fixture refreshes start from that base.
 
 The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator **go**). Each layer depends on the preceding layer; partial foundation layers explicitly identify what remains open.
 
-## Gates (every implementation sprint, e.2–e.9)
+## Gates (every implementation sprint, e.2–e.9b)
 
-From the sprint worktree root:
+Node 22 on PATH is a test prerequisite for the e.6-and-later JS parity/panel checks; missing Node fails those tests. From the sprint worktree root:
 
 ```text
 cargo fmt --check
@@ -93,9 +95,9 @@ git diff --check
 
 `cargo build --no-default-features --lib` applies from e.2 onward (e.2 creates the feature).
 
-Sprints that change `dotnet/` (e.3, e.8) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
+Sprints that change `dotnet/` (e.3a, e.8) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
 
-Sprints that change docli's own CLI or model output (e.3–e.10) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
+Sprints that change docli's own CLI or model output (e.3a–e.10) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
 
 Documentation ownership: e.1 alone owns requirements and architecture (including the `REQ-DOCLI-HTML-006` amendment); feature sprints own their respective `docs/templates/AUTHOR.md` sections and README/CHANGELOG updates. Later sprints check the e.1 baseline against implementation and resolve discrepancies through the plan, rather than duplicating the deliverable.
 

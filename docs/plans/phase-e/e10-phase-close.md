@@ -11,13 +11,13 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-After e.9 and independent review, prepare and verify the Phase E release and integrate it to `develop`. Publication is separate.
+After e.9b and independent review, prepare and verify the Phase E release and integrate it to `develop`. Publication is separate.
 
 ## Deliverables
 
 Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
 
-1. At integration tip **T** after e.9, independent `doc-quality` runs the pre-release commands below and the Phase D .NET host gate on a host with the pinned SDK; record exact T, command outputs and failures. Failure or unavailable required host leaves the layer open.
+1. At integration tip **T** after e.9b, independent `doc-quality` runs the pre-release commands below and the Phase D .NET host gate on a host with the pinned SDK; record exact T, command outputs and failures. Failure or unavailable required host leaves the layer open.
 2. From T, prepare the release commit on `feature/phase-e-e10-phase-close`: bump the crate to 0.3.0, move Phase E CHANGELOG entries to a dated release section, and update Phase E sprint statuses and the project-plan row. Run `scripts/regenerate-site-cli.sh` after the bump and include the resulting `fixtures/repos/docli.json` and `site/cli/` in the release commit; review their expected version changes. Review and merge this feature branch into `integrate/phase-e`. Record the resulting integration revision **R**. The phase-end PR has head `integrate/phase-e` at R and base `develop`.
 3. Independently rerun the full commands below and .NET host gate at R, after the release commit is integrated, and record R and outputs in the phase-end PR. Merge that PR only after required checks pass. Record its final merge revision **M**, check out M in a separate worktree, rerun the post-merge commands below, and record M and outputs. A failure at M keeps closeout open until corrected and reverified.
 
@@ -52,7 +52,7 @@ if rg 'minijinja|include_dir|sha2|toml' "$scratch/tree.txt"; then exit 1; fi
 git diff --check
 ```
 
-The `rg` check must print nothing. At T and R also run the e.3 and e.8 required host gates from [Phase D](../phase-d/README.md), with the pinned SDK; paste results. At R, review the release commit and its diff, including both regenerated paths. Run `scripts/regenerate-site-cli.sh` again at R and `git diff --exit-code -- fixtures/repos/docli.json site/cli/`; the second run must leave no changes.
+The `rg` check must print nothing. At T and R also run the e.3a and e.8 required host gates from [Phase D](../phase-d/README.md), with the pinned SDK; paste results. At R, review the release commit and its diff, including both regenerated paths. Run `scripts/regenerate-site-cli.sh` again at R and `git diff --exit-code -- fixtures/repos/docli.json site/cli/`; the second run must leave no changes.
 
 At M, in its separate worktree, run all commands below; each must exit zero. Record the exact M and results in the phase-end PR or its linked closeout record.
 

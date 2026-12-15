@@ -48,7 +48,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ## Out of Scope
 
-- General user-configured multi-link header navigation; checking the target exists (the e.9 CLI switcher remains in scope)
+- General user-configured multi-link header navigation; checking the target exists (the e.9b CLI switcher remains in scope)
 - `--html-file` for multi-input runs
 
 ## Acceptance Criteria

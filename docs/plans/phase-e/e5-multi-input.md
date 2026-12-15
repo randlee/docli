@@ -28,7 +28,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ## Out of Scope
 
-Index flags and page, index template contexts and index readback (e.6); page-to-page navigation (e.8/e.9).
+Index flags and page, index template contexts and index readback (e.6); page-to-page navigation (e.8/e.9a/e.9b).
 
 ## Acceptance Criteria
 

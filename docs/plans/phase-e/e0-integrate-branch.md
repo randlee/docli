@@ -55,7 +55,8 @@ git branch integrate/phase-e origin/develop
 git push -u origin integrate/phase-e
 git worktree add ../docli-worktrees/integrate/phase-e integrate/phase-e
 git merge-base --is-ancestor origin/develop origin/integrate/phase-e
-git log --oneline origin/integrate/phase-e  # verify #78 and #79 merges are present
+git merge-base --is-ancestor 36b9a7f origin/integrate/phase-e  # #78
+git merge-base --is-ancestor edca02c origin/integrate/phase-e  # #79
 git ls-tree -r origin/integrate/phase-e --name-only | rg '^docs/plans/phase-e/README.md$'
 git worktree list
 ```
@@ -67,7 +68,8 @@ git fetch origin develop integrate/phase-e
 git -C ../docli-worktrees/integrate/phase-e merge origin/develop
 git -C ../docli-worktrees/integrate/phase-e push origin integrate/phase-e
 git merge-base --is-ancestor origin/develop origin/integrate/phase-e
-git log --oneline origin/integrate/phase-e  # verify #78 and #79 merges are present
+git merge-base --is-ancestor 36b9a7f origin/integrate/phase-e  # #78
+git merge-base --is-ancestor edca02c origin/integrate/phase-e  # #79
 git ls-tree -r origin/integrate/phase-e --name-only | rg '^docs/plans/phase-e/README.md$'
 git worktree list
 ```

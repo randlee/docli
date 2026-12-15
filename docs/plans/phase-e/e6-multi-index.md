@@ -24,7 +24,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - `GenerateResponse.index` from e.5 contains the real index path/size/hash, and `outputs` reports it after pages. `show --html <dir> [--index-name <FILE_NAME>]` reads that file, reports computed byte counts and SHA-256 for it and all listed pages if `#docli-site` exists, otherwise reports the selected HTML file; it does not compare against stored hashes; reject invalid names and report missing index or page as `DOCLI.OUTPUT_NOT_FOUND`. For example the existing show envelope's `data.artifacts` contains `[{"kind":"index","path":"site/cli/index.html","bytes":123,"sha256":"..."},{"kind":"html","path":"site/cli/alpha.html","bytes":456,"sha256":"..."}]`.
 - Update README, `docs/templates/AUTHOR.md` (`site`, `index.html.j2`), CHANGELOG and regenerated docli fixture/site.
 
-- Template boundary (e.6 adds the index entry point; e.7/e.9 extend context):
+- Template boundary (e.6 adds the index entry point; e.7/e.9b extend context):
 
 ```rust
 #[derive(Default)]
@@ -47,12 +47,12 @@ pub fn render_pack(pack: &Pack, model: &CliModel, theme: &ThemeMap, context: &Re
 pub fn render_index_pack(pack: &Pack, entries: &[IndexEntry], theme: &ThemeMap, title: &str, index: &str) -> Result<String, RenderError>;
 ```
 
-These return strings only: `ops` owns file writes and envelopes (ARCH-RULE-002/009). e.6 introduces the context with optional/default empty fields and `render_index_pack`; e.7 populates `up`; e.8 introduces `ResolvedLink` and populates `links`; e.9 populates `site` and extends resolution. `links` maps root-to-command name paths to vectors in precisely the same order and length as that command’s `model.see_also`; an empty vector means no entries. The snippet is the final target type: introduce only fields and types owned by the current layer, and derive `Default` at e.6. `Pack` stores an optional `index.html.j2` source; loading and `templates validate` compile it when present and the embedded default is the fallback. `ops` owns link resolution and supplies resolved values; templates do not resolve or write files. Link types may be introduced at their owning layers; no stubs claim behavior prematurely.
+These return strings only: `ops` owns file writes and envelopes (ARCH-RULE-002/009). e.6 introduces the context with optional/default empty fields and `render_index_pack`; e.7 populates `up`; e.8 introduces `ResolvedLink` and populates `links`; e.9b populates `site` and extends resolution. `links` maps root-to-command name paths to vectors in precisely the same order and length as that command’s `model.see_also`; an empty vector means no entries. The snippet is the final target type: introduce only fields and types owned by the current layer, and derive `Default` at e.6. `Pack` stores an optional `index.html.j2` source; loading and `templates validate` compile it when present and the embedded default is the fallback. `ops` owns link resolution and supplies resolved values; templates do not resolve or write files. Link types may be introduced at their owning layers; no stubs claim behavior prematurely.
 
 
 - With `--no-index`, `show --html <dir>` reports `DOCLI.OUTPUT_NOT_FOUND` when `index.html` is absent. Per-page `show --html-file` becomes available in e.7; until then callers inspect the files directly.
 
-- Add a shared JSON fixture of command paths and collision cases and deterministic in-crate test `javascript_anchor_parity`: invoke the actual `slug`/`uniqueAnchor` implementations in all five named JS files under Node and compare their results with Rust helpers for every fixture case. Cover nested paths, Unicode, punctuation, empty slug and suffix collisions; test the generated fancytree bundle against its source. Use controlled inputs and a fixed execution order, never timing or sleeps. CI installs Node on all three OS jobs and runs this gate. Add `docs/templates/AUTHOR.md` guidance for pack anchor mirrors and parity. e.9 extends the fixture with cross-link targets.
+- Implement `javascript_anchor_parity` with the e.1 Node 22 `vm` harness: run all five shipped scripts unmodified, feed the shared `#docli-data` cases, and compare observable ids/hrefs to Rust helpers. Fresh contexts reset state; include nested paths, Unicode, punctuation, empty slugs and collisions, and compare the fancytree bundle with source. Missing Node fails, never skips. Provision Node 22 via `actions/setup-node` in the existing three-OS test matrix. e.9a extends fixtures. Document the mirrors in AUTHOR.md.
 
 
 ## Out of Scope

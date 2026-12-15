@@ -52,7 +52,7 @@ Planning and execution **do not run as two phases**; they are two **merge target
 
 Phase D execution is complete on `integrate/phase-d`; phase-end QA merges it to `develop`. Phase B remains the execution record for templating. HTML templating is **b.7–b.10** inside Phase B. [phase-c/README.md](phase-c/README.md) is a retired redirect: there is no Phase C release and no `integrate/phase-c` branch.
 
-Phase B and Phase D follow [codex-orchestration](../../.claude/skills/codex-orchestration/SKILL.md):
+Phases B, D and E follow [codex-orchestration](../../.claude/skills/codex-orchestration/SKILL.md):
 sprint docs are authoritative for `req-qa` deliverable enumeration.
 
 **Plan authority:** [`docs/plans/phase-e/`](phase-e/README.md) is the Phase E planning authority; [`docs/plans/phase-d/`](phase-d/README.md) remains the Phase D authority.
@@ -62,7 +62,7 @@ plan is wrong, change it on the **planning branch** (re-run **`/plan-hardening`*
 edit is material), merge to **`develop`** again, and **`develop` → `integrate/phase-<N>`** if
 execution already started.
 
-**`/plan-hardening`** runs on the **planning branch**, not on `develop` or `integrate/phase-b`.
+**`/plan-hardening`** runs on the **planning branch**, not on `develop` or any integration branch.
 **Go** means execute against the **current correct plan**, not “plan was merged once.”
 
 ## Sprint index
@@ -102,11 +102,13 @@ Phase E authority is [phase-e/README.md](phase-e/README.md).
 | e.0 | [e0-integrate-branch.md](phase-e/e0-integrate-branch.md) | `integrate/phase-e` | `../docli-worktrees/integrate/phase-e` |
 | e.1 | [e1-normative-baselines.md](phase-e/e1-normative-baselines.md) | `feature/phase-e-e1-baselines` | `../docli-worktrees/feature/phase-e-e1-baselines` |
 | e.2 | [e2-render-feature.md](phase-e/e2-render-feature.md) | `feature/phase-e-e2-render-feature` | `../docli-worktrees/feature/phase-e-e2-render-feature` |
-| e.3 | [e3-model-sections.md](phase-e/e3-model-sections.md) | `feature/phase-e-e3-model-sections` | `../docli-worktrees/feature/phase-e-e3-model-sections` |
+| e.3a | [e3a-model-adapters.md](phase-e/e3a-model-adapters.md) | `feature/phase-e-e3a-model-adapters` | `../docli-worktrees/feature/phase-e-e3a-model-adapters` |
+| e.3b | [e3b-model-validation.md](phase-e/e3b-model-validation.md) | `feature/phase-e-e3b-model-validation` | `../docli-worktrees/feature/phase-e-e3b-model-validation` |
 | e.4 | [e4-sections-presentation.md](phase-e/e4-sections-presentation.md) | `feature/phase-e-e4-sections-presentation` | `../docli-worktrees/feature/phase-e-e4-sections-presentation` |
 | e.5 | [e5-multi-input.md](phase-e/e5-multi-input.md) | `feature/phase-e-e5-multi-input` | `../docli-worktrees/feature/phase-e-e5-multi-input` |
 | e.6 | [e6-multi-index.md](phase-e/e6-multi-index.md) | `feature/phase-e-e6-multi-index` | `../docli-worktrees/feature/phase-e-e6-multi-index` |
 | e.7 | [e7-html-file-and-up-link.md](phase-e/e7-html-file-and-up-link.md) | `feature/phase-e-e7-html-file-up-link` | `../docli-worktrees/feature/phase-e-e7-html-file-up-link` |
 | e.8 | [e8-see-also.md](phase-e/e8-see-also.md) | `feature/phase-e-e8-see-also` | `../docli-worktrees/feature/phase-e-e8-see-also` |
-| e.9 | [e9-cross-links.md](phase-e/e9-cross-links.md) | `feature/phase-e-e9-cross-links` | `../docli-worktrees/feature/phase-e-e9-cross-links` |
+| e.9a | [e9a-cross-resolution.md](phase-e/e9a-cross-resolution.md) | `feature/phase-e-e9a-cross-resolution` | `../docli-worktrees/feature/phase-e-e9a-cross-resolution` |
+| e.9b | [e9b-cli-switcher.md](phase-e/e9b-cli-switcher.md) | `feature/phase-e-e9b-cli-switcher` | `../docli-worktrees/feature/phase-e-e9b-cli-switcher` |
 | e.10 | [e10-phase-close.md](phase-e/e10-phase-close.md) | `feature/phase-e-e10-phase-close` | `../docli-worktrees/feature/phase-e-e10-phase-close` |
