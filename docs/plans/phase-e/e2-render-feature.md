@@ -1,0 +1,73 @@
+---
+id: e.2
+title: Renderer as an optional default-on cargo feature
+status: planned
+branch: feature/phase-e-e2-render-feature
+worktree: ../docli-worktrees/feature/phase-e-e2-render-feature
+target: integrate/phase-e
+---
+
+# Sprint e.2 — Renderer as an optional default-on cargo feature
+
+## Goal
+
+A Rust project that only needs `from_clap` and the model types depends on `sc-docli` with `default-features = false` and pulls no renderer dependencies. Default builds, `cargo install sc-docli`, and existing dependents are unchanged.
+
+## Closes
+
+#71, `REQ-DOCLI-LIB-001`, ARCH-RULE-011 gate.
+
+## Hard Dependencies
+
+- e.1 — ADR-007 and ARCH-RULE-011 are written.
+
+## Deliverables
+
+- `Cargo.toml`:
+
+  ```toml
+  [features]
+  default = ["render"]
+  render = ["dep:include_dir", "dep:minijinja", "dep:sha2", "dep:toml"]
+  gen-fixtures = []
+  ```
+
+  `include_dir`, `minijinja`, `sha2`, `toml` become `optional = true`. `docli`, `cargo-docli`, `dump-cli-model` get `required-features = ["render"]`. `gen-fixtures` keeps its feature and also requires `render` if it renders.
+- `src/lib.rs`: `cli`, `contract`, `ops`, `render`, `templates` and their re-exports behind `#[cfg(feature = "render")]`. `schema`, `clap_model`, `search` and `from_clap` always available.
+- Any item in `schema`, `clap_model`, or `search` that today reaches into a gated module is moved or split so ARCH-RULE-011 holds. List each such move in the PR body.
+- Tests that use gated modules carry `#![cfg(feature = "render")]` (or `required-features` in `Cargo.toml` `[[test]]` entries). A new test file `tests/adapter_only.rs` exercises `from_clap` → `serde_json` round-trip with no gated module.
+- CI (`.github/workflows/ci.yml`): one step or job runs `cargo build --no-default-features --lib` and `cargo test --no-default-features --lib --test adapter_only`.
+- README "Language adapters": the adapter-only dependency line
+
+  ```toml
+  [dev-dependencies]
+  sc-docli = { version = "0.3", default-features = false }
+  ```
+
+  and the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later.
+- CHANGELOG `[Unreleased]` entry.
+
+## Out of Scope
+
+- A separate model crate; making `clap` optional
+- Any model field (e.3)
+- Publishing
+
+## Acceptance Criteria
+
+- `cargo build --no-default-features --lib` succeeds.
+- `cargo tree --no-default-features -e normal` lists none of `minijinja`, `include_dir`, `sha2`, `toml`.
+- `cargo test --no-default-features --lib --test adapter_only` passes.
+- Default `cargo test --no-fail-fast` passes with no test removed: the PR body lists the test count before and after.
+- `cargo install --path . --root <scratch>` installs `docli` and `cargo-docli`.
+- `cargo package --list` still includes the template packs.
+
+## Required Validation
+
+README gates, plus:
+
+```text
+cargo tree --no-default-features -e normal | rg -c 'minijinja|include_dir|sha2|toml'   # 0
+cargo test --no-default-features --lib --test adapter_only
+cargo install --path . --root "$SCRATCH/install" && ls "$SCRATCH/install/bin"
+```

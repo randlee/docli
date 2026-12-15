@@ -27,6 +27,7 @@ Operator guide: [`.plan-hardening/README.md`](../../.plan-hardening/README.md).
 | B | `integrate/phase-b` | [phase-b/README.md](phase-b/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
 | C | — | [phase-c/README.md](phase-c/README.md) | Retired redirect. No Phase C release |
 | D | `integrate/phase-d` | [phase-d/README.md](phase-d/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
+| E | `integrate/phase-e` | [phase-e/README.md](phase-e/README.md) | Planned (plan on `plan/phase-e`) |
 
 ## Branch model (every phase)
 
@@ -93,3 +94,15 @@ Phase D authority is [phase-d/README.md](phase-d/README.md).
 | d.4 | [d4-dotnet-tool-json.md](phase-d/d4-dotnet-tool-json.md) | `feature/phase-d-d4-tool` | `../docli-worktrees/feature/phase-d-d4-tool` |
 | d.5 | [d5-sample-rust-html-proof.md](phase-d/d5-sample-rust-html-proof.md) | `feature/phase-d-d5-proof` | `../docli-worktrees/feature/phase-d-d5-proof` |
 | d.6 | [d6-generate-docli-dotnet.md](phase-d/d6-generate-docli-dotnet.md) | `feature/phase-d-generate-docli-dotnet` | `../docli-worktrees/feature/phase-d-generate-docli-dotnet` |
+
+Phase E authority is [phase-e/README.md](phase-e/README.md).
+
+| Sprint | Doc | Branch | Worktree |
+|--------|-----|--------|----------|
+| e.0 | [e0-integrate-branch.md](phase-e/e0-integrate-branch.md) | `integrate/phase-e` | `../docli-worktrees/integrate/phase-e` |
+| e.1 | [e1-normative-baselines.md](phase-e/e1-normative-baselines.md) | `feature/phase-e-e1-baselines` | `../docli-worktrees/feature/phase-e-e1-baselines` |
+| e.2 | [e2-render-feature.md](phase-e/e2-render-feature.md) | `feature/phase-e-e2-render-feature` | `../docli-worktrees/feature/phase-e-e2-render-feature` |
+| e.3 | [e3-model-sections.md](phase-e/e3-model-sections.md) | `feature/phase-e-e3-sections` | `../docli-worktrees/feature/phase-e-e3-sections` |
+| e.4 | [e4-multi-cli-index.md](phase-e/e4-multi-cli-index.md) | `feature/phase-e-e4-multi-cli` | `../docli-worktrees/feature/phase-e-e4-multi-cli` |
+| e.5 | [e5-html-file-and-up-link.md](phase-e/e5-html-file-and-up-link.md) | `feature/phase-e-e5-html-file-up-link` | `../docli-worktrees/feature/phase-e-e5-html-file-up-link` |
+| e.6 | [e6-cross-links-see-also.md](phase-e/e6-cross-links-see-also.md) | `feature/phase-e-e6-cross-links` | `../docli-worktrees/feature/phase-e-e6-cross-links` |
