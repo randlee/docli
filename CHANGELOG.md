@@ -17,9 +17,8 @@ Release and channel checklists for maintainers are in
   applicable subcommands, clap's generated `help` command is omitted, and an
   application-defined `help` command is retained when help-subcommand support
   is disabled.
-- Subcommand usage now follows clap's help output, including required parent
-  arguments and configured binary names. Empty multicall binary names no longer
-  leave an extra space before the subcommand.
+- Command and subcommand usage now follow clap's own usage rendering, including
+  required parent arguments, configured binary names, and multicall forms.
 - `docli::from_clap`: a flag that takes no value (`SetTrue`, `SetFalse`,
   `Count`) no longer gets a `value_name`, a `default_value` or `choices` in the
   model. clap reports a derived value name, `true`/`false`, and (once the

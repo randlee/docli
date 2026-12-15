@@ -98,6 +98,17 @@ fn docli_reference_fixture_matches_the_live_cli() {
 }
 
 #[test]
+fn docli_site_reference_matches_rendered_fixture_bytes() {
+    let root = workspace_root();
+    let fixture = load_model(&root.join("fixtures/repos/docli.json"));
+    let expected = fs::read_to_string(root.join("site/cli/index.html"))
+        .expect("read committed docli site reference");
+    let rendered = docli::render::html::render(&fixture);
+
+    assert_eq!(rendered, expected, "site/cli/index.html is stale");
+}
+
+#[test]
 fn repo_fixtures_generate_and_show_match_hashes() {
     for rel in FIXTURES {
         let input = workspace_root().join(rel);

@@ -19,6 +19,28 @@ fn argument<'a>(model: &'a docli::CliModel, name: &str) -> &'a docli::ArgumentSp
         .unwrap_or_else(|| panic!("argument {name:?} not found"))
 }
 
+fn assert_all_usages_match_clap(command: &Command) {
+    fn assert_tree(command: &Command, model: &docli::CliModel) {
+        assert_eq!(
+            model.usage,
+            command.clone().render_usage().to_string(),
+            "usage mismatch for {:?}",
+            command.get_name()
+        );
+        for subcommand in &model.subcommands {
+            let clap_subcommand = command
+                .find_subcommand(&subcommand.name)
+                .unwrap_or_else(|| panic!("clap subcommand {:?} not found", subcommand.name));
+            assert_tree(clap_subcommand, subcommand);
+        }
+    }
+
+    let mut built = command.clone();
+    built.build();
+    let model = from_clap(command);
+    assert_tree(&built, &model);
+}
+
 #[test]
 fn value_parser_yields_choices_on_option() {
     let cmd = Command::new("app").arg(
@@ -320,40 +342,44 @@ fn built_and_unbuilt_models_match_for_inferred_args_and_nested_commands() {
 }
 
 #[test]
-fn subcommand_usage_matches_claps_required_args_and_binary_name() {
-    let command = Command::new("alpha")
-        .bin_name("alpha-bin")
-        .arg(
-            Arg::new("config")
-                .long("config")
-                .value_name("FILE")
-                .required(true),
-        )
-        .subcommand(Command::new("list"));
+fn usage_matches_clap_for_plain_binary_multicall_and_nested_commands() {
+    assert_all_usages_match_clap(&Command::new("alpha").subcommand(Command::new("list")));
 
-    let model = from_clap(&command);
-    let list = model
-        .subcommands
-        .iter()
-        .find(|subcommand| subcommand.name == "list")
-        .expect("list subcommand");
+    assert_all_usages_match_clap(
+        &Command::new("alpha")
+            .bin_name("alpha-bin")
+            .subcommand(Command::new("list")),
+    );
 
-    assert!(list.usage.contains("alpha-bin"), "{}", list.usage);
-    assert!(list.usage.contains("--config <FILE>"), "{}", list.usage);
-}
+    assert_all_usages_match_clap(
+        &Command::new("alpha")
+            .multicall(true)
+            .subcommand(Command::new("list")),
+    );
 
-#[test]
-fn multicall_usage_does_not_have_a_leading_space_before_subcommand() {
-    let command = Command::new("")
-        .multicall(true)
-        .subcommand(Command::new("list"));
+    assert_all_usages_match_clap(
+        &Command::new("alpha")
+            .multicall(true)
+            .bin_name("box")
+            .subcommand(Command::new("list")),
+    );
 
-    let model = from_clap(&command);
-    let list = model
-        .subcommands
-        .iter()
-        .find(|subcommand| subcommand.name == "list")
-        .expect("list subcommand");
+    assert_all_usages_match_clap(
+        &Command::new("alpha")
+            .args_conflicts_with_subcommands(true)
+            .arg(Arg::new("verbose").long("verbose"))
+            .subcommand(Command::new("generate")),
+    );
 
-    assert!(!list.usage.contains("Usage:  list"), "{}", list.usage);
+    assert_all_usages_match_clap(
+        &Command::new("alpha")
+            .bin_name("alpha-bin")
+            .arg(
+                Arg::new("config")
+                    .long("config")
+                    .value_name("FILE")
+                    .required(true),
+            )
+            .subcommand(Command::new("group").subcommand(Command::new("list"))),
+    );
 }
