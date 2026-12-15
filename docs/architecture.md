@@ -9,6 +9,9 @@ Sprint plans under `docs/plans/` add sequencing and deliverables. When a sprint
 doc conflicts with this file or `requirements.md`, treat the conflict as a
 **blocking** compliance failure until resolved.
 
+Phase E decisions below are **planned**, not yet implemented; their owning
+sprints are listed in [the Phase E plan](plans/phase-e/README.md).
+
 ## System overview
 
 `docli` is a deterministic build tool: neutral `CliModel` JSON in, HTML and/or
