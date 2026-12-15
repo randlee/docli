@@ -51,7 +51,7 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | `REQ-DOCLI-CLI-014` | `--html-file` on `generate` and `show` | e.7 |
 | `REQ-DOCLI-HTML-013` | Header link `up` (`--up-href`, `--up-label`, `--no-up-link`) | e.7 |
 | `REQ-DOCLI-INPUT-008` | `see_also` model, input validation, local/external HTML links and Markdown behavior | e.8 |
-| `REQ-DOCLI-CLI-015` | Typed `DOCLI.INPUT_INVALID` details for model issues (`command_path`, `kind`, `message`; kinds `empty_field`, `duplicate_name`, `duplicate_code`, `invalid_link`, `invalid_shape`, `parse`) and strict unresolved links (`unresolved_links`) | e.9 (model details in e.3 and link validation in e.8) |
+| `REQ-DOCLI-CLI-015` | `DOCLI.INPUT_INVALID` details: existing parse/read failures retain their `{cause}` or `{}` shapes and human cause output; semantic/shape issues use `{command_path, kind, message}` with kinds `empty_field`, `duplicate_name`, `duplicate_code`, `invalid_link`, `invalid_shape`; strict unresolved links use `{unresolved_links}` | e.9 (model details in e.3 and link validation in e.8) |
 | `REQ-DOCLI-HTML-014` | Other-CLI `see_also` resolution, `--cross-links` switcher, unresolved-link reporting and `--strict-links` | e.9 |
 
 `REQ-DOCLI-HTML-006` gains one sentence: in a multi-input run the default header-link target is the index page (closed by e.7).

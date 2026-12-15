@@ -28,7 +28,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 ### `--html-file` (#68)
 
 - `generate --html-file <FILE>`: write the page at exactly that path; parents created. Exclusive with `--html` and `--preview` (`DOCLI.USAGE`, existing wording pattern). **Single input only**: with two or more inputs it is `DOCLI.USAGE` (ADR-008 owns multi-input names).
-- Add `GenerateRequest { html_file: Option<PathBuf>, up_href: Option<String>, up_label: Option<String>, no_up_link: bool, .. }` with defaults `None`, `None`, `None`, `false`; add `ShowRequest.html_file: Option<PathBuf> = None`. `ops::generate` and `ops::show` own mutual-exclusion and URL validation, returning `DOCLI.USAGE`; `cli.rs` maps flags only. `GenerateRequest.html_file: Option<PathBuf>`; `html_dir` in the response is the file's parent; `outputs[0].path` is the file.
+- Add `GenerateRequest { html_file: Option<PathBuf>, up_href: Option<String>, up_label: Option<String>, no_up_link: bool, .. }` with defaults `None`, `None`, `None`, `false`; add `ShowRequest.html_file: Option<PathBuf> = None`. `ops::generate` and `ops::show` own mutual-exclusion and URL validation, returning `DOCLI.USAGE`; `cli.rs` maps flags only. `html_dir` in the response is the file's parent; `outputs[0].path` is the file.
 - `show --html-file <FILE>` reports that file (`kind: "html"`); missing is `DOCLI.OUTPUT_NOT_FOUND`.
 - No flag: default stays `site/cli/index.html`.
 
@@ -44,7 +44,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; in `quarto-docs` and `fancytree-nav`, render the link on multi-input runs or when an up flag is explicit, without replacing existing breadcrumbs; in each header use `<a class="crumb" href="...">...</a>` adjacent to the breadcrumbs. Omit it by default for a single input to preserve existing bytes. `_skeleton` shows the pattern.
 
 - Update README, `docs/templates/AUTHOR.md` for `up`, and CHANGELOG; regenerate the docli fixture and site. Requirements baseline and `REQ-DOCLI-HTML-006` amendment are owned by e.1.
-- Boundary contract: `GenerateRequest { html_file: Option<PathBuf>, .. }`; `up` is `None` or `{ "href": "../", "label": "Documentation" }`. `show --html-file` returns the existing envelope with an `outputs` item `{ "kind": "html", "path": "out/a.html", "bytes": 123, "sha256": "..." }`.
+- Boundary contract: `up` is `None` or `{ "href": "../", "label": "Documentation" }`. `show --html-file` returns the existing envelope with a `data.artifacts` item `{ "kind": "html", "path": "out/a.html", "bytes": 123, "sha256": "..." }`.
 
 ## Out of Scope
 
