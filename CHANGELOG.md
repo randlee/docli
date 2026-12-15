@@ -12,6 +12,11 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- `docli::from_clap` builds a clone of the clap command before adapting it, so
+  built and unbuilt inputs produce the same model. Global options are listed on
+  applicable subcommands, clap's generated `help` command is omitted, and an
+  application-defined `help` command is retained when help-subcommand support
+  is disabled.
 - `docli::from_clap`: a flag that takes no value (`SetTrue`, `SetFalse`,
   `Count`) no longer gets a `value_name`, a `default_value` or `choices` in the
   model. clap reports a derived value name, `true`/`false`, and (once the

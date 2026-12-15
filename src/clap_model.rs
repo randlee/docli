@@ -8,16 +8,20 @@ use crate::schema::{ArgumentSpec, CliModel, OptionSpec};
 use clap::{Arg, Command};
 
 /// Build a [`CliModel`] from a [`clap::Command`] (typically
-/// `Cli::command()` from a `#[derive(Parser)]` type).
+/// `Cli::command()` from a `#[derive(Parser)]` type). The command does not
+/// need to be built first; adaptation builds a clone so clap's inferred
+/// arguments, inherited settings, and generated subcommands are consistent.
 pub fn from_clap(command: &Command) -> CliModel {
-    from_clap_path(command, command.get_name())
+    let mut built = command.clone();
+    built.build();
+    from_clap_path(&built, command.get_name())
 }
 
 fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
 
-    for arg in command.get_arguments().filter(|a| !is_auto_injected(a)) {
+    for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
         let long = arg.get_long().map(|l| format!("--{l}"));
         let short = arg.get_short().map(|c| format!("-{c}"));
         let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
@@ -86,6 +90,11 @@ fn from_clap_path(command: &Command, full_name: &str) -> CliModel {
     let mut subcommands: Vec<CliModel> = command
         .get_subcommands()
         .filter(|c| !c.is_hide_set())
+        // clap has no public generated-subcommand marker. After building, its
+        // generated `help` node is identified by its name while the parent
+        // has help-subcommand support enabled. An app-defined `help` command
+        // must disable that support and is therefore retained.
+        .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
         .map(|c| from_clap_path(c, &format!("{full_name} {}", c.get_name())))
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
