@@ -42,7 +42,7 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | Id | Behaviour | Sprint |
 |----|-----------|--------|
 | `REQ-DOCLI-LIB-001` | Adapter-only build with `default-features = false`, no renderer dependencies | e.2 |
-| `REQ-DOCLI-INPUT-006` | ADR-006 compatibility rule (a) and (b) | e.3 |
+| `REQ-DOCLI-INPUT-006` | ADR-006 compatibility rule (a) and (b), including the operator-approved incompatible `sections`/`see_also` shape exception | e.3 |
 | `REQ-DOCLI-INPUT-007` | `sections` with kinds `environment`, `exit_codes`, `error_codes`; validation | e.3 |
 | `REQ-DOCLI-RUST-003` | `from_clap` fills `environment` from clap `env` | e.3 |
 | `REQ-DOCLI-HTML-011` | Sections render in every bundled pack and in Markdown, and are searchable | e.4 |
@@ -51,7 +51,7 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | `REQ-DOCLI-CLI-014` | `--html-file` on `generate` and `show` | e.7 |
 | `REQ-DOCLI-HTML-013` | Header link `up` (`--up-href`, `--up-label`, `--no-up-link`) | e.7 |
 | `REQ-DOCLI-INPUT-008` | `see_also` model, input validation, local/external HTML links and Markdown behavior | e.8 |
-| `REQ-DOCLI-CLI-015` | Typed `DOCLI.INPUT_INVALID` details for model issues (`command_path`, `kind`, `message`) and strict unresolved links (`unresolved_links`) | e.9 (model details in e.3) |
+| `REQ-DOCLI-CLI-015` | Typed `DOCLI.INPUT_INVALID` details for model issues (`command_path`, `kind`, `message`; kinds `empty_field`, `duplicate_name`, `duplicate_code`, `invalid_link`, `invalid_shape`, `parse`) and strict unresolved links (`unresolved_links`) | e.9 (model details in e.3 and link validation in e.8) |
 | `REQ-DOCLI-HTML-014` | Other-CLI `see_also` resolution, `--cross-links` switcher, unresolved-link reporting and `--strict-links` | e.9 |
 
 `REQ-DOCLI-HTML-006` gains one sentence: in a multi-input run the default header-link target is the index page (closed by e.7).

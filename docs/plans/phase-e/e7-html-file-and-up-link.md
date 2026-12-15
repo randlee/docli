@@ -28,7 +28,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 ### `--html-file` (#68)
 
 - `generate --html-file <FILE>`: write the page at exactly that path; parents created. Exclusive with `--html` and `--preview` (`DOCLI.USAGE`, existing wording pattern). **Single input only**: with two or more inputs it is `DOCLI.USAGE` (ADR-008 owns multi-input names).
-- `GenerateRequest.html_file: Option<PathBuf>`; `html_dir` in the response is the file's parent; `outputs[0].path` is the file.
+- Add `GenerateRequest { html_file: Option<PathBuf>, up_href: Option<String>, up_label: Option<String>, no_up_link: bool, .. }` with defaults `None`, `None`, `None`, `false`; add `ShowRequest.html_file: Option<PathBuf> = None`. `ops::generate` and `ops::show` own mutual-exclusion and URL validation, returning `DOCLI.USAGE`; `cli.rs` maps flags only. `GenerateRequest.html_file: Option<PathBuf>`; `html_dir` in the response is the file's parent; `outputs[0].path` is the file.
 - `show --html-file <FILE>` reports that file (`kind: "html"`); missing is `DOCLI.OUTPUT_NOT_FOUND`.
 - No flag: default stays `site/cli/index.html`.
 

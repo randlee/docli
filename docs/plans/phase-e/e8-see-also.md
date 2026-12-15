@@ -33,7 +33,8 @@ pub struct SeeAlso {
 - All four packs render a detail-panel See also list after sections, resolving same-CLI commands to anchors and external URLs to URLs. Other-CLI and unresolved targets render escaped plain text in this intermediate layer. Markdown renders internal references as text and external URLs as links. Labels default to full path or URL. Use the shared anchor helpers.
 - Update README model reference, `docs/templates/AUTHOR.md`, CHANGELOG, and regenerated docli fixture/site; .NET model round-trips the field.
 
-- Extend `CliModel::validate()` and the e.3 `ops` mapping; `from_clap` and builders remain infallible and do not call it. Add `tests/error_contract.rs` assertions for malformed links and their command path/kind, before writes. Add a pre-Phase-E conflicting-shape `see_also` fixture and a `tests/phase_e_compat.rs` test asserting `DOCLI.INPUT_INVALID` names `see_also` and writes nothing; do not coerce it.
+- `ops` owns the e.8 resolver for same-CLI and external links. It fills `RenderContext.links` by command path, preserving one positional `ResolvedLink { label, href }` for each `see_also` entry; unresolved/other-CLI entries have `href: None`. e.9 extends this resolver and adds `UnresolvedLink`.
+- Extend `CliModel::validate()` and the e.3 `ops` mapping; `from_clap` and builders remain infallible and do not call it. Add `tests/error_contract.rs` assertions for malformed links and their command path/kind, before writes. Add a pre-Phase-E conflicting-shape `see_also` fixture and an extension of `tests/phase_e_compat.rs::pre_phase_e_reserved_key_conflict_is_invalid` asserting `DOCLI.INPUT_INVALID` names `see_also` and writes nothing; include root and nested-subcommand conflicting shapes and verify their command paths; do not coerce them. Extend the e.3 recursive shape walk and `invalid_link` validation kind.
 
 ## Out of Scope
 
@@ -46,7 +47,7 @@ Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` and `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`.
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`, and `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`.
 
 After committing the intended generated changes, run:
 

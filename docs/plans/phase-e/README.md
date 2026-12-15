@@ -27,7 +27,7 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 
 ## Operator clarification (2026-12-15)
 
-The operator approved one narrowing of compatibility rule (a): a pre-Phase-E model that already used `sections` or `see_also` with an incompatible shape fails with `DOCLI.INPUT_INVALID` naming the key. Other pre-Phase-E models continue to load, validate and render. No tolerant deserializer is used.
+**This clarification narrows decision 2(a) above and takes precedence over its unqualified old-JSON sentence.** The operator approved one narrowing of compatibility rule (a): a pre-Phase-E model that already used `sections` or `see_also` with an incompatible shape fails with `DOCLI.INPUT_INVALID` naming the key. Other pre-Phase-E models continue to load, validate and render. No tolerant deserializer is used.
 
 ## Decisions taken in this plan (operator may overrule at review)
 

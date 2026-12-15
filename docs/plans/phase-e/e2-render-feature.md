@@ -46,7 +46,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   sc-docli = { version = "0.3", default-features = false }
   ```
 
-  The 0.3 dependency line is usable after the 0.3.0 release. Document the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later.
+  The 0.3 dependency line is usable after the 0.3.0 release. Document the model compatibility rule (ADR-006): a model written by library version X renders with any `docli` binary of the same `0.x` line or later, except that old models which used `sections` or `see_also` with an incompatible shape are rejected with `DOCLI.INPUT_INVALID` naming the key.
 - CHANGELOG `[Unreleased]` entry.
 
 ## Out of Scope
