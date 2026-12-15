@@ -15,6 +15,8 @@ After e.9 and independent review, prepare and verify the Phase E release and int
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 1. At integration tip **T** after e.9, independent `doc-quality` runs the pre-release commands below and the Phase D .NET host gate on a host with the pinned SDK; record exact T, command outputs and failures. Failure or unavailable required host leaves the layer open.
 2. From T, prepare the release commit on `feature/phase-e-e10-phase-close`: bump the crate to 0.3.0, move Phase E CHANGELOG entries to a dated release section, and update Phase E sprint statuses and the project-plan row. Review and merge this feature branch into `integrate/phase-e`. Record the resulting integration revision **R**. The phase-end PR has head `integrate/phase-e` at R and base `develop`.
 3. Independently rerun the full commands below and .NET host gate at R, after the release commit is integrated, and record R and outputs in the phase-end PR. Merge that PR only after required checks pass. Record its final merge revision **M**, check out M in a separate worktree, rerun the post-merge commands below, and record M and outputs. A failure at M keeps closeout open until corrected and reverified.

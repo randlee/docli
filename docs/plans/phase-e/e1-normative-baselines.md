@@ -23,6 +23,8 @@ No issue. Writes the ids e.2–e.9 close.
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 ### `docs/architecture.md`
 
 - **ADR-006 — Model additions are backward-readable and forward-complete.** States operator decision 2 of [README.md](README.md): new fields are `#[serde(default)]`; no new field uses `skip_serializing_if`; every emitter writes every key; derivable fields are filled by the adapter. States that the embedded `#docli-data` JSON is model output and therefore gains new keys.

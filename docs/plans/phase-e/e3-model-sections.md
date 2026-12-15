@@ -15,6 +15,8 @@ Add the fixed section model and adapters; this closes the model portion of #70 a
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 ### Model and adapters
 
 ```rust
@@ -51,7 +53,6 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 - A builder available without `render`: `fn with_exit_codes(self, codes: Vec<ExitCode>) -> Self` and `fn with_error_codes(self, codes: Vec<ErrorCode>) -> Self`.
 - .NET: `dotnet/src/Docli/CliModel.cs` gains the same types with the same snake_case names; serializer writes all keys. `FromCommand` leaves `environment` empty: deriving .NET environment bindings is not part of this phase. The `docli-dotnet model` and `docli-dotnet project` emitters both include the empty keys.
 
-
 ### Compatibility and emitters
 
 - Compatibility fixture `fixtures/compat/pre-phase-e.model.json` copies the e.0 base contract model unchanged. Check old input loads, validates and renders, comparing visible HTML after removing embedded model/search script bodies. Add empty sections keys only to the embedded JSON in the HTML contract golden; Markdown golden is unchanged.
@@ -65,12 +66,12 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 
 - Test `sections_unknown_keys_round_trip` preserves unknown keys; malformed entries and duplicates return `DOCLI.INPUT_INVALID` with command path and kind.
 - Test `sections_empty_keys_emit` checks `minimal`, `from_clap`, `dump-cli-model` and `#docli-data`. Named .NET tests `SectionsModelEmitsEmptyKeys` and `SectionsProjectEmitsEmptyKeys` exercise `docli-dotnet model` and `docli-dotnet project`, respectively, including the serializer and `FromCommand`.
-- `tests/phase_e_compat.rs::pre_phase_e_model_loads_and_renders_unchanged` loads and validates the old model and compares visible HTML. `tests/phase_e_compat.rs::phase_e_fields_default_and_serialize` deserializes models missing each added field and checks all added empty keys in serialized models, including nested fields. Both are extended in e.8. Reviewer mutation-checks them: removing a required `serde(default)` or adding `skip_serializing_if` to each Phase E field makes the corresponding test fail. The golden diff contains only the intended embedded keys.
+- `tests/phase_e_compat.rs::pre_phase_e_model_loads_and_renders_unchanged` loads and validates the old model and compares visible HTML. `tests/phase_e_compat.rs::phase_e_fields_default_and_serialize` deserializes models missing each added field and checks all added empty keys in serialized models, including nested fields. Both are extended in e.8. Reviewer mutation-checks behavior: removing `serde(default)` from each field for which Serde otherwise rejects a missing key, or adding `skip_serializing_if` to each empty field, makes the corresponding test fail. Serde already treats a missing `Option` as `None` without the attribute, so inspect those fields directly for the explicitly required `serde(default)`; do not claim that removing it is detectable by a behavior test. The golden diff contains only the intended embedded keys.
 - A clap env argument is derived with built and unbuilt parity, preserving #78 explicit and multicall usages; builder works without `render`. .NET environment is empty by design.
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` and `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`; both must pass. Independently mutation-check each field as described in acceptance, restoring the code after each mutation.
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` and `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`; both must pass. Independently apply the behavior mutations and inspect the `Option` attributes as described in acceptance, restoring the code after each mutation.
 
 After committing the intended generated changes, run:
 

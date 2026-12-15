@@ -23,6 +23,8 @@ A Rust project that only needs `from_clap` and the model types depends on `sc-do
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 - `Cargo.toml`:
 
   ```toml

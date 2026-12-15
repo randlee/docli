@@ -25,6 +25,8 @@ No requirement id.
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 - Branch `integrate/phase-e` exists; tip contains **`origin/develop`** after the create or merge path below.
 - Worktree `../docli-worktrees/integrate/phase-e` on `integrate/phase-e` when the team uses worktrees.
 

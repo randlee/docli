@@ -15,6 +15,8 @@ Complete #63, `REQ-DOCLI-CLI-013`, `REQ-DOCLI-HTML-012`, and ARCH-RULE-012. Requ
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 - Add `--index-name <FILE_NAME>` (default `index.html`), `--index-title <TEXT>` (default `CLI Reference`), and `--no-index`; these are `DOCLI.USAGE` with one input. Index names must be bare filenames, not `.` or `..`, or paths. Reject collision with a page name before writing. Multi-input writes the index unless `--no-index`.
 - Every pack has `index.html.j2`; the selected pack and theme render a self-contained static vertical card list in input order. Each card contains only name, version, description, top-level usage and separate top-level subcommand links; card and subcommand links are not nested anchors. A pack without the optional template falls back to embedded default. `templates validate` compiles it when present; `_skeleton` demonstrates it.
 - Index context is `site: {title, index, pages: [{name,file,version,description,usage,subcommands:[{name,anchor}]}]}`; the embedded machine-readable block is `<script id="docli-site" type="application/json">` containing `{"index":"index.html","pages":[{"name":"alpha","file":"alpha.html","version":"1","description":"..."}]}` through `page::embed_json`.

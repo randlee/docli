@@ -15,6 +15,8 @@ Add the repeatable-input and flat page output foundation for #63. Requires e.4. 
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 - `generate --input <FILE>` is repeatable in input order; no occurrence means one stdin input, and `-` occurs at most once. `--dotnet-project` is single-model and mutually exclusive with `--input`; multi-input `--markdown` is `DOCLI.USAGE`.
 - One input retains `<html>/index.html` and byte-identical output and envelope. Two or more write `<html>/<slug>.html` per model and no index in this intermediate layer; preview uses the same layout. Empty slugs, duplicate page names, duplicate stdin and invalid combinations return `DOCLI.USAGE` before any file is written. Report the offending inputs.
 - Extend `GenerateResponse` additively with `pages: Vec<PageOutput>` and `index: Option<PageOutput>` for multi-input, with `PageOutput { name, path, bytes, sha256 }`; the index is null until e.6. Existing single-input response fields retain their values. Record one html output per page in input order. Update README and CHANGELOG; regenerate fixture and site.

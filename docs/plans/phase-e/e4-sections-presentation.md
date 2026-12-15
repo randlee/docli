@@ -15,6 +15,8 @@ Render and search section data from e.3. Closes #70 and `REQ-DOCLI-HTML-011`; re
 
 ## Deliverables
 
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
 - All four packs render nonempty Environment, Exit codes and Error codes in that order as labelled tables after arguments/options; empty sections render nothing. Scope the existing argument-table CSS so mobile labels match each section's actual columns; preserve desktop and print layout.
 - Markdown renders headings and escaped pipe tables; `src/search.rs` indexes environment names, codes and meanings. Escape all content and reject HTML/Markdown passthrough.
 - docli's own CLI attaches all contract error and exit codes from shared `src/contract.rs` constants; add a source-of-truth test comparing its model to those constants. Update README and CHANGELOG `[Unreleased]`, regenerate fixture and site.
