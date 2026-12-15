@@ -63,7 +63,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - Default `cargo test --no-fail-fast` has no test removed: the PR body lists the test count before and after and applies the README known-host-failure rule.
 - `cargo install --path . --root <scratch>` installs `docli` and `cargo-docli`.
 - `cargo package --list` still includes the template packs.
-- CI contains and runs the no-default-features build and adapter-only test step on the prescribed job. Once e.6 adds the parity and index tests, `cargo test --no-default-features --lib -- --list` excludes both, and the adapter-only job runs without Node installed or on PATH.
+- CI contains and runs the no-default-features build and adapter-only test step on the prescribed job. Once e.6 adds the parity and index tests, `cargo test --no-default-features --lib -- --list` excludes all six named render-gated e.6/e.8/e.9a tests (including the e.6 stub self-test), and the adapter-only job runs without Node installed or on PATH.
 
 ## Required Validation
 

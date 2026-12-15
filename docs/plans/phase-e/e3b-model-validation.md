@@ -48,4 +48,4 @@ Types and adapters (e.3a), presentation (e.4), and `see_also` validation (e.8).
 ## Required Validation
 
 Run the shared gates in [README.md](README.md). After committing intentional generated changes, run `scripts/regenerate-site-cli.sh` and `git diff --exit-code -- fixtures/repos/docli.json site/cli/`; the second run must be clean.
-Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged`, `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`, and `cargo test --test error_contract`; all must pass.
+Run `cargo test --test phase_e_compat sections_semantic_invalid_names_key`, `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged`, `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`, and `cargo test --test error_contract`; all must pass.

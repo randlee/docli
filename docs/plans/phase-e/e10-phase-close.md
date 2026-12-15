@@ -42,6 +42,9 @@ cargo build --no-default-features --lib
 cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged
 cargo test --test phase_e_compat phase_e_fields_default_and_serialize
 cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid
+cargo test --test phase_e_compat sections_semantic_invalid_names_key
+cargo test --test phase_e_compat see_also_semantic_invalid_names_key
+cargo test --lib dom_stub_surface_self_test
 cargo test --lib javascript_anchor_parity
 cargo test --lib javascript_see_also_panel
 cargo test --lib render_projection_drops_reserved_extra
