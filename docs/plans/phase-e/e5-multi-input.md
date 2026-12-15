@@ -1,0 +1,40 @@
+---
+id: e.5
+title: Multi-input generation
+status: planned
+branch: feature/phase-e-e5-multi-input
+worktree: ../docli-worktrees/feature/phase-e-e5-multi-input
+target: integrate/phase-e
+---
+
+# Sprint e.5 — Multi-input generation
+
+## Goal and closure
+
+Add the repeatable-input and flat page output foundation for #63. Requires e.4. `REQ-DOCLI-CLI-013` closes with e.6 after index support; this layer deliberately does not yet claim #63 complete.
+
+## Deliverables
+
+- `generate --input <FILE>` is repeatable in input order; no occurrence means one stdin input, and `-` occurs at most once. `--dotnet-project` is single-model and mutually exclusive with `--input`; multi-input `--markdown` is `DOCLI.USAGE`.
+- One input retains `<html>/index.html` and byte-identical output and envelope. Two or more write `<html>/<slug>.html` per model and no index in this intermediate layer; preview uses the same layout. Empty slugs, duplicate page names, duplicate stdin and invalid combinations return `DOCLI.USAGE` before any file is written. Report the offending inputs.
+- Extend `GenerateResponse` additively with `pages: Vec<PageOutput>` and `index: Option<PageOutput>` for multi-input, with `PageOutput { name, path, bytes, sha256 }`; the index is null until e.6. Existing single-input response fields retain their values. Record one html output per page in input order. Update README and CHANGELOG; regenerate fixture and site.
+
+## Out of Scope
+
+Index flags and page, index template contexts and index readback (e.6); page-to-page navigation (e.8/e.9).
+
+## Acceptance Criteria
+
+- One input with no new flags remains byte-identical and retains the prior envelope. Two inputs write two distinct slug files, and `pages`/`outputs` report their real sizes and hashes in input order.
+- Repeat stdin, duplicate or empty slugs, multi-input Markdown and `--dotnet-project` conflicts fail before writing; preview gives the same page names. Repeated runs have identical bytes.
+
+## Required Validation
+
+Run the shared implementation gates in [README.md](README.md).
+
+After committing the intended generated changes, run:
+
+```text
+scripts/regenerate-site-cli.sh
+git diff --exit-code -- fixtures/repos/docli.json site/cli/
+```

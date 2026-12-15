@@ -10,16 +10,7 @@ This planning branch does not edit [`docs/requirements.md`](../../requirements.m
 
 ## Source issues
 
-| Issue | Title (short) | Sprint |
-|-------|---------------|--------|
-| #71 | Renderer as an optional cargo feature | e.2 |
-| #70 | `CliModel.sections` (exit codes, error codes, environment) | e.3 |
-| #63 | Several CLIs in one `generate` run, plus an index page | e.4 |
-| #68 | `--html-file` | e.5 |
-| #69 | `--up-href`, `--up-label`, `--no-up-link` | e.5 |
-| #66 | Cross-links and `see_also` | e.6 |
-
-The issue bodies are input, not authority. Where a sprint doc differs from its issue, the sprint doc wins, and the difference is listed under **Operator decisions** below.
+The sprint index maps the six source issues to their closing layers. Issue bodies are input, not authority; operator decisions below govern differences.
 
 ## Operator decisions (2026-12-15)
 
@@ -48,12 +39,7 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 
 ## What Phase E closes
 
-- #71 — `render` cargo feature; adapter-only library build (e.2)
-- #70 — `sections` with fixed kinds; `from_clap` environment derivation; docli's own page lists its `DOCLI.*` codes and exit codes (e.3)
-- #63 — multi-input `generate`, flat layout, summary-card index page, `docli show` support (e.4)
-- #68 — `--html-file` for `generate` and `show`, single-input only (e.5)
-- #69 — configurable header link; default target is the index page in a multi-input run (e.5)
-- #66 — `--cross-links` CLI switcher and per-command `see_also`, with unresolved-link reporting and `--strict-links` (e.6)
+The sprint index names the closing layer for each issue.
 
 ## What Phase E does not close
 
@@ -71,19 +57,23 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 
 | Sprint | Doc | Closes | Depends on |
 |--------|-----|--------|------------|
-| e.0 | [e0-integrate-branch.md](e0-integrate-branch.md) | Sync `develop` → `integrate/phase-e` | plan merged |
-| e.1 | [e1-normative-baselines.md](e1-normative-baselines.md) | Requirement ids, ADR-006, ADR-007, ADR-008 | e.0 |
+| e.0 | [e0-integrate-branch.md](e0-integrate-branch.md) | Sync develop to integration | plan merged |
+| e.1 | [e1-normative-baselines.md](e1-normative-baselines.md) | Requirements and ADRs | e.0 |
 | e.2 | [e2-render-feature.md](e2-render-feature.md) | #71 | e.1 |
-| e.3 | [e3-model-sections.md](e3-model-sections.md) | #70 | e.2 |
-| e.4 | [e4-multi-cli-index.md](e4-multi-cli-index.md) | #63 | e.3 |
-| e.5 | [e5-html-file-and-up-link.md](e5-html-file-and-up-link.md) | #68, #69 | e.4 |
-| e.6 | [e6-cross-links-see-also.md](e6-cross-links-see-also.md) | #66 | e.4 (e.5 for stack order only) |
+| e.3 | [e3-model-sections.md](e3-model-sections.md) | #70 model/adapters | e.2 |
+| e.4 | [e4-sections-presentation.md](e4-sections-presentation.md) | #70 presentation | e.3 |
+| e.5 | [e5-multi-input.md](e5-multi-input.md) | #63 generation foundation | e.4 |
+| e.6 | [e6-multi-index.md](e6-multi-index.md) | #63 index and show | e.5 |
+| e.7 | [e7-html-file-and-up-link.md](e7-html-file-and-up-link.md) | #68, #69 | e.6 |
+| e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | e.7 |
+| e.9 | [e9-cross-links.md](e9-cross-links.md) | #66 cross-links | e.8 |
+| e.10 | [e10-phase-close.md](e10-phase-close.md) | Phase-end QA and close | e.9 |
 
 The e.0 base includes the `develop` changes from #78 (clap usage parity for built and unbuilt command trees) and #79 (`.gitattributes`). e.3 must preserve the existing usage behavior and tests while adding environment derivation; fixture refreshes start from that base.
 
-The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator **go**). e.3 precedes e.4 because both touch every template pack and the stack order fixes the merge order of those edits.
+The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator **go**). Each layer depends on the preceding layer; partial foundation layers explicitly identify what remains open.
 
-## Gates (every implementation sprint, e.2–e.6)
+## Gates (every implementation sprint, e.2–e.9)
 
 From the sprint worktree root:
 
@@ -99,9 +89,11 @@ git diff --check
 
 `cargo build --no-default-features --lib` applies from e.2 onward (e.2 creates the feature).
 
-Sprints that change `dotnet/` (e.3, e.6) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
+Sprints that change `dotnet/` (e.3, e.8) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
 
-Sprints that change docli's own CLI or model output (e.3, e.4, e.5, e.6) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
+Sprints that change docli's own CLI or model output (e.3–e.9) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
+
+Documentation ownership: e.1 alone owns requirements and architecture (including the `REQ-DOCLI-HTML-006` amendment); feature sprints own their respective `docs/templates/AUTHOR.md` sections and README/CHANGELOG updates. Later sprints check the e.1 baseline against implementation and resolve discrepancies through the plan, rather than duplicating the deliverable.
 
 ## Review
 
@@ -109,10 +101,4 @@ Each layer is reviewed by `doc-quality` (independent, read-only) before it is ac
 
 ## Phase-end QA
 
-After e.6 lands on `integrate/phase-e`, `doc-quality` re-runs the gates on the trunk tip, plus:
-
-- a model file from `develop` before Phase E (`fixtures/contract/model.json` at the e.0 base) loads and renders with only the embedded-JSON difference of decision 2;
-- `cargo tree --no-default-features -e normal` lists no `minijinja`, `include_dir`, `sha2`, or `toml`;
-- a two-input `generate` into a scratch directory produces pages whose generated internal CLI and index links resolve to written files and anchors. External URLs and the configurable up link are excluded from that file-and-anchor check.
-
-Then a phase-end docs commit sets the sprint doc statuses and the project-plan row, bumps the crate to 0.3.0, and `integrate/phase-e` merges to `develop`.
+[e.10](e10-phase-close.md) owns independent phase-end verification, release preparation and the merge to `develop`.

@@ -1,92 +1,78 @@
 ---
 id: e.3
-title: CliModel sections (environment, exit codes, error codes)
+title: Sections model and adapters
 status: planned
-branch: feature/phase-e-e3-sections
-worktree: ../docli-worktrees/feature/phase-e-e3-sections
+branch: feature/phase-e-e3-model-sections
+worktree: ../docli-worktrees/feature/phase-e-e3-model-sections
 target: integrate/phase-e
 ---
 
-# Sprint e.3 — CliModel sections
+# Sprint e.3 — Sections model and adapters
 
-## Goal
+## Goal and closure
 
-A command in the neutral model can carry its environment variables, exit codes, and error codes as structured data. Every pack and the Markdown renderer show them, search finds them, `from_clap` fills environment automatically, and docli's own page lists its `DOCLI.*` codes and exit codes. First sprint to apply ADR-006, so it also establishes the compatibility tests e.6 reuses.
-
-## Closes
-
-#70, `REQ-DOCLI-INPUT-006`, `REQ-DOCLI-INPUT-007`, `REQ-DOCLI-RUST-003`, `REQ-DOCLI-HTML-011`.
-
-## Hard Dependencies
-
-- e.2 — the new types live in `src/schema.rs`, which must stay in the no-`render` set.
+Add the fixed section model and adapters; this closes the model portion of #70 and `REQ-DOCLI-INPUT-006`, `REQ-DOCLI-INPUT-007`, `REQ-DOCLI-RUST-003`. Presentation is e.4. Requires e.2.
 
 ## Deliverables
 
-### Model (`src/schema.rs`)
+### Model and adapters
 
 ```rust
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CliModel {
     // existing fields ...
     #[serde(default)]
     pub sections: Sections,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Sections {
     #[serde(default)] pub environment: Vec<EnvVar>,
     #[serde(default)] pub exit_codes: Vec<ExitCode>,
     #[serde(default)] pub error_codes: Vec<ErrorCode>,
+    #[serde(flatten)] pub extra: BTreeMap<String, serde_json::Value>,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EnvVar    { pub name: String, #[serde(default)] pub description: String, #[serde(default)] pub option: Option<String> }
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExitCode  { pub code: i32,    pub meaning: String }
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ErrorCode { pub code: String, pub meaning: String, #[serde(default)] pub exit_code: Option<i32> }
 ```
 
-No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` are preserved the way `CliModel.extra` is, or rejected — the PR states which and why, and tests it.
+No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` are preserved in a flattened extra map, as for `CliModel.extra`; test `sections_unknown_keys_round_trip` verifies that they survive a JSON round trip.
 
 - Validation (`DOCLI.INPUT_INVALID`, `details` carries the command path and the kind): empty `name`/`code`/`meaning`; duplicate `environment.name` or `error_codes.code` or `exit_codes.code` within one command.
 
 ### Adapters
 
 - `from_clap`: enable clap's `env` feature. For each visible arg with `get_env()`, add `EnvVar { name, description: <arg help>, option: Some(<--long or -s or positional name>) }`, de-duplicated by name, on the command that defines the arg (globals: on the root only).
-- A small builder so a Rust caller can attach codes after `from_clap`: e.g. `CliModel::with_exit_codes(...)`, `with_error_codes(...)`. Exact API is the developer's call; it must not require `render`.
-- .NET: `dotnet/src/Docli/CliModel.cs` gains the same types with the same snake_case names; serializer writes all keys. `FromCommand` fills `environment` only if `System.CommandLine` exposes an env binding; otherwise empty, stated in the PR.
+- A builder available without `render`: `fn with_exit_codes(self, codes: Vec<ExitCode>) -> Self` and `fn with_error_codes(self, codes: Vec<ErrorCode>) -> Self`.
+- .NET: `dotnet/src/Docli/CliModel.cs` gains the same types with the same snake_case names; serializer writes all keys. `FromCommand` leaves `environment` empty: deriving .NET environment bindings is not part of this phase. The `docli-dotnet model` and `docli-dotnet project` emitters both include the empty keys.
 
-### Rendering
 
-- Every bundled pack (`default`, `cli-doc`, `quarto-docs`, `fancytree-nav`) renders non-empty kinds in the detail panel after the options table, in the fixed order Environment, Exit codes, Error codes, as tables. Empty kinds render nothing. Mobile rules from #60 apply to the new tables, with labels matching each section's actual columns; do not apply the seven argument-table labels to section cells. Scope the existing argument-table CSS to its own table, and keep desktop and print tables unchanged.
-- `src/render/markdown.rs`: a heading and pipe table per non-empty kind.
-- `src/search.rs`: env names, codes, and meanings are indexed against the command.
-- All content escaped; no HTML/Markdown passthrough.
-
-### docli itself
-
-- docli's own CLI attaches its `DOCLI.*` error codes and exit codes from the same constants `src/contract.rs` uses (one source of truth: a test asserts the model's list equals the contract's list). `fixtures/repos/docli.json` and `site/cli/` regenerated once.
-
-### Compatibility tests (ADR-006; reused by e.6)
-
-- **(a)** `fixtures/compat/pre-phase-e.model.json`: a copy of `fixtures/contract/model.json` as of the e.0 base, committed unchanged. Test: it loads, validates, and renders; the rendered page's visible content (HTML with `#docli-data`/`#docli-search` script bodies removed) equals today's `fixtures/contract/index.html` with the same removal.
-- **(b)** Test: `serde_json::to_value(&CliModel::minimal())` contains `sections.environment`, `sections.exit_codes`, `sections.error_codes` as empty arrays. Same assertion on `from_clap` output for a command with no env args, and on `dump-cli-model` output.
-- `fixtures/contract/index.html` and `fixtures/contract/manual.md` change only by the new empty keys in the embedded JSON (HTML) and not at all (Markdown). The PR body shows the diff.
+- Compatibility fixture `fixtures/compat/pre-phase-e.model.json` copies the e.0 base contract model unchanged. Check old input loads, validates and renders, comparing visible HTML after removing embedded model/search script bodies. Add empty sections keys only to the embedded JSON in the HTML contract golden; Markdown golden is unchanged.
+- Every emitter (`minimal`, `from_clap`, `dump-cli-model`, .NET serializer, `docli-dotnet model`, `docli-dotnet project`, and embedded `#docli-data`) writes all three empty arrays. Update README field reference and CHANGELOG `[Unreleased]`; regenerate the docli fixture and site as in README gates.
 
 ## Out of Scope
 
-- Free-form sections, rich text, sections on options/arguments (operator decision 3)
-- Deriving codes from source
-- `see_also` (e.6)
+- Section presentation and docli contract codes (e.4); deriving .NET environment bindings; free-form sections, rich text, option/argument sections, and `see_also`.
 
 ## Acceptance Criteria
 
-- A model with all three kinds renders all three, in order, in every bundled pack and in Markdown; a test checks each pack.
-- Page search finds a command by an error code and by an env name.
-- `from_clap` on a command with `#[arg(env = "X")]` yields an `environment` entry for `X`; built and unbuilt give the same model (extend the existing usage parity tests from #78, preserving explicit and derived usage and multicall behavior).
-- Malformed sections fail with `DOCLI.INPUT_INVALID` and the documented `details` (tests in `tests/error_contract.rs`).
-- Compatibility tests (a) and (b) pass and fail when, respectively, `#[serde(default)]` is removed or `skip_serializing_if` is added (mutation-checked by the reviewer).
-- docli's page lists every `DOCLI.*` code and exit code; the source-of-truth test fails if a code is added to `contract.rs` only.
-- .NET host gate output in the PR body, or the PR stays open with the reason (README gates).
+- Test `sections_unknown_keys_round_trip` preserves unknown keys; malformed entries and duplicates return `DOCLI.INPUT_INVALID` with command path and kind.
+- Test `sections_empty_keys_emit` checks `minimal`, `from_clap`, `dump-cli-model` and `#docli-data`. Named .NET tests `SectionsModelEmitsEmptyKeys` and `SectionsProjectEmitsEmptyKeys` exercise `docli-dotnet model` and `docli-dotnet project`, respectively, including the serializer and `FromCommand`.
+- The old input and visible output compatibility test passes; each new field is defaulted and no field skips serialization. The golden diff contains only the intended embedded keys.
+- A clap env argument is derived with built and unbuilt parity, preserving #78 explicit and multicall usages; builder works without `render`. .NET environment is empty by design.
 
 ## Required Validation
 
-README gates, including the .NET host gate and the post-commit regeneration stability check.
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable.
+
+After committing the intended generated changes, run:
+
+```text
+scripts/regenerate-site-cli.sh
+git diff --exit-code -- fixtures/repos/docli.json site/cli/
+```

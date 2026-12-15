@@ -1,13 +1,13 @@
 ---
-id: e.5
+id: e.7
 title: --html-file and configurable header link
 status: planned
-branch: feature/phase-e-e5-html-file-up-link
-worktree: ../docli-worktrees/feature/phase-e-e5-html-file-up-link
+branch: feature/phase-e-e7-html-file-up-link
+worktree: ../docli-worktrees/feature/phase-e-e7-html-file-up-link
 target: integrate/phase-e
 ---
 
-# Sprint e.5 — `--html-file` and configurable header link
+# Sprint e.7 — `--html-file` and configurable header link
 
 ## Goal
 
@@ -19,7 +19,7 @@ A single page can be written to an exact path, and the header link's target and 
 
 ## Hard Dependencies
 
-- e.4 — multi-input layout and the index file name exist.
+- e.6 — multi-input layout and the index file name exist.
 
 ## Deliverables
 
@@ -35,11 +35,14 @@ A single page can be written to an exact path, and the header link's target and 
 | Flag | Default (one input) | Default (multi-input) |
 |------|---------------------|-----------------------|
 | `--up-href <URL>` | `../` | the index file name (e.g. `index.html`); with `--no-index`, `../` |
-| `--up-label <TEXT>` | `Documentation` | the `--index-title` value |
+| `--up-label <TEXT>` | `Documentation` | the `--index-title` value; with `--no-index`, `Documentation` |
 | `--no-up-link` | off | off |
 
 - `--no-up-link` with either other flag is `DOCLI.USAGE`. `--up-href` starting with `javascript:` or `data:` (case-insensitive, after trimming) is `DOCLI.USAGE`.
-- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; add the same configurable up link to `quarto-docs` and `fancytree-nav` without replacing their existing breadcrumbs, so all four packs support these flags. `_skeleton` shows the pattern.
+- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; in `quarto-docs` and `fancytree-nav`, render the link on multi-input runs or when an up flag is explicit, without replacing existing breadcrumbs; omit it by default for a single input to preserve existing bytes. `_skeleton` shows the pattern.
+
+- Update README, `docs/templates/AUTHOR.md` for `up`, and CHANGELOG; regenerate the docli fixture and site. Requirements baseline and `REQ-DOCLI-HTML-006` amendment are owned by e.1.
+- Boundary contract: `GenerateRequest { html_file: Option<PathBuf>, .. }`; `up` is `None` or `{ "href": "../", "label": "Documentation" }`. `show --html-file` returns the existing envelope with an `outputs` item `{ "kind": "html", "path": "out/a.html", "bytes": 123, "sha256": "..." }`.
 
 ## Out of Scope
 
@@ -50,12 +53,19 @@ A single page can be written to an exact path, and the header link's target and 
 
 - `generate --html-file out/a.html` writes only that file; bytes equal `--html` output for the same model; envelope path/bytes/sha256 are the real file's; `show --html-file` reports the same hash.
 - `--html-file` with `--html`, with `--preview`, or with two inputs: `DOCLI.USAGE`, nothing written.
-- No `up` flags, one input: output byte-identical to the e.4 tip.
+- No `up` flags, one input: output byte-identical to the e.6 tip.
 - `--up-href ../../ --up-label Home` renders `<a class="crumb" href="../../">Home</a>`; values are escaped; rejected schemes and flag conflicts are `DOCLI.USAGE`.
 - Multi-input: each page's header link points to the index file in all four packs; an explicit `--up-href` wins, and `--no-index` uses `../`.
 - `--no-up-link`: no `crumb` link in any pack; header still renders (test).
-- README, `docs/templates/AUTHOR.md` (`up`), `REQ-DOCLI-HTML-006`, regenerated `site/cli/`.
+- Multi-input defaults render the configured index title as label; with `--no-index`, the label is `Documentation`.
 
 ## Required Validation
 
 README gates, including the post-commit regeneration stability check.
+
+After committing the intended generated changes, run:
+
+```text
+scripts/regenerate-site-cli.sh
+git diff --exit-code -- fixtures/repos/docli.json site/cli/
+```

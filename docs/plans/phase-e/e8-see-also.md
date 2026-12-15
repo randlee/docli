@@ -1,0 +1,52 @@
+---
+id: e.8
+title: See-also model and local links
+status: planned
+branch: feature/phase-e-e8-see-also
+worktree: ../docli-worktrees/feature/phase-e-e8-see-also
+target: integrate/phase-e
+---
+
+# Sprint e.8 — See-also model and local links
+
+## Goal and closure
+
+Add the `see_also` model and local/external rendering foundation for #66. Requires e.7. `REQ-DOCLI-INPUT-008` closes here; cross-CLI resolution, reporting and #66 close in e.9.
+
+## Deliverables
+
+```rust
+pub struct CliModel { /* existing fields */ #[serde(default)] pub see_also: Vec<SeeAlso> }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SeeAlso {
+    #[serde(default)] pub cli: Option<String>,
+    #[serde(default)] pub command: Vec<String>,
+    #[serde(default)] pub href: Option<String>,
+    #[serde(default)] pub label: Option<String>,
+}
+```
+
+- No new field skips serialization; `from_clap`, .NET serializer, `docli-dotnet model` and `project` write empty arrays when unknown. Extend e.3 old-model and empty-key tests and the embedded HTML golden; Markdown golden is unchanged for empty links.
+- Reject `href` together with `cli` or a nonempty command, an entry with neither href nor cli nor nonempty command, and non-http(s) hrefs as `DOCLI.INPUT_INVALID`. A cli alone selects its root; absent and empty command are equivalent.
+- All four packs render a detail-panel See also list after sections, resolving same-CLI commands to anchors and external URLs to URLs. Other-CLI and unresolved targets render escaped plain text in this intermediate layer. Markdown renders internal references as text and external URLs as links. Labels default to full path or URL. Use the shared anchor helpers.
+- Update README model reference, `docs/templates/AUTHOR.md`, CHANGELOG, and regenerated docli fixture/site; .NET model round-trips the field.
+
+## Out of Scope
+
+Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
+
+## Acceptance Criteria
+
+- In each pack, local links resolve to actual command anchors (including collisions), external links work and unknown and other-CLI targets remain plain text; escaped values cannot inject markup. Markdown has the stated link behavior.
+- Invalid combinations fail before writing; old models load and all emitters write empty arrays. Named .NET test `SeeAlsoRoundTrips` checks round-trip and both tool emitters, with the host gate.
+
+## Required Validation
+
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable.
+
+After committing the intended generated changes, run:
+
+```text
+scripts/regenerate-site-cli.sh
+git diff --exit-code -- fixtures/repos/docli.json site/cli/
+```
