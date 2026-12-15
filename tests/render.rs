@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 use clap::{CommandFactory, Parser, Subcommand};
 
 #[derive(Parser)]

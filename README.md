@@ -206,6 +206,21 @@ Field reference:
 
 ## Language adapters
 
+Rust adapters that only need `from_clap` and the model types can omit the
+renderer dependencies:
+
+```toml
+[dev-dependencies]
+sc-docli = { version = "0.3", default-features = false }
+```
+
+The `0.3` dependency line is available after the 0.3.0 release. A model written
+by library version X renders with any `docli` binary from the same `0.x` line
+or later. Starting in e.3b, old models with an incompatible `sections` shape
+or invalid section content are rejected with `DOCLI.INPUT_INVALID` naming
+`sections`; starting in e.8, the same rule applies to invalid `see_also`
+content and names `see_also`.
+
 ### Rust (clap) — built in
 
 `docli::clap_model::from_clap` maps a live `clap::Command` onto the model.

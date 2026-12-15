@@ -1,20 +1,22 @@
 //! `docli` — a language-agnostic CLI documentation generator.
 //!
-//! Consumes a neutral command-tree JSON ([`CliModel`]) and renders a
-//! self-contained two-pane HTML reference and/or a Markdown manual.
-//! [`search_index`] supplies the embedded search JSON. The HTML page comes
-//! from an embedded template pack. [`render::html::render`] uses `default`.
-//! [`ops::generate`] can also render the embedded `cli-doc` pack. Call
-//! [`ops::generate`] and [`ops::show`] for the same envelope the CLI prints.
+//! Consumes a neutral command-tree JSON ([`CliModel`]). The `render` feature
+//! (enabled by default) adds HTML and Markdown rendering and CLI operations.
+//! The model adapter and search index are available without default features.
 
 pub mod clap_model;
+#[cfg(feature = "render")]
 #[doc(hidden)]
 pub mod cli;
+#[cfg(feature = "render")]
 pub mod contract;
+#[cfg(feature = "render")]
 pub mod ops;
+#[cfg(feature = "render")]
 pub mod render;
 pub mod schema;
 pub mod search;
+#[cfg(feature = "render")]
 pub mod templates;
 
 #[doc(inline)]
