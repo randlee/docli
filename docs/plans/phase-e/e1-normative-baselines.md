@@ -29,7 +29,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 - **ADR-006 — Model additions are backward-readable and forward-complete.** States operator decision 2 of [README.md](README.md): new fields are `#[serde(default)]`; no new field uses `skip_serializing_if`; every emitter writes every key; derivable fields are filled by the adapter. States that the embedded `#docli-data` JSON is model output and therefore gains new keys. Record the operator-approved narrowing: pre-Phase-E models that already used `sections` or `see_also` with an incompatible shape fail with `DOCLI.INPUT_INVALID` naming the key; other old models remain valid. No tolerant deserializer.
 - **ADR-007 — The renderer is an optional, default-on cargo feature.** Without `render`, the library exposes `schema`, `clap_model`, `search` only. `cli`, `contract`, `ops`, `render`, `templates` and the `docli`, `cargo-docli`, `dump-cli-model` binaries require `render`. Amends ADR-001 (the operations boundary exists only with `render`).
-- **ADR-008 — A multi-input run writes a flat site.** One directory; `<slug>.html` per CLI; `index.html` (or `--index-name`) for the index; every inter-page link is a bare relative file name. One input keeps `<html>/index.html` and writes no index. The index page is rendered by a pack's optional `index.html.j2`, falling back to the embedded `default` pack's.
+- **ADR-008 — A multi-input run writes a flat site.** One directory; `<slug>.html` per CLI; `index.html` (or `--index-name`) for the index unless `--no-index` is set; every inter-page link is a bare relative file name. One input keeps `<html>/index.html` and writes no index. The index page is rendered by a pack's optional `index.html.j2`, falling back to the embedded `default` pack's.
 - **ADR-009 — cross-link resolution:** resolution matches exact root model names and shared anchors, strict mode rejects unresolved targets before writes, and external see-also URLs use http(s); up links use the e.7 allowed-reference policy. Document resolver ownership in `ops` and its render-context handoff.
 - **ARCH-RULE-009 amendment:** `render_pack` accepts explicit render context and `render_index_pack` renders the index; both return strings only. `ops` owns link resolution, output writes and envelopes, preserving ARCH-RULE-002.
 - **ARCH-RULE-011** (ADR-007): `src/schema.rs`, `src/clap_model.rs`, `src/search.rs` must compile without `render`, and must not `use` anything from `cli`, `contract`, `ops`, `render`, or `templates`. Gate: `cargo build --no-default-features --lib`.
@@ -42,7 +42,7 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | Id | Behaviour | Sprint |
 |----|-----------|--------|
 | `REQ-DOCLI-LIB-001` | Adapter-only build with `default-features = false`, no renderer dependencies | e.2 |
-| `REQ-DOCLI-INPUT-006` | ADR-006 compatibility rule (a) and (b), including the operator-approved incompatible `sections`/`see_also` shape exception | e.3 |
+| `REQ-DOCLI-INPUT-006` | ADR-006 compatibility rule (a) and (b), including the operator-approved incompatible `sections`/`see_also` shape exception | e.8 (sections in e.3; see-also in e.8) |
 | `REQ-DOCLI-INPUT-007` | `sections` with kinds `environment`, `exit_codes`, `error_codes`; validation | e.3 |
 | `REQ-DOCLI-RUST-003` | `from_clap` fills `environment` from clap `env` | e.3 |
 | `REQ-DOCLI-HTML-011` | Sections render in every bundled pack and in Markdown, and are searchable | e.4 |

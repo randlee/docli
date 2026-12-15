@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Add the `see_also` model and local/external rendering foundation for #66. Requires e.7. `REQ-DOCLI-INPUT-008` closes here; cross-CLI resolution, reporting and #66 close in e.9.
+Add the `see_also` model and local/external rendering foundation for #66. Requires e.7. `REQ-DOCLI-INPUT-006` and `REQ-DOCLI-INPUT-008` close here; cross-CLI resolution, reporting and #66 close in e.9.
 
 ## Deliverables
 
@@ -47,7 +47,7 @@ Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`, and `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`.
+Run the shared implementation gates in [README.md](README.md). Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged`, `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`, and `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`.
 
 After committing the intended generated changes, run:
 

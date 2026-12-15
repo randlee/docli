@@ -38,7 +38,7 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 ## Pipeline after Phase E
 
 1. An adapter (`from_clap`, .NET `FromCommand`, or a hand-written file) produces `CliModel` JSON, now with `sections` and `see_also` on every command (empty when unknown).
-2. `docli generate --input A [--input B ...]` renders one page per model. With two or more inputs it also writes the index page.
+2. `docli generate --input A [--input B ...]` renders one page per model. With two or more inputs it also writes the index page unless `--no-index` is set.
 3. Adapter-only Rust users depend on `sc-docli` with `default-features = false` and get `schema`, `clap_model`, `search` only.
 
 ## What Phase E closes

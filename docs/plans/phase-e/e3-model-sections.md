@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Add the fixed section model and adapters; this closes the model portion of #70 and `REQ-DOCLI-INPUT-006`, `REQ-DOCLI-INPUT-007`, `REQ-DOCLI-RUST-003`. Presentation is e.4. Requires e.2.
+Add the fixed section model and adapters; this closes the model portion of #70, `REQ-DOCLI-INPUT-007` and `REQ-DOCLI-RUST-003`, and implements the sections part of `REQ-DOCLI-INPUT-006` (completed by e.8). Presentation is e.4. Requires e.2.
 
 ## Deliverables
 
