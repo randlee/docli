@@ -40,8 +40,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 | `--up-label <TEXT>` | `Documentation` | the `--index-title` value; with `--no-index`, `Documentation` |
 | `--no-up-link` | off | off |
 
-- `--no-up-link` with either other flag is `DOCLI.USAGE`. `--up-href` starting with `javascript:` or `data:` (case-insensitive, after trimming) is `DOCLI.USAGE`.
-- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; in `quarto-docs` and `fancytree-nav`, render the link on multi-input runs or when an up flag is explicit, without replacing existing breadcrumbs; omit it by default for a single input to preserve existing bytes. `_skeleton` shows the pattern.
+- `--no-up-link` with either other flag is `DOCLI.USAGE`. `--up-href` accepts relative references and absolute `http:`, `https:` or `mailto:` URLs only; reject ASCII control characters and any other explicit scheme, case-insensitively, as `DOCLI.USAGE`.
+- Template context `up` (`up.href`, `up.label`; empty with `--no-up-link`) passed by `render_pack`. Every bundled pack that renders a header link uses it; in `quarto-docs` and `fancytree-nav`, render the link on multi-input runs or when an up flag is explicit, without replacing existing breadcrumbs; in each header use `<a class="crumb" href="...">...</a>` adjacent to the breadcrumbs. Omit it by default for a single input to preserve existing bytes. `_skeleton` shows the pattern.
 
 - Update README, `docs/templates/AUTHOR.md` for `up`, and CHANGELOG; regenerate the docli fixture and site. Requirements baseline and `REQ-DOCLI-HTML-006` amendment are owned by e.1.
 - Boundary contract: `GenerateRequest { html_file: Option<PathBuf>, .. }`; `up` is `None` or `{ "href": "../", "label": "Documentation" }`. `show --html-file` returns the existing envelope with an `outputs` item `{ "kind": "html", "path": "out/a.html", "bytes": 123, "sha256": "..." }`.
@@ -58,7 +58,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - No `up` flags, one input: output byte-identical to the e.6 tip.
 - `--up-href ../../ --up-label Home` renders `<a class="crumb" href="../../">Home</a>`; values are escaped; rejected schemes and flag conflicts are `DOCLI.USAGE`.
 - Multi-input: each page's header link points to the index file in all four packs; an explicit `--up-href` wins, and `--no-index` uses `../`.
-- `--no-up-link`: no `crumb` link in any pack; header still renders (test).
+- Each pack uses the `crumb` marker in its header when the link is enabled; `--no-up-link` removes it in each pack and the header still renders. Test relative, http(s), mailto, disallowed schemes and embedded ASCII controls.
 - Multi-input defaults render the configured index title as label; with `--no-index`, the label is `Documentation`.
 
 ## Required Validation

@@ -31,14 +31,14 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   [features]
   default = ["render"]
   render = ["dep:include_dir", "dep:minijinja", "dep:sha2", "dep:toml"]
-  gen-fixtures = []
+  gen-fixtures = ["render"]
   ```
 
-  `include_dir`, `minijinja`, `sha2`, `toml` become `optional = true`. `docli`, `cargo-docli`, `dump-cli-model` get `required-features = ["render"]`. `gen-fixtures` keeps its feature and also requires `render` if it renders.
+  `include_dir`, `minijinja`, `sha2`, `toml` become `optional = true`. `docli`, `cargo-docli`, `dump-cli-model` get `required-features = ["render"]`. `gen-fixtures` retains its feature and requires `render` transitively.
 - `src/lib.rs`: `cli`, `contract`, `ops`, `render`, `templates` and their re-exports behind `#[cfg(feature = "render")]`. `schema`, `clap_model`, `search` and `from_clap` always available.
 - Any item in `schema`, `clap_model`, or `search` that today reaches into a gated module is moved or split so ARCH-RULE-011 holds. List each such move in the PR body.
 - Tests that use gated modules carry `#![cfg(feature = "render")]` (or `required-features` in `Cargo.toml` `[[test]]` entries). A new test file `tests/adapter_only.rs` exercises `from_clap` → `serde_json` round-trip with no gated module.
-- CI (`.github/workflows/ci.yml`): one step or job runs `cargo build --no-default-features --lib` and `cargo test --no-default-features --lib --test adapter_only`.
+- CI (`.github/workflows/ci.yml`): add an `adapter-only` job on `ubuntu-latest` running `cargo build --no-default-features --lib` and `cargo test --no-default-features --lib --test adapter_only`; retain the existing all-targets CI checks.
 - README "Language adapters": the adapter-only dependency line
 
   ```toml
@@ -74,5 +74,6 @@ SCRATCH="$(mktemp -d)"
 cargo tree --no-default-features -e normal > "$SCRATCH/adapter-tree.txt"
 if rg 'minijinja|include_dir|sha2|toml' "$SCRATCH/adapter-tree.txt"; then exit 1; fi
 cargo test --no-default-features --lib --test adapter_only
+RUSTDOCFLAGS="-D warnings" cargo doc --no-default-features --no-deps
 cargo install --path . --root "$SCRATCH/install" && ls "$SCRATCH/install/bin"
 ```

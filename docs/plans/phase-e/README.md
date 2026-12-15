@@ -25,6 +25,10 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
 4. **Index page content is limited** to, per CLI: name, version, description, top-level usage. Layout is a vertical stack of summary cards. The whole card links to the CLI page; a row of discrete links jumps straight to each top-level subcommand on that page. No option tables or subcommand descriptions on the index. Same pack styling as the CLI pages. (#63)
 5. **Plan location:** `docs/plans/phase-e/`.
 
+## Operator clarification (2026-12-15)
+
+The operator approved one narrowing of compatibility rule (a): a pre-Phase-E model that already used `sections` or `see_also` with an incompatible shape fails with `DOCLI.INPUT_INVALID` naming the key. Other pre-Phase-E models continue to load, validate and render. No tolerant deserializer is used.
+
 ## Decisions taken in this plan (operator may overrule at review)
 
 - **Multi-CLI file layout follows #63: flat.** `<html>/<slug>.html` per CLI plus `<html>/index.html`, all in one directory, so every link is a bare relative file name. This supersedes the `<out>/<cli>/index.html` layout floated in discussion, because it lets #68's `--html-file` and #66's links work without path arithmetic. One input keeps today's `<html>/index.html` byte-for-byte (apart from decision 2's embedded keys).
@@ -91,7 +95,7 @@ git diff --check
 
 Sprints that change `dotnet/` (e.3, e.8) also run the Phase D host gate from [phase-d/README.md](../phase-d/README.md) on a host with the pinned SDK and paste its output in the PR body. If no such host is available, the PR says so explicitly and the layer stays open until it is run.
 
-Sprints that change docli's own CLI or model output (e.3–e.9) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
+Sprints that change docli's own CLI or model output (e.3–e.10) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh` and keep the freshness tests (`tests/repo_fixtures.rs`) green. Commit the intended changes, rerun the script, and verify `git diff --exit-code -- fixtures/repos/docli.json site/cli/` is empty to prove a second run is stable. Explain each regenerated change in the PR body.
 
 Documentation ownership: e.1 alone owns requirements and architecture (including the `REQ-DOCLI-HTML-006` amendment); feature sprints own their respective `docs/templates/AUTHOR.md` sections and README/CHANGELOG updates. Later sprints check the e.1 baseline against implementation and resolve discrepancies through the plan, rather than duplicating the deliverable.
 

@@ -20,37 +20,47 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 ### Model and adapters
 
 ```rust
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct CliModel {
     // existing fields ...
     #[serde(default)]
     pub sections: Sections,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub struct Sections {
     #[serde(default)] pub environment: Vec<EnvVar>,
     #[serde(default)] pub exit_codes: Vec<ExitCode>,
-    #[serde(default)] pub error_codes: Vec<ErrorCode>,
-    #[serde(flatten)] pub extra: BTreeMap<String, serde_json::Value>,
+    #[serde(default)] pub error_codes: Vec<ErrorCodeSpec>,
+    #[serde(flatten)] pub extra: serde_json::Map<String, serde_json::Value>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct EnvVar    { pub name: String, #[serde(default)] pub description: String, #[serde(default)] pub option: Option<String> }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct ExitCode  { pub code: i32,    pub meaning: String }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ErrorCode { pub code: String, pub meaning: String, #[serde(default)] pub exit_code: Option<i32> }
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct ErrorCodeSpec { pub code: String, pub meaning: String, #[serde(default)] pub exit_code: Option<i32> }
 ```
 
 No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` are preserved in a flattened extra map, as for `CliModel.extra`; test `sections_unknown_keys_round_trip` verifies that they survive a JSON round trip.
 
 - Validation (`DOCLI.INPUT_INVALID`, `details` carries the command path and the kind): empty `name`/`code`/`meaning`; duplicate `environment.name` or `error_codes.code` or `exit_codes.code` within one command.
 
+Validation is render-free and reusable:
+
+```rust
+pub struct ModelIssue { pub command_path: Vec<String>, pub kind: String, pub message: String }
+impl CliModel { pub fn validate(&self) -> Result<(), ModelIssue>; }
+```
+
+`schema` owns this validation and never imports `contract`. `ops::generate` validates each model before any writes, maps an issue to `DOCLI.INPUT_INVALID` using a new `ErrorBody` constructor with `details: {command_path, kind, message}`, and reports parse failures through the same typed error. `from_clap` and the infallible builder APIs do not call validation; adapter consumers may explicitly call `validate()`, and generation always does. `tests/error_contract.rs` verifies path, kind, message and no output for semantic failures. e.8 extends this validator for links. Add a pre-Phase-E conflicting-shape `sections` fixture and a `tests/phase_e_compat.rs` test asserting `DOCLI.INPUT_INVALID` names `sections` and writes nothing; do not coerce it.
+
+
 ### Adapters
 
 - `from_clap`: enable clap's `env` feature. For each visible arg with `get_env()`, add `EnvVar { name, description: <arg help>, option: Some(<--long or -s or positional name>) }`, de-duplicated by name, on the command that defines the arg (globals: on the root only).
-- A builder available without `render`: `fn with_exit_codes(self, codes: Vec<ExitCode>) -> Self` and `fn with_error_codes(self, codes: Vec<ErrorCode>) -> Self`.
+- A builder available without `render`: `fn with_exit_codes(self, codes: Vec<ExitCode>) -> Self` and `fn with_error_codes(self, codes: Vec<ErrorCodeSpec>) -> Self`.
 - .NET: `dotnet/src/Docli/CliModel.cs` gains the same types with the same snake_case names; serializer writes all keys. `FromCommand` leaves `environment` empty: deriving .NET environment bindings is not part of this phase. The `docli-dotnet model` and `docli-dotnet project` emitters both include the empty keys.
 
 ### Compatibility and emitters

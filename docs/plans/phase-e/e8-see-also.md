@@ -19,7 +19,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ```rust
 pub struct CliModel { /* existing fields */ #[serde(default)] pub see_also: Vec<SeeAlso> }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct SeeAlso {
     #[serde(default)] pub cli: Option<String>,
     #[serde(default)] pub command: Vec<String>,
@@ -33,6 +33,8 @@ pub struct SeeAlso {
 - All four packs render a detail-panel See also list after sections, resolving same-CLI commands to anchors and external URLs to URLs. Other-CLI and unresolved targets render escaped plain text in this intermediate layer. Markdown renders internal references as text and external URLs as links. Labels default to full path or URL. Use the shared anchor helpers.
 - Update README model reference, `docs/templates/AUTHOR.md`, CHANGELOG, and regenerated docli fixture/site; .NET model round-trips the field.
 
+- Extend `CliModel::validate()` and the e.3 `ops` mapping; `from_clap` and builders remain infallible and do not call it. Add `tests/error_contract.rs` assertions for malformed links and their command path/kind, before writes. Add a pre-Phase-E conflicting-shape `see_also` fixture and a `tests/phase_e_compat.rs` test asserting `DOCLI.INPUT_INVALID` names `see_also` and writes nothing; do not coerce it.
+
 ## Out of Scope
 
 Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
@@ -40,7 +42,7 @@ Cross-CLI link resolution, switcher, strict mode and unresolved reporting (e.9).
 ## Acceptance Criteria
 
 - In each pack, local links resolve to actual command anchors (including collisions), external links work and unknown and other-CLI targets remain plain text; escaped values cannot inject markup. Markdown has the stated link behavior.
-- Invalid combinations fail before writing; old models load and all emitters write empty arrays. Named .NET test `SeeAlsoRoundTrips` checks round-trip and both tool emitters, with the host gate.
+- Invalid combinations fail before writing; old models load subject to the operator-approved conflicting-shape exception, and all emitters write empty arrays. Named .NET test `SeeAlsoRoundTrips` checks round-trip and both tool emitters, with the host gate.
 
 ## Required Validation
 
