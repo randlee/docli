@@ -5,7 +5,7 @@ const paths=["templates/html/default/script.js","templates/html/cli-doc/script.j
 const output=[];
 for(const model of request.models){
  for(const path of paths){
-  const env=stub.create(model,[]); const context=vm.createContext({document:env.document,window:env.window,location:env.location,jQuery:env.jQuery});
+  const env=stub.create(model,[]); const context=vm.createContext({document:env.document,window:env.window,location:env.location,jQuery:env.jQuery,__docliReserveAnchors: request.reserve !== false});
   vm.runInContext(fs.readFileSync(path,"utf8"),context,{filename:path}); env.drain();
   const anchors=env.anchors(); const hashes=[]; for(const anchor of anchors) { env.activate(anchor); env.drain(); hashes.push(env.location.hash); }
   output.push({path,anchors,hashes});

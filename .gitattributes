@@ -2,3 +2,4 @@ fixtures/contract/* text eol=lf
 fixtures/repos/* text eol=lf
 site/cli/* text eol=lf
 templates/html/** text eol=lf
+fixtures/** text eol=lf

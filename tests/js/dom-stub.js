@@ -42,6 +42,6 @@ function create(model, search) {
   function activate(anchor) { if(fancyTree) { if(!fancyTree.getNodeByKey(anchor)) throw Error("missing fancy node"); fancyActivate({}, {node: fancyTree.getNodeByKey(anchor)}); } else { const button=document.querySelectorAll("#tree .docli-cmd").find(x=>x.dataset.anchor===anchor); if(!button)throw Error("missing button"); dispatch(unwrap(button).token,"click"); } }
   function drain(){let count=0; while(queue.length){if(++count>100)throw Error("hashchange loop");queue.shift()();}}
   function anchors(){if(fancyTree){const result=[];fancyTree.getRootNode().visit(n=>result.push(n.key));return result;}return document.querySelectorAll("#tree .docli-cmd").map(e=>e.dataset.anchor);}
-  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
+  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate,detailText(){return all(detail).map(node=>node.textContent).join(" ");}, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
 }
 module.exports={surface,create};

@@ -139,3 +139,7 @@ Multi-input pages reserve pack-owned DOM ids when assigning command anchors.
 The `single-script.js` companion preserves the e.5 single-input script bytes;
 pack authors who provide one should keep its behavior in step with `script.js`.
 Without the optional companion, the pack's `script.js` is used for single inputs.
+For multi-input pages the renderer sets `globalThis.__docliReserveAnchors` to
+`true` before the app script runs; the shipped scripts reserve pack-owned ids
+only when that value is true. In single-input pages it is unset, so custom packs
+can use the same app script without a companion.

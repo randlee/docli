@@ -838,7 +838,7 @@ pub fn render_pack(
             static_tree => context.anchor_ids,
             tree => Value::from_safe_string(if context.anchor_ids { page::render_tree_with_ids(model, true) } else { page::render_tree(model) }),
             style => Value::from_safe_string(style),
-            script => Value::from_safe_string(if context.anchor_ids { pack.script.clone() } else { pack.single_script.as_ref().unwrap_or(&pack.script).clone() }),
+            script => Value::from_safe_string(if context.anchor_ids { format!("globalThis.__docliReserveAnchors = true;\n{}", pack.script) } else { pack.single_script.as_ref().unwrap_or(&pack.script).clone() }),
         })
         .map_err(|err| RenderError::from_pack(pack, err.to_string()))
 }

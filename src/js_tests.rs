@@ -7,9 +7,9 @@ use crate::search::{search_index, search_index_with_reserved};
 fn models() -> Vec<CliModel> {
     serde_json::from_str(include_str!("../tests/js/parity-cases.json")).unwrap()
 }
-fn run_vm(self_test: bool) -> Vec<serde_json::Value> {
+fn run_vm(self_test: bool, reserve: bool) -> Vec<serde_json::Value> {
     let models = models();
-    let request = serde_json::json!({"models":models,"selfTest":self_test});
+    let request = serde_json::json!({"models":models,"selfTest":self_test,"reserve":reserve});
     let mut child = Command::new("node")
         .arg("tests/js/parity.js")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -34,7 +34,7 @@ fn run_vm(self_test: bool) -> Vec<serde_json::Value> {
 }
 #[test]
 fn javascript_anchor_parity() {
-    let output = run_vm(false);
+    let output = run_vm(false, true);
     let models = models();
     assert_eq!(output.len(), models.len() * 4);
     for (i, model) in models.iter().enumerate() {
@@ -89,6 +89,29 @@ fn javascript_anchor_parity() {
     }
 }
 #[test]
+fn javascript_anchor_parity_without_reservation() {
+    let output = run_vm(false, false);
+    for (i, model) in models().iter().enumerate() {
+        let expected: Vec<_> = search_index(model)
+            .into_iter()
+            .map(|entry| entry.anchor)
+            .collect();
+        for result in &output[i * 4..i * 4 + 4] {
+            let actual: Vec<String> = serde_json::from_value(result["anchors"].clone()).unwrap();
+            let hashes: Vec<String> = serde_json::from_value(result["hashes"].clone()).unwrap();
+            assert_eq!(actual, expected, "{}", result["path"]);
+            for (hash, anchor) in hashes.iter().zip(&expected) {
+                assert_eq!(
+                    hash.strip_prefix('#').unwrap_or(hash),
+                    anchor,
+                    "{}",
+                    result["path"]
+                );
+            }
+        }
+    }
+}
+#[test]
 fn fancytree_script_ends_with_app() {
     let bundled = include_str!("../templates/html/fancytree-nav/script.js");
     let app = include_str!("../templates/html/fancytree-nav/docli-app.js");
@@ -100,7 +123,7 @@ fn dom_stub_surface_self_test() {
         !include_str!("../tests/js/parity.js").contains("timeout:"),
         "VM checks must not use wall-clock timeouts"
     );
-    assert_eq!(run_vm(true).len(), models().len() * 4);
+    assert_eq!(run_vm(true, true).len(), models().len() * 4);
 }
 
 #[test]
@@ -171,5 +194,83 @@ fn reserved_anchors_cover_pack_owned_template_ids() {
     }
     for id in ["docli-status", "docli-search-status"] {
         assert!(crate::search::RESERVED_ANCHORS.contains(&id));
+    }
+}
+
+#[test]
+fn pack_without_single_script_routes_reserved_names_in_both_modes() {
+    use crate::ops::{generate, GenerateRequest, InputSource};
+    use crate::templates::TemplateRef;
+    let temp = tempfile::tempdir().unwrap();
+    let pack = temp.path().join("pack");
+    std::fs::create_dir(&pack).unwrap();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/html/default");
+    for file in [
+        "template.toml",
+        "page.html.j2",
+        "style.css.j2",
+        "script.js",
+        "index.html.j2",
+    ] {
+        std::fs::copy(source.join(file), pack.join(file)).unwrap();
+    }
+    let input = temp.path().join("model.json");
+    let second = temp.path().join("other.json");
+    std::fs::write(
+        &input,
+        br#"{"name":"docli","subcommands":[{"name":"data","description":"sub data"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(&second, br#"{"name":"other"}"#).unwrap();
+    for multi in [false, true] {
+        let out = temp.path().join(if multi { "multi" } else { "single" });
+        let mut inputs = vec![InputSource::File(input.clone())];
+        if multi {
+            inputs.push(InputSource::File(second.clone()));
+        }
+        let result = generate(GenerateRequest {
+            inputs,
+            html_dir: Some(out.clone()),
+            preview: false,
+            template: Some(TemplateRef::dir(&pack)),
+            theme: None,
+            markdown: None,
+            index_name: None,
+            index_title: None,
+            no_index: false,
+        });
+        assert!(result.ok);
+        let page =
+            std::fs::read_to_string(out.join(if multi { "docli.html" } else { "index.html" }))
+                .unwrap();
+        let anchor = if multi { "docli-data-2" } else { "docli-data" };
+        let request = serde_json::json!({"html":page,"hash":anchor});
+        let mut child = Command::new("node")
+            .arg("tests/js/rendered-page.js")
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("Node required");
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request.to_string().as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(value["hash"], format!("#{anchor}"));
+        assert_eq!(value["anchors"][1], anchor);
+        assert!(
+            value["detail"].as_str().unwrap().contains("sub data"),
+            "{value}"
+        );
     }
 }

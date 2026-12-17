@@ -1150,7 +1150,18 @@ fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
 // Find the machine-readable script independently of attribute order or quoting.
 fn site_script_tail(html: &str) -> Option<&str> {
     let mut rest = html;
-    while let Some(start) = rest.find("<script") {
+    loop {
+        let script = rest.find("<script");
+        let comment = rest.find("<!--");
+        if let Some(start) = comment {
+            if script.is_none_or(|script| start < script) {
+                let after = &rest[start + 4..];
+                let end = after.find("-->")?;
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        let start = script?;
         let after = &rest[start + "<script".len()..];
         let end = after.find('>')?;
         let tag = &after[..end];
@@ -1190,7 +1201,6 @@ fn site_script_tail(html: &str) -> Option<&str> {
             None => return None,
         };
     }
-    None
 }
 
 /// List embedded packs and any valid extra packs under [`install_root`].

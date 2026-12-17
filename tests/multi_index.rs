@@ -385,3 +385,57 @@ fn reserved_dom_ids_remain_unique_on_every_pack() {
         }
     }
 }
+
+#[test]
+fn show_skips_comments_and_retains_documented_no_manifest_fallback() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pack = tmp.path().join("pack");
+    fs::create_dir(&pack).unwrap();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("templates/html/default");
+    for file in ["template.toml", "page.html.j2", "style.css.j2", "script.js"] {
+        fs::copy(src.join(file), pack.join(file)).unwrap();
+    }
+    let template = fs::read_to_string(src.join("index.html.j2")).unwrap();
+    let template = template.replace("<main", "<!-- add your own <script> tags below --><main");
+    fs::write(pack.join("index.html.j2"), template).unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    let out = tmp.path().join("out");
+    write_model(&a, "Alpha");
+    write_model(&b, "Beta");
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--template",
+        name(&pack),
+        "--json",
+    ]);
+    assert!(result.status.success());
+    let result = run(&["show", "--html", name(&out), "--json"]);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result.status.success());
+    assert_eq!(
+        value["data"]["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["kind"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["index", "html", "html"]
+    );
+    fs::write(
+        out.join("index.html"),
+        "<!doctype html><h1>Standalone page</h1>",
+    )
+    .unwrap();
+    let result = run(&["show", "--html", name(&out), "--json"]);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result.status.success());
+    assert_eq!(value["data"]["artifacts"].as_array().unwrap().len(), 1);
+    assert_eq!(value["data"]["artifacts"][0]["kind"], "html");
+}
