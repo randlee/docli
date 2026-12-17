@@ -6,9 +6,11 @@ was that models had no typed fixed sections or environment-variable adapter
 output, and .NET could not preserve unknown keys in the new nested types.
 Delete this file after e.3a is merged and e.10 records e.3a closure.
 
-Commands below were run on the implementation at `8519d9a` (with the evidence
-file added afterward). The stack parent supplied for e.3a was
-`c346713ac317ad206dc0980f1b9238d30d1afaff`.
+Commands below were rerun on merge revision
+`d95a5e24e42b5861819d1383f469306522dddbd2` (with the evidence update added
+afterward). The e.3a work started at
+`c346713ac317ad206dc0980f1b9238d30d1afaff`; the required plain merge brought
+in `origin/integrate/phase-e` at `b7beca028051b83f526b11014dcc3479fb49d044`.
 
 | Acceptance criterion | Evidence |
 | --- | --- |
@@ -21,7 +23,7 @@ file added afterward). The stack parent supplied for e.3a was
 | .NET model and project emitters include empty arrays | `SectionsModelEmitsEmptyKeys` and `SectionsProjectEmitsEmptyKeys` passed in the .NET Release suite. .NET `FromCommand` leaves `environment` empty. |
 | README field reference, compatibility policy, and changelog updated | README lists the three fixed section kinds and describes forward compatibility. The README exception now says both `sections` and `see_also` reject incompatible shape or invalid content, naming the affected key. `CHANGELOG.md` `[Unreleased]` records the feature. |
 | Generated docli fixture and site are fresh and stable | `./scripts/regenerate-site-cli.sh` was run after committing `fixtures/repos/docli.json` and `site/cli/index.html`; `git diff --exit-code -- fixtures/repos/docli.json site/cli/` exited 0. The `fixtures/contract/index.html` diff changes only the embedded model JSON with the three empty arrays; `fixtures/contract/manual.md` is unchanged. |
-| Shared Rust gates pass | `cargo fmt --check --all`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test --no-fail-fast` passed. The full Rust run reported 149 passed, 0 failed, including doc tests. The full test run used the pinned SDK path below, so the dotnet-project integration test executed rather than failing host SDK discovery. |
+| Shared Rust gates pass | `cargo fmt --check --all`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test --no-fail-fast` passed. The full Rust run reported 149 passed, 0 failed, including doc tests. The full test run used the pinned SDK path below, so the dotnet-project integration test executed rather than failing host SDK discovery. The merge also carries the deterministic timeout test from #85. |
 | Adapter-only feature remains buildable and renderer-free | `cargo build --no-default-features --lib`, `cargo test --no-default-features --lib --test adapter_only`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-default-features --no-deps` passed. `cargo tree --no-default-features -e normal` had no matches for `minijinja`, `include_dir`, `sha2`, or `toml`. |
 | Phase D .NET host gate passes | Installed SDK 10.0.401 under `/tmp/docli-dotnet-sdk-10.0.401` because the machine's system SDK is 10.0.100. With `DOTNET_ROOT` and `PATH` set to that temporary install: `dotnet --version` printed `10.0.401`; `dotnet test dotnet/Docli.sln -c Release` reported 50 passed, 0 failed, 0 skipped; `dotnet build dotnet/Docli.sln -c Release` succeeded with 0 warnings and 0 errors. `git status --porcelain` showed no `dotnet/**/bin` or `dotnet/**/obj` paths. |
 | Whitespace gate passes | `git diff --check` exited 0. |
