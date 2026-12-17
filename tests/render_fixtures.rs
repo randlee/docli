@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! Byte-lock both renderers against `fixtures/contract/`.
 
 use std::fs;

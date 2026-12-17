@@ -12,6 +12,10 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- Added the default-on `render` feature. Rust adapters can depend on
+  `sc-docli` with `default-features = false` to use the model and clap adapter
+  without renderer dependencies; the `docli` and `cargo-docli` binaries remain
+  available with default features.
 - `docli::from_clap` builds a clone of the clap command before adapting it, so
   built and unbuilt inputs produce the same model. Global options are listed on
   applicable subcommands, clap's generated `help` command is omitted, and an

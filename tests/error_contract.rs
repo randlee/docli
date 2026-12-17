@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! Integration tests for every `DOCLI.*` error code (`REQ-DOCLI-CLI-003`, `REQ-DOCLI-CLI-008`).
 //!
 //! Agents and automation must receive one actionable version `"1"` envelope on `--json`.

@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! `docli templates` success envelopes and `generate` preview (`REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`).
 
 mod common;

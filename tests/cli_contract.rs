@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 #[path = "common/envelope.rs"]
 mod envelope;
 
