@@ -215,6 +215,14 @@ impl ErrorBody {
 
     /// Invalid model reserved fields, with a typed validation issue.
     pub fn input_invalid_model_issue(input: &str, issue: &crate::schema::ModelIssue) -> Self {
+        Self::input_invalid_model_issue_with_action(issue, format!("Fix the model at {input}"))
+    }
+
+    /// Invalid reserved fields with a caller-specific recovery action.
+    pub fn input_invalid_model_issue_with_action(
+        issue: &crate::schema::ModelIssue,
+        suggested_action: impl Into<String>,
+    ) -> Self {
         Self {
             kind: ErrorKind::Validation,
             code: ErrorCode::InputInvalid,
@@ -224,7 +232,7 @@ impl ErrorBody {
                 "kind": issue.kind,
                 "message": issue.message,
             }),
-            suggested_action: format!("Fix the model at {input}"),
+            suggested_action: suggested_action.into(),
             docs: None,
         }
     }

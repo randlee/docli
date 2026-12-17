@@ -352,6 +352,10 @@ public static class CliModelJson
 
     public static CliModel Deserialize(string json)
     {
+        using (var document = JsonDocument.Parse(json))
+        {
+            ValidateReservedShapes(document.RootElement);
+        }
         var model = JsonSerializer.Deserialize(json, DocliJsonContext.Default.CliModel);
         if (model is null)
         {
@@ -359,5 +363,29 @@ public static class CliModelJson
         }
 
         return model;
+    }
+
+    private static void ValidateReservedShapes(JsonElement command)
+    {
+        if (command.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (command.TryGetProperty("sections", out var sections) && sections.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("sections must be an object.");
+        }
+        if (command.TryGetProperty("see_also", out var seeAlso) && seeAlso.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonException("see_also must be an array.");
+        }
+        if (command.TryGetProperty("subcommands", out var children) && children.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in children.EnumerateArray())
+            {
+                ValidateReservedShapes(child);
+            }
+        }
     }
 }

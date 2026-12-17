@@ -103,6 +103,14 @@ public sealed class CliModelJsonTests
                 """{"name":"d","sections":{"exit_codes":[{"meaning":"disk full"}]}}"""));
     }
 
+    [Theory]
+    [InlineData("{\"name\":\"demo\",\"sections\":null}")]
+    [InlineData("{\"name\":\"demo\",\"see_also\":null}")]
+    public void Explicit_null_reserved_collections_are_rejected(string json)
+    {
+        Assert.Throws<JsonException>(() => CliModelJson.Deserialize(json));
+    }
+
     [Fact]
     public void Omitted_defaults_match_serde()
     {

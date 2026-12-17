@@ -46,11 +46,7 @@ pub fn validate_reserved_shapes(value: &serde_json::Value) -> Result<(), ModelIs
     let Some(object) = value.as_object() else {
         return Ok(());
     };
-    let Some(name) = object
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .filter(|name| !name.is_empty())
-    else {
+    let Some(name) = object.get("name").and_then(serde_json::Value::as_str) else {
         return Ok(());
     };
     let path = vec![name.to_owned()];
@@ -105,11 +101,7 @@ fn validate_reserved_shapes_at(
             let Some(child) = child.as_object() else {
                 continue;
             };
-            let Some(name) = child
-                .get("name")
-                .and_then(serde_json::Value::as_str)
-                .filter(|name| !name.is_empty())
-            else {
+            let Some(name) = child.get("name").and_then(serde_json::Value::as_str) else {
                 continue;
             };
             let mut child_path = path.to_vec();
@@ -152,7 +144,12 @@ fn validate_reserved_item_shape(
     };
     let nullable_integer_field = |name: &str| -> Result<(), ModelIssue> {
         match item.get(name) {
-            Some(value) if value.is_null() || value.as_i64().is_some() => Ok(()),
+            Some(value)
+                if value.is_null()
+                    || value.as_i64().and_then(|n| i32::try_from(n).ok()).is_some() =>
+            {
+                Ok(())
+            }
             None => Ok(()),
             _ => Err(model_issue(
                 path,
@@ -180,7 +177,7 @@ fn validate_reserved_item_shape(
         }
         ReservedItem::ExitCode => {
             match item.get("code") {
-                Some(value) if value.as_i64().is_some() => {}
+                Some(value) if value.as_i64().and_then(|n| i32::try_from(n).ok()).is_some() => {}
                 _ => {
                     return Err(model_issue(
                         path,
@@ -470,6 +467,7 @@ mod validation_tests {
             json!({"name":"app","sections":{"exit_codes":[false]}}),
             json!({"name":"app","sections":{"exit_codes":[{"meaning":"ok"}]}}),
             json!({"name":"app","sections":{"exit_codes":[{"code":1.5,"meaning":"ok"}]}}),
+            json!({"name":"app","sections":{"exit_codes":[{"code":3000000000_i64,"meaning":"too large"}]}}),
             json!({"name":"app","sections":{"exit_codes":[{"code":0}]}}),
             json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":false}]}}),
             json!({"name":"app","sections":{"error_codes":[7]}}),
@@ -477,6 +475,7 @@ mod validation_tests {
             json!({"name":"app","sections":{"error_codes":[{"code":7,"meaning":"bad"}]}}),
             json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":null}]}}),
             json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":"2"}]}}),
+            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":3000000000_i64}]}}),
         ];
 
         for value in invalid_values {
@@ -485,6 +484,14 @@ mod validation_tests {
             assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
             assert!(issue.message.contains("sections"), "{}", issue.message);
         }
+    }
+
+    #[test]
+    fn reserved_shape_walk_reaches_children_of_empty_named_commands() {
+        let value = json!({"name":"","subcommands":[{"name":"child","sections":null}]});
+        let issue = validate_reserved_shapes(&value).expect_err("nested shape is invalid");
+        assert_eq!(issue.command_path, ["", "child"]);
+        assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
     }
 
     #[test]

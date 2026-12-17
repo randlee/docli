@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::render;
-use crate::schema::CliModel;
+use crate::schema::{CliModel, ModelIssue};
 use crate::templates::{
     install_root, render_pack, resolve_pack, BundledPackId, EmbeddedDefaultError, PackId,
     PackResolveError, RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
@@ -204,30 +204,15 @@ pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
     if json.trim().is_empty() {
         return Envelope::failure(ErrorBody::input_invalid(&input_label, None));
     }
-    let value: serde_json::Value = match serde_json::from_str(&json) {
-        Ok(value) => value,
-        Err(err) => {
-            return Envelope::failure(ErrorBody::input_invalid(
-                &input_label,
-                Some(&err.to_string()),
-            ));
-        }
-    };
-    if let Err(issue) = crate::schema::validate_reserved_shapes(&value) {
-        return Envelope::failure(ErrorBody::input_invalid_model_issue(&input_label, &issue));
-    }
-    let model: CliModel = match serde_json::from_value(value) {
+    let model = match validated_model_from_json(&json) {
         Ok(model) => model,
-        Err(err) => {
-            return Envelope::failure(ErrorBody::input_invalid(
-                &input_label,
-                Some(&err.to_string()),
-            ));
+        Err(ModelJsonError::Serde(cause)) => {
+            return Envelope::failure(ErrorBody::input_invalid(&input_label, Some(&cause)));
+        }
+        Err(ModelJsonError::Issue(issue)) => {
+            return Envelope::failure(ErrorBody::input_invalid_model_issue(&input_label, &issue));
         }
     };
-    if let Err(issue) = model.validate() {
-        return Envelope::failure(ErrorBody::input_invalid_model_issue(&input_label, &issue));
-    }
 
     let html = match render_generate_html(&model, req.template.as_ref(), req.theme.as_ref()) {
         Ok(html) => html,
@@ -333,14 +318,36 @@ fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
             "export host stdout was empty",
         ));
     }
-    if let Err(err) = serde_json::from_str::<CliModel>(stdout) {
-        return Err(export_stdout_error(
+    match validated_model_from_json(stdout) {
+        Ok(_) => Ok(()),
+        Err(ModelJsonError::Serde(cause)) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project stdout is not CliModel JSON",
-            err.to_string(),
-        ));
+            cause,
+        )),
+        Err(ModelJsonError::Issue(issue)) => Err(ErrorBody::input_invalid_model_issue_with_action(
+            &issue,
+            format!(
+                "Fix the export project {} and rerun docli generate {DOTNET_PROJECT_FLAG}",
+                csproj.display()
+            ),
+        )),
     }
-    Ok(())
+}
+
+enum ModelJsonError {
+    Serde(String),
+    Issue(ModelIssue),
+}
+
+fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
+    crate::schema::validate_reserved_shapes(&value).map_err(ModelJsonError::Issue)?;
+    let model: CliModel =
+        serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
+    model.validate().map_err(ModelJsonError::Issue)?;
+    Ok(model)
 }
 
 fn export_stdout_error(csproj: &Path, message: &str, cause: impl Into<String>) -> ErrorBody {
@@ -1266,6 +1273,23 @@ mod tests {
         assert_eq!(utf8.message, "docli-dotnet project stdout was not UTF-8");
 
         reject_export_stdout(csproj, r#"{"name":"sample"}"#).expect("model json");
+
+        let invalid_shape = reject_export_stdout(csproj, r#"{"name":"sample","sections":null}"#)
+            .expect_err("invalid reserved shape");
+        assert_eq!(invalid_shape.code, ErrorCode::InputInvalid);
+        assert_eq!(invalid_shape.details["kind"], "invalid_shape");
+        assert!(invalid_shape.suggested_action.contains("sample.csproj"));
+        assert!(!invalid_shape
+            .suggested_action
+            .contains("docli-dotnet-project-"));
+
+        let invalid_semantics = reject_export_stdout(
+            csproj,
+            r#"{"name":"sample","sections":{"environment":[{"name":""}]}}"#,
+        )
+        .expect_err("invalid reserved semantics");
+        assert_eq!(invalid_semantics.details["kind"], "empty_field");
+        assert!(invalid_semantics.suggested_action.contains("sample.csproj"));
     }
 
     #[test]

@@ -219,6 +219,15 @@ fn cargo_docli_matches_docli_error_envelopes() {
         None,
     );
 
+    assert_error_parity(
+        &["generate", "--json"],
+        Some(br#"{"name":"demo","sections":null}"#),
+    );
+    assert_error_parity(
+        &["generate", "--json"],
+        Some(br#"{"name":"demo","sections":{"environment":[{"name":""}]}}"#),
+    );
+
     let empty = dir.join("empty.json");
     fs::write(&empty, "").unwrap();
     assert_error_parity(
