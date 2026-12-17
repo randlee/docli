@@ -44,9 +44,10 @@ Cross-CLI link resolution, strict mode and unresolved reporting (e.9a); switcher
 
 ## Acceptance Criteria
 
+- `javascript_sections_render` passes in all four packs, including the rebuilt fancytree app, and fails if any shipped script stops rendering a nonempty section from `#docli-data`.
 - Named test `javascript_see_also_panel` uses the e.6 Node/vm DOM stub and selects a command by hash (or dispatches the corresponding click) to render the client-side detail panel from `#docli-data` and asserts its local and external hrefs and unresolved plain text; test the projection preserves original data and is escaped.
 - Named test `see_also_reserved_resolved_href_rejected` covers root and nested inputs and asserts `DOCLI.INPUT_INVALID`, `{command_path, kind: "invalid_shape", message}` naming `see_also` and `resolved_href`, and nothing written. Named test `render_projection_drops_reserved_extra` constructs a library model with the conflicting extra, checks a single `resolved_href`, order after typed fields/before sorted extras, null values through `html::render`, and expected resolved values through ops. Golden comparison permits only intended added keys.
-- e.8 may extend the e.6 DOM stub for panel APIs; record every addition in its exported surface list and cover it in `dom_stub_surface_self_test`.
+- e.8 may extend the e.6 DOM stub for panel and section APIs; record every addition in its exported surface list and cover it in `dom_stub_surface_self_test`.
 - Rebuild `templates/html/fancytree-nav/script.js` with its build script whenever e.8 changes `docli-app.js`; verify the bundle tail matches.
 - Same-CLI links whose `cli` exactly matches the current root name resolve locally, including root targets; e.9a adds cross-CLI name lookup.
 - In each pack, local links resolve to actual command anchors (including collisions), external links work and unknown and other-CLI targets remain plain text; escaped values cannot inject markup. Markdown has the stated link behavior.

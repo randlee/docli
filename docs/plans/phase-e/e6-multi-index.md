@@ -69,7 +69,7 @@ Cross-CLI search; option tables and subcommand descriptions on the index; header
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers` and `cargo test --lib javascript_anchor_parity`; both must pass on each CI OS. In the adapter-only job, with Node unavailable on PATH, run `cargo test --no-default-features --lib --test adapter_only` and capture `cargo test --no-default-features --lib -- --list`; fail if that list contains any of the six named render-gated tests. Run `cargo test --lib dom_stub_surface_self_test`; it must pass.
+Run the shared implementation gates in [README.md](README.md). Run `cargo test --lib index_anchors_match_search_helpers` and `cargo test --lib javascript_anchor_parity`; both must pass on each CI OS. In the adapter-only job, with Node unavailable on PATH, run `cargo test --no-default-features --lib --test adapter_only` and capture `cargo test --no-default-features --lib -- --list`; fail if that list contains any of the render-gated tests listed in the Acceptance Criteria above. Run `cargo test --lib dom_stub_surface_self_test`; it must pass.
 
 After committing the intended generated changes, run:
 

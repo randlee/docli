@@ -70,7 +70,8 @@ The sprint index names the closing layer for each issue.
 | e.5 | [e5-multi-input.md](e5-multi-input.md) | #63 generation foundation | e.2 (track B) |
 | e.6 | [e6-multi-index.md](e6-multi-index.md) | #63 index and show | e.5 |
 | e.7 | [e7-html-file-and-up-link.md](e7-html-file-and-up-link.md) | #68, #69 | e.6 |
-| e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | e.4 and e.7 (tracks join) |
+| join | README (Join section) | Merge track A into track B | e.4 landed and e.7 |
+| e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | join |
 | e.9a | [e9a-cross-resolution.md](e9a-cross-resolution.md) | #66 resolution/strict | e.8 |
 | e.9b | [e9b-cli-switcher.md](e9b-cli-switcher.md) | #66 switcher | e.9a |
 | e.10 | [e10-phase-close.md](e10-phase-close.md) | Phase-end QA and close | e.9b |
@@ -82,9 +83,20 @@ Operator decision (2026-12-17): after e.2 the work runs as two tracks on trunk `
 - Track A (#70 sections): e.3a → e.3b → e.4.
 - Track B (#63 multi-input, #68/#69): e.5 → e.6 → e.7.
 
-The tracks share no functional dependency, but they touch the same files (schema, pack templates and scripts, contract golden, fixtures and site). Each track is its own linear stack, cut from `integrate/phase-e` once e.2 has landed.
+The tracks have no dependency on each other until the join, except the two join obligations listed below. They do touch the same files: schema, ops::generate, pack templates and scripts, the contract golden `fixtures/contract/index.html`, and the docli fixture and site.
 
-The tracks join before e.8. Track A lands on `integrate/phase-e` first. Track B then merges `origin/integrate/phase-e` forward with one plain merge commit: no rebase or force-push. In that commit it resolves the shared-file conflicts and regenerates the fixtures and site with `scripts/regenerate-site-cli.sh`, and the commit is independently reviewed. Track B then lands. e.8 → e.9a → e.9b → e.10 continue linearly from the joined trunk. Partial foundation layers explicitly identify what remains open.
+Each track is its own linear stack, cut from `integrate/phase-e` once e.2 has landed. Track A lands first.
+
+**Join (owned by track B; a new layer `feature/phase-e-join` cut on top of e.7, since layers below the top are frozen).** It merges `origin/integrate/phase-e` forward with one plain merge commit, with no rebase or force-push, and must:
+
+1. Resolve textual conflicts, and also fix non-conflicting semantic breaks. For example, track A tests that call the pre-e.6 `render_pack` signature, or that build a `GenerateRequest` with the pre-e.5 `input` field, must compile against the track B APIs.
+2. Join obligation (e.3b × e.5): `ops::generate` validates every input model before the first write. Add the named test `multi_input_invalid_second_input_writes_nothing`: an invalid second input returns `DOCLI.INPUT_INVALID`, and no page or index is written.
+3. Join obligation (e.4 × e.6): extend the e.6 DOM stub's exported surface list, and `dom_stub_surface_self_test`, to cover the script operations e.4 added. The self-test must still run every pack script to completion.
+4. Regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh`. Resolve the contract golden `fixtures/contract/index.html` by rendering, never by hand-editing, and verify it with the `render_fixtures` and `template_contract` tests.
+5. Pass the full implementation gates in this README, and be green in CI on every job at that exact head, before track B lands.
+6. Be independently reviewed like any sprint layer.
+
+e.8 → e.9a → e.9b → e.10 then continue linearly from the joined trunk. Partial foundation layers explicitly identify what remains open.
 
 ## Gates (every implementation sprint, e.2–e.9b)
 
