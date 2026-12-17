@@ -115,6 +115,9 @@ jobs:
       - name: Run tests
         run: cargo test --all-targets
 
+      - name: Test fixture generator
+        run: cargo test --features gen-fixtures --bin gen-fixtures
+
       - name: Phase A whitespace gate
         run: git diff --check
 

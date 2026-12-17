@@ -425,7 +425,11 @@ prompts.
 | `DOCLI.INTERNAL` | 1 | `internal` | `{ "cause" }` | `docli_internal_error_body_contract` |
 
 Adding a new `DOCLI.*` code requires updating this table, `src/contract.rs`,
-and a matching test in `tests/error_contract.rs` before merge.
+and a matching test in `tests/error_contract.rs` before merge. The project
+timeout variant is additionally verified by the controlled child and clock test
+`dotnet_project_timeout_is_driven_by_controlled_wait` in `src/ops.rs`; it is
+not exercised through the CLI integration test because a real timeout depends on
+process scheduling. Other `DOCLI.IO` scenarios retain integration coverage.
 
 ### 9.1 Planned Phase E requirements
 

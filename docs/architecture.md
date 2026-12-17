@@ -413,7 +413,10 @@ alone.
 CLI error shape is part of the architecture boundary (ADR-001, ADR-003).
 `tests/error_contract.rs` is the merge gate for every `DOCLI.*` code listed in
 `requirements.md` §9. `req-qa` treats a new or changed error code without a
-matching test as **Blocking**. Embedded default-pack failures reuse
+matching test as **Blocking**. The project timeout variant is covered by the
+controlled child and clock unit test in `src/ops.rs`, since a real CLI timeout
+would depend on process scheduling; other `DOCLI.IO` scenarios retain CLI
+integration coverage. Embedded default-pack failures reuse
 `DOCLI.INTERNAL`. Filesystem pack reads reuse `DOCLI.IO`. Invalid filesystem
 pack content is `DOCLI.TEMPLATE_INVALID` (`REQ-DOCLI-CLI-011`). Unknown template
 ids are `DOCLI.TEMPLATE_NOT_FOUND` (`REQ-DOCLI-CLI-012`). Planned e.3b/e.8
