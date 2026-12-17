@@ -148,8 +148,13 @@ public sealed class ExitCode
 
     [JsonConstructor]
     [SetsRequiredMembers]
-    internal ExitCode(int code, string meaning)
+    internal ExitCode(int? code, string meaning)
     {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
         if (meaning is null)
         {
             throw new JsonException("Missing required property 'meaning'.");
@@ -160,7 +165,7 @@ public sealed class ExitCode
     }
 
     [JsonPropertyName("code")]
-    public required int Code { get; init; }
+    public required int? Code { get; init; }
 
     [JsonPropertyName("meaning")]
     public required string Meaning { get; init; }

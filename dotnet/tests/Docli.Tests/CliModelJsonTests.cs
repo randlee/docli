@@ -96,6 +96,14 @@ public sealed class CliModelJsonTests
     }
 
     [Fact]
+    public void Missing_exit_code_value_is_rejected()
+    {
+        Assert.Throws<JsonException>(() =>
+            CliModelJson.Deserialize(
+                """{"name":"d","sections":{"exit_codes":[{"meaning":"disk full"}]}}"""));
+    }
+
+    [Fact]
     public void Omitted_defaults_match_serde()
     {
         var omitted = CliModelJson.Deserialize("""{"name":"demo"}""");

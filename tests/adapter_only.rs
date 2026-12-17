@@ -129,6 +129,23 @@ fn global_environment_variable_is_emitted_on_its_declaring_command_only() {
 }
 
 #[test]
+fn inherited_global_environment_suppression_uses_argument_identity() {
+    let command = Command::new("app")
+        .arg(Arg::new("local").long("local").env("TOKEN"))
+        .arg(Arg::new("glob").long("glob").env("TOKEN").global(true))
+        .subcommand(Command::new("sub"));
+
+    let model = from_clap(&command);
+    assert_eq!(model.sections.environment.len(), 1);
+    assert_eq!(model.sections.environment[0].name, "TOKEN");
+    assert_eq!(
+        model.sections.environment[0].option.as_deref(),
+        Some("--local")
+    );
+    assert!(model.subcommands[0].sections.environment.is_empty());
+}
+
+#[test]
 fn positional_environment_option_uses_the_argument_name() {
     let model = from_clap(&Command::new("app").arg(Arg::new("manifest").env("MANIFEST")));
 
