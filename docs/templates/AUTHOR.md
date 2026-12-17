@@ -143,3 +143,14 @@ For multi-input pages the renderer sets `globalThis.__docliReserveAnchors` to
 `true` before the app script runs; the shipped scripts reserve pack-owned ids
 only when that value is true. In single-input pages it is unset, so custom packs
 can use the same app script without a companion.
+
+
+### Header up link
+
+The `up` page context is `None` when suppressed, or an object with `href`,
+`label`, and `explicit`. The target has been validated by `ops`; templates
+must still HTML-escape both values. Render it as an `<a class="crumb">`.
+`multi_input` indicates a multi-page run. The default and cli-doc packs retain
+their implicit single-page crumb; quarto-docs and fancytree-nav render the
+crumb when `up.explicit` or `multi_input` is true, beside their breadcrumbs.
+The `_skeleton` pack demonstrates conditional rendering.

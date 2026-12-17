@@ -130,6 +130,10 @@ fn conflicts_report_inputs_and_never_write() {
         assert!(!out.exists());
     }
     let result = generate(GenerateRequest {
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
         index_name: None,
         index_title: None,
         no_index: false,

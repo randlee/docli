@@ -7,7 +7,7 @@
 <style>{{ style }}</style>
 </head>
 <body>
-<header><h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}</header>
+<header>{% if up %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}<h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}</header>
 <main>
 <nav id="tree">{{ tree }}</nav>
 <article id="detail"></article>

@@ -731,10 +731,39 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
 }
 
 /// Context reserved for page navigation in subsequent layers.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct RenderContext {
+    /// Header navigation link, or `None` to suppress it.
+    pub up: Option<UpLink>,
     /// Emit static anchor ids for index links.
     pub(crate) anchor_ids: bool,
+    /// Whether multiple models are being rendered.
+    pub(crate) multi_input: bool,
+}
+
+/// Header navigation target supplied by the generate operation.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct UpLink {
+    /// URL or relative reference.
+    pub href: String,
+    /// Visible link text.
+    pub label: String,
+    /// Whether either up flag was explicitly supplied.
+    pub explicit: bool,
+}
+
+impl Default for RenderContext {
+    fn default() -> Self {
+        Self {
+            up: Some(UpLink {
+                href: "../".into(),
+                label: "Documentation".into(),
+                explicit: false,
+            }),
+            anchor_ids: false,
+            multi_input: false,
+        }
+    }
 }
 
 /// One page in a generated index.
@@ -835,6 +864,8 @@ pub fn render_pack(
             title => model.name.as_str(),
             generator => generator,
             version => version,
+            up => Serde(&context.up),
+            multi_input => context.multi_input,
             static_tree => context.anchor_ids,
             tree => Value::from_safe_string(if context.anchor_ids { page::render_tree_with_ids(model, true) } else { page::render_tree(model) }),
             style => Value::from_safe_string(style),

@@ -53,6 +53,10 @@ fn javascript_anchor_parity() {
             std::fs::write(&second, br#"{"name":"other-fixture"}"#).unwrap();
             let out = temp.path().join("out");
             let result = generate(GenerateRequest {
+                html_file: None,
+                up_href: None,
+                up_label: None,
+                no_up_link: false,
                 inputs: vec![InputSource::File(first), InputSource::File(second)],
                 html_dir: Some(out.clone()),
                 preview: false,
@@ -142,6 +146,10 @@ fn index_anchors_match_search_helpers() {
     }
     let out = temp.path().join("out");
     let response = generate(GenerateRequest {
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
         inputs,
         html_dir: Some(out.clone()),
         preview: false,
@@ -229,6 +237,10 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             inputs.push(InputSource::File(second.clone()));
         }
         let result = generate(GenerateRequest {
+            html_file: None,
+            up_href: None,
+            up_label: None,
+            no_up_link: false,
             inputs,
             html_dir: Some(out.clone()),
             preview: false,

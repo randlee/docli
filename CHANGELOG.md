@@ -12,6 +12,10 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- Single-input generation supports an exact `--html-file` path and `show`
+  can inspect that file. `--up-href`, `--up-label`, and `--no-up-link`
+  configure the header link; multi-input pages link to their index by default.
+
 - `generate --input` may be repeated to render multiple flat slug-named HTML
   pages and a static index; the JSON response includes ordered `pages`, `index`,
   and `outputs`. `show` reads the index and hashes its pages. `GenerateRequest.input` becomes `inputs`,

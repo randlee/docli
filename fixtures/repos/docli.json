@@ -57,6 +57,19 @@
           "max_values": 1
         },
         {
+          "name": "html_file",
+          "long": "--html-file",
+          "short": null,
+          "help": "Write a single HTML page at this exact path",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
           "name": "index_name",
           "long": "--index-name",
           "short": null,
@@ -135,6 +148,19 @@
           "max_values": 0
         },
         {
+          "name": "no_up_link",
+          "long": "--no-up-link",
+          "short": null,
+          "help": "Remove the header link",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
           "name": "preview",
           "long": "--preview",
           "short": null,
@@ -172,6 +198,32 @@
           "choices": [],
           "min_values": 1,
           "max_values": 1
+        },
+        {
+          "name": "up_href",
+          "long": "--up-href",
+          "short": null,
+          "help": "Header link target",
+          "long_help": "",
+          "value_name": "URL",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "up_label",
+          "long": "--up-label",
+          "short": null,
+          "help": "Header link label",
+          "long_help": "",
+          "value_name": "TEXT",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
         }
       ],
       "arguments": [],
@@ -192,6 +244,19 @@
           "help": "Directory that contains `index.html`",
           "long_help": "",
           "value_name": "DIR",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "html_file",
+          "long": "--html-file",
+          "short": null,
+          "help": "Exact HTML file to inspect",
+          "long_help": "",
+          "value_name": "FILE",
           "required": false,
           "default_value": null,
           "choices": [],

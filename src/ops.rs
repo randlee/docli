@@ -19,7 +19,7 @@ use crate::schema::CliModel;
 use crate::templates::{
     install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
     EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
-    RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
+    RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap, UpLink,
 };
 
 /// Example `generate` argv included in `templates show`.
@@ -66,6 +66,14 @@ pub struct GenerateRequest {
     pub inputs: Vec<InputSource>,
     /// HTML output directory. `None` resolves to `site/cli` unless [`Self::preview`].
     pub html_dir: Option<PathBuf>,
+    /// Exact single-page HTML output path.
+    pub html_file: Option<PathBuf>,
+    /// Explicit header target.
+    pub up_href: Option<String>,
+    /// Explicit header label.
+    pub up_label: Option<String>,
+    /// Suppress the header link.
+    pub no_up_link: bool,
     /// Write HTML under a temporary `docli-preview-{pid}-{nanos}-{seq}` directory.
     ///
     /// Mutually exclusive with [`Self::html_dir`].
@@ -123,6 +131,8 @@ pub struct GenerateResponse {
 /// Request for [`show`].
 #[derive(Debug, Clone)]
 pub struct ShowRequest {
+    /// Exact HTML file to inspect.
+    pub html_file: Option<PathBuf>,
     /// Custom index filename.
     pub index_name: Option<String>,
     /// HTML directory to inspect. Looks for `index.html` inside.
@@ -257,6 +267,31 @@ fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
     Ok(())
 }
 
+fn validate_up_href(href: &str) -> Result<(), ErrorBody> {
+    if href.chars().any(|ch| ch.is_ascii_control()) {
+        return Err(usage_problem(
+            "--up-href contains a control character".into(),
+            "Use a safe URL",
+        ));
+    }
+    let trimmed = href.trim_start_matches(' ');
+    if let Some(colon) = trimmed.find(':') {
+        let before = &trimmed[..colon];
+        if !before.contains(['/', '?', '#']) {
+            let allowed = ["http", "https", "mailto"]
+                .iter()
+                .any(|scheme| before.eq_ignore_ascii_case(scheme));
+            if !allowed {
+                return Err(usage_problem(
+                    format!("Unsupported --up-href scheme: {before}"),
+                    "Use a relative URL, http, https, or mailto",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn source_label(source: &InputSource) -> String {
     match source {
         InputSource::Stdin => "- (stdin)".to_owned(),
@@ -266,6 +301,21 @@ fn source_label(source: &InputSource) -> String {
 }
 
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+    if req.html_file.is_some() && (req.html_dir.is_some() || req.preview || req.inputs.len() > 1) {
+        return Err(usage_problem(
+            "--html-file requires one input and cannot be combined with --html or --preview".into(),
+            "Choose one HTML output mode",
+        ));
+    }
+    if req.no_up_link && (req.up_href.is_some() || req.up_label.is_some()) {
+        return Err(usage_problem(
+            "--no-up-link cannot be combined with --up-href or --up-label".into(),
+            "Choose a link or suppress it",
+        ));
+    }
+    if let Some(href) = &req.up_href {
+        validate_up_href(href)?;
+    }
     if req.preview && req.html_dir.is_some() {
         return Err(ErrorBody::usage(
             "Pass either --preview or --html DIR, not both",
@@ -322,7 +372,15 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Use one input or omit --markdown",
         ));
     }
-    let (html_dir, preview_dir) = if req.preview {
+    let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
+        (
+            path.parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."))
+                .to_path_buf(),
+            None,
+        )
+    } else if req.preview {
         let dir = preview_output_dir();
         (dir.clone(), Some(dir))
     } else {
@@ -388,16 +446,39 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         models.push((label, model, slug));
     }
+    let multi = models.len() > 1;
+    let default_href = if multi && !req.no_index {
+        index_name
+    } else {
+        "../"
+    };
+    let default_label = if multi && !req.no_index {
+        req.index_title.as_deref().unwrap_or("CLI Reference")
+    } else {
+        "Documentation"
+    };
+    let context = RenderContext {
+        up: if req.no_up_link {
+            None
+        } else {
+            Some(UpLink {
+                href: req.up_href.clone().unwrap_or_else(|| default_href.into()),
+                label: req.up_label.clone().unwrap_or_else(|| default_label.into()),
+                explicit: req.up_href.is_some() || req.up_label.is_some(),
+            })
+        },
+        anchor_ids: multi,
+        multi_input: multi,
+    };
     let mut rendered = Vec::new();
     for (_, model, _) in &models {
         rendered.push(render_generate_html(
             model,
             req.template.as_ref(),
             req.theme.as_ref(),
-            req.inputs.len() > 1,
+            &context,
         )?);
     }
-    let multi = models.len() > 1;
     let index_html = if multi && !req.no_index {
         let entries: Vec<IndexEntry> = models
             .iter()
@@ -448,10 +529,12 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
     for ((_, model, slug), html) in models.iter().zip(&rendered) {
-        let path = html_dir.join(if multi {
-            format!("{slug}.html")
-        } else {
-            "index.html".to_owned()
+        let path = req.html_file.clone().unwrap_or_else(|| {
+            html_dir.join(if multi {
+                format!("{slug}.html")
+            } else {
+                "index.html".to_owned()
+            })
         });
         if let Err(error) = write_file(&path, html.as_bytes()) {
             let written = if outputs.is_empty() {
@@ -1055,7 +1138,13 @@ pub fn show(req: ShowRequest) -> Envelope<ShowResponse> {
 }
 
 fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
-    if req.html_dir.is_none() && req.markdown.is_none() {
+    if req.html_file.is_some() && (req.html_dir.is_some() || req.index_name.is_some()) {
+        return Err(usage_problem(
+            "--html-file cannot be combined with --html or --index-name".into(),
+            "Choose one HTML input mode",
+        ));
+    }
+    if req.html_dir.is_none() && req.html_file.is_none() && req.markdown.is_none() {
         return Err(ErrorBody::usage("Pass --html DIR and/or --markdown FILE"));
     }
     if req.index_name.is_some() && req.html_dir.is_none() {
@@ -1069,6 +1158,9 @@ fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
     let mut requested = Vec::new();
     if let Some(dir) = &req.html_dir {
         requested.push(("html", dir.join(index_name)));
+    }
+    if let Some(path) = req.html_file {
+        requested.push(("html-file", path));
     }
     if let Some(path) = req.markdown {
         requested.push(("markdown", path));
@@ -1139,7 +1231,11 @@ fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
                 continue;
             }
         }
-        artifacts.push(artifact(kind, path, &bytes));
+        artifacts.push(artifact(
+            if kind == "html-file" { "html" } else { kind },
+            path,
+            &bytes,
+        ));
     }
     Ok(ShowResponse {
         operation: "show",
@@ -1379,9 +1475,13 @@ fn render_generate_html(
     model: &CliModel,
     template: Option<&TemplateRef>,
     theme: Option<&ThemeMap>,
-    anchor_ids: bool,
+    context: &RenderContext,
 ) -> Result<String, ErrorBody> {
-    if template.is_none() && theme.is_none() && !anchor_ids {
+    if template.is_none()
+        && theme.is_none()
+        && !context.anchor_ids
+        && context.up == RenderContext::default().up
+    {
         return render::html::try_render(model).map_err(embedded_default_failure);
     }
     let template_ref = template
@@ -1390,7 +1490,7 @@ fn render_generate_html(
     let pack = resolve_pack(&template_ref).map_err(pack_failure)?;
     let empty_theme = ThemeMap::new();
     let theme = theme.unwrap_or(&empty_theme);
-    render_pack(&pack, model, theme, &RenderContext { anchor_ids }).map_err(map_render_failure)
+    render_pack(&pack, model, theme, context).map_err(map_render_failure)
 }
 
 fn embedded_default_failure(error: EmbeddedDefaultError) -> ErrorBody {
@@ -1520,7 +1620,8 @@ mod tests {
 
     #[test]
     fn omitted_template_and_theme_renders_embedded_default() {
-        let html = render_generate_html(&demo_model(), None, None, false).expect("render");
+        let html = render_generate_html(&demo_model(), None, None, &RenderContext::default())
+            .expect("render");
         assert!(html.contains("id=\"docli-default-pack\""));
     }
 
@@ -1559,8 +1660,13 @@ mod tests {
         std::fs::write(dir.join("style.css.j2"), "body{}\n").expect("style");
         std::fs::write(dir.join("script.js"), "").expect("script");
         let template = TemplateRef::dir(dir);
-        let err =
-            render_generate_html(&demo_model(), Some(&template), None, false).expect_err("render");
+        let err = render_generate_html(
+            &demo_model(),
+            Some(&template),
+            None,
+            &RenderContext::default(),
+        )
+        .expect_err("render");
         assert_eq!(err.code, ErrorCode::TemplateInvalid);
         assert!(err.suggested_action.contains("templates validate"));
         assert!(err.suggested_action.contains("custom"));

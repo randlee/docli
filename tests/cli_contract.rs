@@ -439,6 +439,10 @@ fn ops_generate_writes_index_html_in_tmp() {
     let tmp = dir.join("tmp");
 
     let envelope = generate(GenerateRequest {
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
         inputs: vec![InputSource::File(model)],
         index_name: None,
         index_title: None,

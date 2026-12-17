@@ -40,6 +40,18 @@ pub enum Command {
         /// Output directory for HTML (index.html for one model, slug pages for multiple).
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
+        /// Write a single HTML page at this exact path.
+        #[arg(long, value_name = "FILE")]
+        html_file: Option<PathBuf>,
+        /// Header link target.
+        #[arg(long, value_name = "URL")]
+        up_href: Option<String>,
+        /// Header link label.
+        #[arg(long, value_name = "TEXT")]
+        up_label: Option<String>,
+        /// Remove the header link.
+        #[arg(long)]
+        no_up_link: bool,
         /// Write HTML under a temporary preview directory instead of --html.
         #[arg(long)]
         preview: bool,
@@ -67,6 +79,9 @@ pub enum Command {
         /// Directory that contains `index.html`.
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
+        /// Exact HTML file to inspect.
+        #[arg(long, value_name = "FILE")]
+        html_file: Option<PathBuf>,
         /// Index filename to inspect under --html.
         #[arg(long, value_name = "FILE_NAME")]
         index_name: Option<String>,
@@ -117,6 +132,10 @@ pub fn run_with_name(app_name: &'static str) {
             input,
             dotnet_project,
             html,
+            html_file,
+            up_href,
+            up_label,
+            no_up_link,
             preview,
             template,
             theme,
@@ -157,6 +176,10 @@ pub fn run_with_name(app_name: &'static str) {
             let request = GenerateRequest {
                 inputs,
                 html_dir: html,
+                html_file,
+                up_href,
+                up_label,
+                no_up_link,
                 preview,
                 template,
                 theme,
@@ -170,11 +193,13 @@ pub fn run_with_name(app_name: &'static str) {
         }
         Command::Show {
             html,
+            html_file,
             markdown,
             index_name,
         } => {
             let envelope = show(ShowRequest {
                 html_dir: html,
+                html_file,
                 markdown,
                 index_name,
             });

@@ -14,7 +14,7 @@
       <button type="button" id="sidebar-toggle" class="quarto-btn-toggle" aria-label="Toggle sidebar navigation" aria-controls="quarto-sidebar" aria-expanded="true">
         <span class="toggle-icon" aria-hidden="true"></span>
       </button>
-      <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb">
+      {% if up and (up.explicit or multi_input) %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}<nav class="quarto-page-breadcrumbs" aria-label="breadcrumb">
         <ol class="breadcrumb">
           <li class="breadcrumb-item"><span>{{ title|docli_escape }}</span></li>
           <li class="breadcrumb-item active" aria-current="page">CLI Reference</li>
