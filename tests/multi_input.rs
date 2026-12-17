@@ -123,19 +123,6 @@ fn conflicts_report_inputs_and_never_write() {
         }
         assert!(!out.exists());
     }
-    for args in [
-        vec!["--input", "-", "--input", "-"],
-        vec!["--input", a_s, "--input", b_s, "--markdown", "manual.md"],
-        vec!["--input", "-", "--dotnet-project", "host.csproj"],
-    ] {
-        let mut all = vec!["generate"];
-        all.extend(args);
-        all.extend(["--html", out_s, "--json"]);
-        let result = run(&all);
-        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(value["error"]["code"], "DOCLI.USAGE");
-        assert!(!out.exists());
-    }
     let result = generate(GenerateRequest {
         inputs: vec![
             InputSource::File(a),
@@ -247,4 +234,112 @@ fn stdin_can_be_one_input_and_invalid_second_model_writes_nothing() {
         .unwrap()
         .contains("index.html"));
     assert!(!other.exists());
+}
+
+#[test]
+fn specific_conflicts_identify_inputs_in_json_and_human_output() {
+    let temp = tempfile::tempdir().unwrap();
+    let a = temp.path().join("alpha.json");
+    let b = temp.path().join("beta.json");
+    model(&a, "Alpha");
+    model(&b, "Beta");
+    let out = temp.path().join("out");
+    let a_s = a.to_str().unwrap();
+    let b_s = b.to_str().unwrap();
+    let out_s = out.to_str().unwrap();
+    for (args, reason, offenders) in [
+        (
+            vec!["--input", "-", "--input", "-"],
+            "stdin may occur only once",
+            vec!["- (stdin)", "- (stdin)"],
+        ),
+        (
+            vec!["--input", a_s, "--input", b_s, "--markdown", "manual.md"],
+            "--markdown cannot be used with multiple inputs",
+            vec![a_s, b_s],
+        ),
+        (
+            vec!["--input", "-", "--dotnet-project", "host.csproj"],
+            "--dotnet-project cannot be combined with --input",
+            vec!["- (stdin)", "host.csproj"],
+        ),
+    ] {
+        let mut all = vec!["generate"];
+        all.extend(args);
+        all.extend(["--html", out_s]);
+        assert_conflict(temp.path(), &all, reason, &offenders);
+        assert!(!out.exists());
+        assert!(!temp.path().join("manual.md").exists());
+    }
+    model(&b, "index");
+    let args = ["generate", "--input", a_s, "--input", b_s, "--html", out_s];
+    assert_conflict(
+        temp.path(),
+        &args,
+        "Page name 'index.html' is reserved for the index",
+        &[b_s],
+    );
+    assert!(!out.exists());
+}
+
+fn assert_conflict(cwd: &Path, args: &[&str], reason: &str, offenders: &[&str]) {
+    let human = Command::new(env!("CARGO_BIN_EXE_docli"))
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(human.status.code(), Some(2));
+    let stderr = String::from_utf8(human.stderr).unwrap();
+    let json = Command::new(env!("CARGO_BIN_EXE_docli"))
+        .current_dir(cwd)
+        .args(args)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(json.status.code(), Some(2));
+    let value: Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(value["error"]["code"], "DOCLI.USAGE");
+    let cause = value["error"]["details"]["cause"].as_str().unwrap();
+    for text in [&stderr[..], cause] {
+        assert!(text.contains(reason), "missing reason in {text}");
+        for offender in offenders {
+            let expected = offenders.iter().filter(|other| *other == offender).count();
+            assert!(
+                text.matches(offender).count() >= expected,
+                "missing {offender} in {text}"
+            );
+        }
+    }
+    assert_ne!(
+        value["error"]["suggested_action"],
+        value["error"]["message"]
+    );
+}
+
+#[test]
+fn single_input_accepts_names_reserved_or_empty_in_multi_input() {
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("model.json");
+    for (i, name) in ["index", "!!!"].iter().enumerate() {
+        model(&input, name);
+        let out = temp.path().join(format!("out-{i}"));
+        let result = run(&[
+            "generate",
+            "--input",
+            input.to_str().unwrap(),
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ]);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["data"]["model_name"], *name);
+        assert!(out.join("index.html").exists());
+        assert!(value["data"].get("pages").is_none());
+        assert!(value["data"].get("index").is_none());
+    }
 }

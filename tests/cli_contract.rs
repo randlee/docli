@@ -748,7 +748,8 @@ fn generate_rejects_input_file_with_dotnet_project() {
         "DOCLI.USAGE",
     );
     assert_suggested_action_contains(&error, &["--input", "--dotnet-project"]);
-    assert_eq!(error["details"]["cause"], error["suggested_action"]);
+    let cause = error["details"]["cause"].as_str().unwrap();
+    assert!(cause.contains("foo.json") && cause.contains("bar.csproj"));
 }
 
 #[test]

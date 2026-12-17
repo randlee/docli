@@ -207,8 +207,9 @@ pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
     }
 }
 
-fn usage_problem(message: String) -> ErrorBody {
-    let mut error = ErrorBody::usage(message.clone());
+fn usage_problem(message: String, action: &str) -> ErrorBody {
+    let mut error = ErrorBody::usage(action);
+    error.details = serde_json::json!({ "cause": message });
     error.message = message;
     error
 }
@@ -230,6 +231,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     if req.inputs.is_empty() {
         return Err(usage_problem(
             "At least one input source is required".into(),
+            "Provide an input source",
         ));
     }
     let labels = req
@@ -244,9 +246,10 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             .iter()
             .any(|s| matches!(s, InputSource::DotnetProject(_)))
     {
-        return Err(usage_problem(format!(
-            "--dotnet-project cannot be combined with --input: {labels}"
-        )));
+        return Err(usage_problem(
+            format!("--dotnet-project cannot be combined with --input: {labels}"),
+            "Choose --input or --dotnet-project",
+        ));
     }
     if req
         .inputs
@@ -255,14 +258,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         .count()
         > 1
     {
-        return Err(usage_problem(format!(
-            "stdin may occur only once: {labels}"
-        )));
+        return Err(usage_problem(
+            format!("stdin may occur only once: {labels}"),
+            "Use stdin once",
+        ));
     }
     if req.inputs.len() > 1 && req.markdown.is_some() {
-        return Err(usage_problem(format!(
-            "--markdown cannot be used with multiple inputs: {labels}"
-        )));
+        return Err(usage_problem(
+            format!("--markdown cannot be used with multiple inputs: {labels}"),
+            "Use one input or omit --markdown",
+        ));
     }
     let (html_dir, preview_dir) = if req.preview {
         let dir = preview_output_dir();
@@ -295,26 +300,31 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         let slug = crate::search::slug(&model.name);
         if req.inputs.len() > 1 {
             if slug.is_empty() {
-                return Err(usage_problem(format!(
-                    "Empty page slug for '{}' in {label}",
-                    model.name
-                )));
+                return Err(usage_problem(
+                    format!("Empty page slug for '{}' in {label}", model.name),
+                    "Choose a name with ASCII letters or digits",
+                ));
             }
             if slug == "index" {
-                return Err(usage_problem(format!(
-                    "Page name 'index.html' is reserved for the index: {label}"
-                )));
+                return Err(usage_problem(
+                    format!("Page name 'index.html' is reserved for the index: {label}"),
+                    "Choose a different model name",
+                ));
             }
             if let Some(first) = names.insert(model.name.clone(), label.clone()) {
-                return Err(usage_problem(format!(
-                    "Duplicate root name '{}' in {first} and {label}",
-                    model.name
-                )));
+                return Err(usage_problem(
+                    format!(
+                        "Duplicate root name '{}' in {first} and {label}",
+                        model.name
+                    ),
+                    "Use distinct model names",
+                ));
             }
             if let Some(first) = slugs.insert(slug.clone(), label.clone()) {
-                return Err(usage_problem(format!(
-                    "Duplicate page name '{slug}.html' in {first} and {label}"
-                )));
+                return Err(usage_problem(
+                    format!("Duplicate page name '{slug}.html' in {first} and {label}"),
+                    "Use names with distinct page slugs",
+                ));
             }
         }
         models.push((label, model, slug));
