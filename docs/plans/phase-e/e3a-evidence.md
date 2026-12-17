@@ -1,0 +1,31 @@
+# Sprint e.3a acceptance evidence
+
+Consumer: doc-lead and the independent `doc-quality` reviewer. This file gates
+acceptance of the e.3a model sections and adapter emitters. The observed defect
+was that models had no typed fixed sections or environment-variable adapter
+output, and .NET could not preserve unknown keys in the new nested types.
+Delete this file after e.3a is merged and e.10 records e.3a closure.
+
+Commands below were run on the implementation at `8519d9a` (with the evidence
+file added afterward). The stack parent supplied for e.3a was
+`c346713ac317ad206dc0980f1b9238d30d1afaff`.
+
+| Acceptance criterion | Evidence |
+| --- | --- |
+| Rust model defines `Sections`, `EnvVar`, `ExitCode`, and `ErrorCodeSpec`, defaults `sections` and each new field, preserves flattened unknown keys, and exposes both builders without `render` | `cargo test --no-default-features --lib --test adapter_only` passed (10 library tests and 3 integration tests). `section_builders_work_without_render` verifies both builders; `sections_unknown_keys_round_trip` verifies section and nested item extras. |
+| clap `env` feature derives environment rows for visible arguments, de-duplicates names, and attaches global variables only at the root | `clap_environment_variables_are_emitted_at_the_defining_command` passed with duplicate and hidden variables, a global option, and a subcommand option. It verifies help text and long/short option names. The test compares models from built and unbuilt commands. |
+| Pre-Phase-E models load and render with identical visible HTML and Markdown | `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged` passed. The checked-in compatibility model is a byte-identical copy of `fixtures/contract/model.json`; the test strips only embedded `docli-data` and `docli-search` JSON bodies for the HTML comparison and compares Markdown bytes directly. |
+| Missing Phase E fields default and all three section keys serialize | `cargo test --test phase_e_compat phase_e_fields_default_and_serialize` passed. |
+| Nested unknown section and item keys survive Rust and .NET round trips | Rust: `sections_unknown_keys_round_trip` passed. .NET: `RoundTrip_preserves_unknown_fields` covers unknown keys on `Sections`, `EnvVar`, `ExitCode`, and `ErrorCodeSpec`; the full Release suite passed. |
+| Minimal, `from_clap`, dump, and embedded model emit all three arrays | `sections_empty_keys_emit` passed; it checks a minimal model, a clap-derived model, `dump-cli-model`, and the model embedded in rendered HTML. `cargo test --test render_fixtures` also passed against the updated HTML golden. |
+| .NET model and project emitters include empty arrays | `SectionsModelEmitsEmptyKeys` and `SectionsProjectEmitsEmptyKeys` passed in the .NET Release suite. .NET `FromCommand` leaves `environment` empty. |
+| README field reference, compatibility policy, and changelog updated | README lists the three fixed section kinds and describes forward compatibility. The README exception now says both `sections` and `see_also` reject incompatible shape or invalid content, naming the affected key. `CHANGELOG.md` `[Unreleased]` records the feature. |
+| Generated docli fixture and site are fresh and stable | `./scripts/regenerate-site-cli.sh` was run after committing `fixtures/repos/docli.json` and `site/cli/index.html`; `git diff --exit-code -- fixtures/repos/docli.json site/cli/` exited 0. The `fixtures/contract/index.html` diff changes only the embedded model JSON with the three empty arrays; `fixtures/contract/manual.md` is unchanged. |
+| Shared Rust gates pass | `cargo fmt --check --all`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test --no-fail-fast` passed. The full Rust run reported 149 passed, 0 failed, including doc tests. The full test run used the pinned SDK path below, so the dotnet-project integration test executed rather than failing host SDK discovery. |
+| Adapter-only feature remains buildable and renderer-free | `cargo build --no-default-features --lib`, `cargo test --no-default-features --lib --test adapter_only`, and `RUSTDOCFLAGS="-D warnings" cargo doc --no-default-features --no-deps` passed. `cargo tree --no-default-features -e normal` had no matches for `minijinja`, `include_dir`, `sha2`, or `toml`. |
+| Phase D .NET host gate passes | Installed SDK 10.0.401 under `/tmp/docli-dotnet-sdk-10.0.401` because the machine's system SDK is 10.0.100. With `DOTNET_ROOT` and `PATH` set to that temporary install: `dotnet --version` printed `10.0.401`; `dotnet test dotnet/Docli.sln -c Release` reported 50 passed, 0 failed, 0 skipped; `dotnet build dotnet/Docli.sln -c Release` succeeded with 0 warnings and 0 errors. `git status --porcelain` showed no `dotnet/**/bin` or `dotnet/**/obj` paths. |
+| Whitespace gate passes | `git diff --check` exited 0. |
+
+No model changes were made outside the three specified section arrays and the
+clap-derived environment rows. Section presentation and semantic validation
+remain owned by e.4 and e.3b respectively.
