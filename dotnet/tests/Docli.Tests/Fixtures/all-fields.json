@@ -6,6 +6,18 @@
   "epilogue": "End of the all-fields command.",
   "usage": "demo --output <PATH> <file>",
   "vendor_root": "root-extra",
+  "sections": {
+    "environment": [
+      {"name": "DEMO_CONFIG", "description": "Use config", "option": "--config", "vendor_env": {"keep": true}}
+    ],
+    "exit_codes": [
+      {"code": 7, "meaning": "Partial success", "vendor_exit": ["keep"]}
+    ],
+    "error_codes": [
+      {"code": "DEMO.INVALID", "meaning": "Invalid input", "exit_code": 2, "vendor_error": "keep"}
+    ],
+    "vendor_sections": {"keep": true}
+  },
   "options": [
     {
       "name": "output",

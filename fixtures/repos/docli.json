@@ -136,7 +136,12 @@
         }
       ],
       "arguments": [],
-      "subcommands": []
+      "subcommands": [],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      }
     },
     {
       "name": "show",
@@ -187,7 +192,12 @@
         }
       ],
       "arguments": [],
-      "subcommands": []
+      "subcommands": [],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      }
     },
     {
       "name": "templates",
@@ -236,7 +246,12 @@
             }
           ],
           "arguments": [],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          }
         },
         {
           "name": "show",
@@ -269,7 +284,12 @@
               "choices": []
             }
           ],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          }
         },
         {
           "name": "validate",
@@ -302,9 +322,24 @@
               "choices": []
             }
           ],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          }
         }
-      ]
+      ],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      }
     }
-  ]
+  ],
+  "sections": {
+    "environment": [],
+    "exit_codes": [],
+    "error_codes": []
+  }
 }

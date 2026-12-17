@@ -29,6 +29,19 @@ public sealed class ProjectCommandTests
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task SectionsProjectEmitsEmptyKeys()
+    {
+        var result = await RunTool("project", "--project", ExportCsproj());
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = System.Text.Json.JsonDocument.Parse(result.Stdout);
+        var sections = document.RootElement.GetProperty("sections");
+        Assert.Empty(sections.GetProperty("environment").EnumerateArray());
+        Assert.Empty(sections.GetProperty("exit_codes").EnumerateArray());
+        Assert.Empty(sections.GetProperty("error_codes").EnumerateArray());
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Project_output_flag_writes_file()
     {
         var directory = Directory.CreateTempSubdirectory("docli-d6-output-");

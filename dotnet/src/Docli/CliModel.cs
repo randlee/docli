@@ -23,7 +23,8 @@ public sealed class CliModel
         string? usage = null,
         List<OptionSpec>? options = null,
         List<ArgumentSpec>? arguments = null,
-        List<CliModel>? subcommands = null)
+        List<CliModel>? subcommands = null,
+        Sections? sections = null)
     {
         if (name is null)
         {
@@ -39,6 +40,7 @@ public sealed class CliModel
         Options = options ?? [];
         Arguments = arguments ?? [];
         Subcommands = subcommands ?? [];
+        Sections = sections ?? new Sections();
     }
 
     [JsonPropertyName("name")]
@@ -67,6 +69,66 @@ public sealed class CliModel
 
     [JsonPropertyName("subcommands")]
     public List<CliModel> Subcommands { get; init; } = [];
+
+    [JsonPropertyName("sections")]
+    public Sections Sections { get; init; } = new();
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class Sections
+{
+    [JsonPropertyName("environment")]
+    public List<EnvVar> Environment { get; init; } = [];
+
+    [JsonPropertyName("exit_codes")]
+    public List<ExitCode> ExitCodes { get; init; } = [];
+
+    [JsonPropertyName("error_codes")]
+    public List<ErrorCodeSpec> ErrorCodes { get; init; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class EnvVar
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    [JsonPropertyName("description")]
+    public string Description { get; init; } = "";
+
+    [JsonPropertyName("option")]
+    public string? Option { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ExitCode
+{
+    [JsonPropertyName("code")]
+    public required int Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ErrorCodeSpec
+{
+    [JsonPropertyName("code")]
+    public required string Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonPropertyName("exit_code")]
+    public int? ExitCode { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();

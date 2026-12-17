@@ -42,6 +42,12 @@ public sealed class CliModelJsonTests
             {
               "name": "demo",
               "vendor_ext": {"keep": true},
+              "sections": {
+                "vendor_sections": {"keep": true},
+                "environment": [{"name": "DEMO_CONFIG", "option": "--config", "vendor_env": [1]}],
+                "exit_codes": [{"code": 7, "meaning": "partial", "vendor_exit": true}],
+                "error_codes": [{"code": "DEMO.INVALID", "meaning": "invalid", "exit_code": 2, "vendor_error": "kept"}]
+              },
               "options": [{"name": "output", "vendor_opt": "opt"}],
               "arguments": [{"name": "config", "vendor_arg": 1}],
               "subcommands": [
@@ -58,6 +64,10 @@ public sealed class CliModelJsonTests
         var again = CliModelJson.Deserialize(serialized);
 
         AssertJsonEqual(model.Extra["vendor_ext"], again.Extra["vendor_ext"]);
+        AssertJsonEqual(model.Sections.Extra["vendor_sections"], again.Sections.Extra["vendor_sections"]);
+        AssertJsonEqual(model.Sections.Environment[0].Extra["vendor_env"], again.Sections.Environment[0].Extra["vendor_env"]);
+        AssertJsonEqual(model.Sections.ExitCodes[0].Extra["vendor_exit"], again.Sections.ExitCodes[0].Extra["vendor_exit"]);
+        AssertJsonEqual(model.Sections.ErrorCodes[0].Extra["vendor_error"], again.Sections.ErrorCodes[0].Extra["vendor_error"]);
         Assert.Equal("opt", again.Options[0].Extra["vendor_opt"].GetString());
         Assert.Equal(1, again.Arguments[0].Extra["vendor_arg"].GetInt32());
         Assert.Equal(
@@ -67,6 +77,10 @@ public sealed class CliModelJsonTests
         Assert.Contains("\"vendor_opt\"", serialized, StringComparison.Ordinal);
         Assert.Contains("\"vendor_arg\"", serialized, StringComparison.Ordinal);
         Assert.Contains("\"vendor_sub\"", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"vendor_sections\"", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"vendor_env\"", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"vendor_exit\"", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"vendor_error\"", serialized, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -88,6 +102,9 @@ public sealed class CliModelJsonTests
         Assert.Empty(omitted.Options);
         Assert.Empty(omitted.Arguments);
         Assert.Empty(omitted.Subcommands);
+        Assert.Empty(omitted.Sections.Environment);
+        Assert.Empty(omitted.Sections.ExitCodes);
+        Assert.Empty(omitted.Sections.ErrorCodes);
 
         var partial = CliModelJson.Deserialize(
             """{"name":"demo","options":[{"name":"verbose"}],"arguments":[{"name":"file"}]}""");
@@ -106,6 +123,9 @@ public sealed class CliModelJsonTests
 
         var serialized = CliModelJson.Serialize(omitted);
         Assert.Contains("\"version\": null", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"environment\": []", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"exit_codes\": []", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"error_codes\": []", serialized, StringComparison.Ordinal);
         Assert.False(serialized.EndsWith('\n'));
     }
 
@@ -116,6 +136,10 @@ public sealed class CliModelJsonTests
         AssertFieldSet(schema, "CliModel", typeof(CliModel));
         AssertFieldSet(schema, "OptionSpec", typeof(OptionSpec));
         AssertFieldSet(schema, "ArgumentSpec", typeof(ArgumentSpec));
+        AssertFieldSet(schema, "Sections", typeof(Sections));
+        AssertFieldSet(schema, "EnvVar", typeof(EnvVar));
+        AssertFieldSet(schema, "ExitCode", typeof(ExitCode));
+        AssertFieldSet(schema, "ErrorCodeSpec", typeof(ErrorCodeSpec));
     }
 
     [Fact]
@@ -219,6 +243,7 @@ public sealed class CliModelJsonTests
         Assert.Equal(expected.LongDescription, actual.LongDescription);
         Assert.Equal(expected.Epilogue, actual.Epilogue);
         Assert.Equal(expected.Usage, actual.Usage);
+        AssertSameSections(expected.Sections, actual.Sections);
         AssertSameExtras(expected.Extra, actual.Extra);
         Assert.Equal(expected.Options.Count, actual.Options.Count);
         for (var i = 0; i < expected.Options.Count; i++)
@@ -236,6 +261,36 @@ public sealed class CliModelJsonTests
         for (var i = 0; i < expected.Subcommands.Count; i++)
         {
             AssertSameModel(expected.Subcommands[i], actual.Subcommands[i]);
+        }
+    }
+
+    private static void AssertSameSections(Sections expected, Sections actual)
+    {
+        AssertSameExtras(expected.Extra, actual.Extra);
+        Assert.Equal(expected.Environment.Count, actual.Environment.Count);
+        for (var i = 0; i < expected.Environment.Count; i++)
+        {
+            Assert.Equal(expected.Environment[i].Name, actual.Environment[i].Name);
+            Assert.Equal(expected.Environment[i].Description, actual.Environment[i].Description);
+            Assert.Equal(expected.Environment[i].Option, actual.Environment[i].Option);
+            AssertSameExtras(expected.Environment[i].Extra, actual.Environment[i].Extra);
+        }
+
+        Assert.Equal(expected.ExitCodes.Count, actual.ExitCodes.Count);
+        for (var i = 0; i < expected.ExitCodes.Count; i++)
+        {
+            Assert.Equal(expected.ExitCodes[i].Code, actual.ExitCodes[i].Code);
+            Assert.Equal(expected.ExitCodes[i].Meaning, actual.ExitCodes[i].Meaning);
+            AssertSameExtras(expected.ExitCodes[i].Extra, actual.ExitCodes[i].Extra);
+        }
+
+        Assert.Equal(expected.ErrorCodes.Count, actual.ErrorCodes.Count);
+        for (var i = 0; i < expected.ErrorCodes.Count; i++)
+        {
+            Assert.Equal(expected.ErrorCodes[i].Code, actual.ErrorCodes[i].Code);
+            Assert.Equal(expected.ErrorCodes[i].Meaning, actual.ErrorCodes[i].Meaning);
+            Assert.Equal(expected.ErrorCodes[i].ExitCode, actual.ErrorCodes[i].ExitCode);
+            AssertSameExtras(expected.ErrorCodes[i].Extra, actual.ErrorCodes[i].Extra);
         }
     }
 
