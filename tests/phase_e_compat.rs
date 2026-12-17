@@ -77,6 +77,26 @@ fn phase_e_fields_default_and_serialize() {
 }
 
 #[test]
+fn nullable_section_options_are_serialized_as_null() {
+    let source = json!({
+        "name": "demo",
+        "sections": {
+            "environment": [{"name": "DEMO_CONFIG"}],
+            "error_codes": [{"code": "DEMO.INVALID", "meaning": "invalid"}]
+        }
+    });
+    let model: CliModel = serde_json::from_value(source).expect("deserialize partial items");
+    let serialized = serde_json::to_value(&model).expect("serialize partial items");
+    let environment = &serialized["sections"]["environment"][0];
+    let error_code = &serialized["sections"]["error_codes"][0];
+
+    assert!(environment.as_object().unwrap().contains_key("option"));
+    assert!(environment["option"].is_null());
+    assert!(error_code.as_object().unwrap().contains_key("exit_code"));
+    assert!(error_code["exit_code"].is_null());
+}
+
+#[test]
 fn sections_unknown_keys_round_trip() {
     let source = json!({
         "name": "demo",
@@ -100,6 +120,19 @@ fn sections_unknown_keys_round_trip() {
     assert_eq!(
         round_trip["sections"]["vendor_sections"],
         source["sections"]["vendor_sections"]
+    );
+    let serialized_sections = &round_trip["sections"];
+    assert_eq!(
+        serialized_sections["environment"][0]["vendor_environment"],
+        source["sections"]["environment"][0]["vendor_environment"]
+    );
+    assert_eq!(
+        serialized_sections["exit_codes"][0]["vendor_exit"],
+        source["sections"]["exit_codes"][0]["vendor_exit"]
+    );
+    assert_eq!(
+        serialized_sections["error_codes"][0]["vendor_error"],
+        source["sections"]["error_codes"][0]["vendor_error"]
     );
     assert_eq!(model.sections.extra["vendor_sections"]["nested"], true);
     assert_eq!(

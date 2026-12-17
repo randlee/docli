@@ -79,6 +79,21 @@ public sealed class CliModel
 
 public sealed class Sections
 {
+    public Sections()
+    {
+    }
+
+    [JsonConstructor]
+    internal Sections(
+        List<EnvVar>? environment = null,
+        List<ExitCode>? exitCodes = null,
+        List<ErrorCodeSpec>? errorCodes = null)
+    {
+        Environment = environment ?? [];
+        ExitCodes = exitCodes ?? [];
+        ErrorCodes = errorCodes ?? [];
+    }
+
     [JsonPropertyName("environment")]
     public List<EnvVar> Environment { get; init; } = [];
 
@@ -94,6 +109,24 @@ public sealed class Sections
 
 public sealed class EnvVar
 {
+    public EnvVar()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal EnvVar(string name, string? description = null, string? option = null)
+    {
+        if (name is null)
+        {
+            throw new JsonException("Missing required property 'name'.");
+        }
+
+        Name = name;
+        Description = description ?? "";
+        Option = option;
+    }
+
     [JsonPropertyName("name")]
     public required string Name { get; init; }
 
@@ -109,6 +142,23 @@ public sealed class EnvVar
 
 public sealed class ExitCode
 {
+    public ExitCode()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ExitCode(int code, string meaning)
+    {
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+    }
+
     [JsonPropertyName("code")]
     public required int Code { get; init; }
 
@@ -121,6 +171,29 @@ public sealed class ExitCode
 
 public sealed class ErrorCodeSpec
 {
+    public ErrorCodeSpec()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ErrorCodeSpec(string code, string meaning, int? exitCode = null)
+    {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+        ExitCode = exitCode;
+    }
+
     [JsonPropertyName("code")]
     public required string Code { get; init; }
 

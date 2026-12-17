@@ -62,12 +62,17 @@ public sealed class CliModelJsonTests
         var model = CliModelJson.Deserialize(json);
         var serialized = CliModelJson.Serialize(model);
         var again = CliModelJson.Deserialize(serialized);
+        using var serializedDocument = JsonDocument.Parse(serialized);
+        var serializedSections = serializedDocument.RootElement.GetProperty("sections");
 
         AssertJsonEqual(model.Extra["vendor_ext"], again.Extra["vendor_ext"]);
         AssertJsonEqual(model.Sections.Extra["vendor_sections"], again.Sections.Extra["vendor_sections"]);
         AssertJsonEqual(model.Sections.Environment[0].Extra["vendor_env"], again.Sections.Environment[0].Extra["vendor_env"]);
         AssertJsonEqual(model.Sections.ExitCodes[0].Extra["vendor_exit"], again.Sections.ExitCodes[0].Extra["vendor_exit"]);
         AssertJsonEqual(model.Sections.ErrorCodes[0].Extra["vendor_error"], again.Sections.ErrorCodes[0].Extra["vendor_error"]);
+        AssertJsonEqual(model.Sections.Environment[0].Extra["vendor_env"], serializedSections.GetProperty("environment")[0].GetProperty("vendor_env"));
+        AssertJsonEqual(model.Sections.ExitCodes[0].Extra["vendor_exit"], serializedSections.GetProperty("exit_codes")[0].GetProperty("vendor_exit"));
+        AssertJsonEqual(model.Sections.ErrorCodes[0].Extra["vendor_error"], serializedSections.GetProperty("error_codes")[0].GetProperty("vendor_error"));
         Assert.Equal("opt", again.Options[0].Extra["vendor_opt"].GetString());
         Assert.Equal(1, again.Arguments[0].Extra["vendor_arg"].GetInt32());
         Assert.Equal(
@@ -127,6 +132,48 @@ public sealed class CliModelJsonTests
         Assert.Contains("\"exit_codes\": []", serialized, StringComparison.Ordinal);
         Assert.Contains("\"error_codes\": []", serialized, StringComparison.Ordinal);
         Assert.False(serialized.EndsWith('\n'));
+    }
+
+    [Fact]
+    public void Partial_sections_round_trip_with_normalized_defaults()
+    {
+        string[] inputs =
+        [
+            """{"name":"demo","sections":{}}""",
+            """{"name":"demo","sections":{"environment":[],"error_codes":[]}}""",
+            """{"name":"demo","sections":{"environment":[{"name":"DEMO_CONFIG"}]}}""",
+            """{"name":"demo","sections":{"exit_codes":[{"code":7,"meaning":"partial"}],"error_codes":[{"code":"DEMO.INVALID","meaning":"invalid"}]}}""",
+        ];
+
+        foreach (var input in inputs)
+        {
+            var first = CliModelJson.Deserialize(input);
+            var serialized = CliModelJson.Serialize(first);
+            var second = CliModelJson.Deserialize(serialized);
+
+            Assert.Equal(serialized, CliModelJson.Serialize(second));
+            Assert.NotNull(second.Sections.Environment);
+            Assert.NotNull(second.Sections.ExitCodes);
+            Assert.NotNull(second.Sections.ErrorCodes);
+            using var document = JsonDocument.Parse(serialized);
+            var sections = document.RootElement.GetProperty("sections");
+            Assert.Equal(JsonValueKind.Array, sections.GetProperty("environment").ValueKind);
+            Assert.Equal(JsonValueKind.Array, sections.GetProperty("exit_codes").ValueKind);
+            Assert.Equal(JsonValueKind.Array, sections.GetProperty("error_codes").ValueKind);
+        }
+
+        var envOutput = CliModelJson.Serialize(CliModelJson.Deserialize(inputs[2]));
+        using var envDocument = JsonDocument.Parse(envOutput);
+        var envVar = envDocument.RootElement.GetProperty("sections").GetProperty("environment")[0];
+        Assert.Equal("", envVar.GetProperty("description").GetString());
+        Assert.True(envVar.TryGetProperty("option", out var option));
+        Assert.Equal(JsonValueKind.Null, option.ValueKind);
+
+        var codeOutput = CliModelJson.Serialize(CliModelJson.Deserialize(inputs[3]));
+        using var codeDocument = JsonDocument.Parse(codeOutput);
+        var errorCode = codeDocument.RootElement.GetProperty("sections").GetProperty("error_codes")[0];
+        Assert.True(errorCode.TryGetProperty("exit_code", out var exitCode));
+        Assert.Equal(JsonValueKind.Null, exitCode.ValueKind);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ use std::collections::HashSet;
 pub fn from_clap(command: &Command) -> CliModel {
     let mut built = command.clone();
     built.build();
-    let mut model = from_clap_path(&built, true);
+    let mut model = from_clap_path(&built, &HashSet::new());
 
     if built.is_multicall_set() {
         let root_bin_name = built.get_bin_name().unwrap_or_default().to_string();
@@ -30,11 +30,12 @@ pub fn from_clap(command: &Command) -> CliModel {
     model
 }
 
-fn from_clap_path(command: &Command, is_root: bool) -> CliModel {
+fn from_clap_path(command: &Command, inherited_global_envs: &HashSet<String>) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
     let mut environment = Vec::new();
     let mut environment_names = HashSet::new();
+    let mut declared_global_envs = HashSet::new();
 
     for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
         let long = arg.get_long().map(|l| format!("--{l}"));
@@ -71,20 +72,27 @@ fn from_clap_path(command: &Command, is_root: bool) -> CliModel {
         let required = arg.is_required_set();
         let num_args = arg.get_num_args();
 
-        if let Some(name) = arg.get_env().filter(|_| !arg.is_hide_set()) {
-            if (is_root || !arg.is_global_set())
-                && environment_names.insert(name.to_string_lossy().into_owned())
+        if let Some(name) = arg
+            .get_env()
+            .filter(|_| !arg.is_hide_set() && !arg.is_hide_env_set())
+        {
+            let name = name.to_string_lossy().into_owned();
+            if (!arg.is_global_set() || !inherited_global_envs.contains(&name))
+                && environment_names.insert(name.clone())
             {
                 let option = long
                     .clone()
                     .or_else(|| short.clone())
                     .unwrap_or_else(|| arg.get_id().as_str().to_string());
                 environment.push(EnvVar {
-                    name: name.to_string_lossy().into_owned(),
+                    name: name.clone(),
                     description: help.clone(),
                     option: Some(option),
                     extra: serde_json::Map::new(),
                 });
+                if arg.is_global_set() {
+                    declared_global_envs.insert(name);
+                }
             }
         }
 
@@ -127,7 +135,11 @@ fn from_clap_path(command: &Command, is_root: bool) -> CliModel {
         // has help-subcommand support enabled. An app-defined `help` command
         // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
-        .map(|subcommand| from_clap_path(subcommand, false))
+        .map(|subcommand| {
+            let mut inherited = inherited_global_envs.clone();
+            inherited.extend(declared_global_envs.iter().cloned());
+            from_clap_path(subcommand, &inherited)
+        })
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
     environment.sort_by(|a, b| a.name.cmp(&b.name));

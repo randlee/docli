@@ -43,6 +43,12 @@ fn clap_environment_variables_are_emitted_at_the_defining_command() {
                 .hide(true),
         )
         .arg(
+            Arg::new("secret")
+                .long("secret")
+                .env("INTERNAL_TOKEN")
+                .hide_env(true),
+        )
+        .arg(
             Arg::new("verbose")
                 .short('v')
                 .global(true)
@@ -74,6 +80,11 @@ fn clap_environment_variables_are_emitted_at_the_defining_command() {
     );
     assert_eq!(model.sections.environment[1].name, "APP_VERBOSE");
     assert_eq!(model.sections.environment[1].option.as_deref(), Some("-v"));
+    assert!(!model
+        .sections
+        .environment
+        .iter()
+        .any(|variable| variable.name == "INTERNAL_TOKEN"));
 
     let check = &model.subcommands[0];
     assert_eq!(check.sections.environment.len(), 1);
@@ -99,4 +110,47 @@ fn section_builders_work_without_render() {
 
     assert_eq!(model.sections.exit_codes[0].code, 3);
     assert_eq!(model.sections.error_codes[0].code, "DEMO.INVALID");
+}
+
+#[test]
+fn global_environment_variable_is_emitted_on_its_declaring_command_only() {
+    let command = Command::new("app").subcommand(
+        Command::new("remote")
+            .arg(Arg::new("token").long("token").env("TOKEN").global(true))
+            .subcommand(Command::new("add")),
+    );
+
+    let model = from_clap(&command);
+    let remote = &model.subcommands[0];
+    assert_eq!(model.sections.environment.len(), 0);
+    assert_eq!(remote.sections.environment.len(), 1);
+    assert_eq!(remote.sections.environment[0].name, "TOKEN");
+    assert!(remote.subcommands[0].sections.environment.is_empty());
+}
+
+#[test]
+fn positional_environment_option_uses_the_argument_name() {
+    let model = from_clap(&Command::new("app").arg(Arg::new("manifest").env("MANIFEST")));
+
+    assert_eq!(model.sections.environment[0].name, "MANIFEST");
+    assert_eq!(
+        model.sections.environment[0].option.as_deref(),
+        Some("manifest")
+    );
+}
+
+#[test]
+fn environment_rows_are_sorted_by_name() {
+    let command = Command::new("app")
+        .arg(Arg::new("zulu").long("zulu").env("ZULU_ENV"))
+        .arg(Arg::new("alpha").long("alpha").env("ALPHA_ENV"));
+
+    let model = from_clap(&command);
+    let names: Vec<_> = model
+        .sections
+        .environment
+        .iter()
+        .map(|variable| variable.name.as_str())
+        .collect();
+    assert_eq!(names, ["ALPHA_ENV", "ZULU_ENV"]);
 }
