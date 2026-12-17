@@ -392,35 +392,90 @@ fn run_dotnet_project(csproj: &Path) -> Result<std::process::Output, ErrorBody> 
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command
-        .spawn()
-        .map_err(|err| start_failure(&command, err, csproj))?;
-    let stdout_thread = std::thread::spawn({
-        let pipe = child.stdout.take();
-        move || read_pipe(pipe)
-    });
-    let stderr_thread = std::thread::spawn({
-        let pipe = child.stderr.take();
-        move || read_pipe(pipe)
-    });
+    let mut child = ProjectChild::spawn(&mut command, csproj)?;
     let timeout = project_timeout();
-    let deadline = Instant::now() + timeout;
+    let start = Instant::now();
+    run_project_with(
+        &mut child,
+        csproj,
+        timeout,
+        || start.elapsed(),
+        || std::thread::sleep(Duration::from_millis(20)),
+    )
+}
+
+// Own the child and its pipe readers together so timeout cleanup always kills
+// and reaps the process before collecting the captured output.
+struct ProjectChild {
+    child: Child,
+    stdout: Option<std::thread::JoinHandle<Vec<u8>>>,
+    stderr: Option<std::thread::JoinHandle<Vec<u8>>>,
+}
+
+impl ProjectChild {
+    fn spawn(command: &mut Command, csproj: &Path) -> Result<Self, ErrorBody> {
+        let mut child = command
+            .spawn()
+            .map_err(|err| start_failure(command, err, csproj))?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        Ok(Self {
+            child,
+            stdout: Some(std::thread::spawn(move || read_pipe(stdout))),
+            stderr: Some(std::thread::spawn(move || read_pipe(stderr))),
+        })
+    }
+}
+
+trait ProjectChildLike {
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>>;
+    fn kill_tree(&mut self);
+    fn wait(&mut self);
+    fn collect(&mut self) -> (Vec<u8>, Vec<u8>);
+}
+
+impl ProjectChildLike for ProjectChild {
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        self.child.try_wait()
+    }
+
+    fn kill_tree(&mut self) {
+        kill_child_tree(&mut self.child);
+    }
+
+    fn wait(&mut self) {
+        let _ = self.child.wait();
+    }
+
+    fn collect(&mut self) -> (Vec<u8>, Vec<u8>) {
+        let stdout = join_bytes(self.stdout.take().expect("stdout reader"));
+        let stderr = join_bytes(self.stderr.take().expect("stderr reader"));
+        (stdout, stderr)
+    }
+}
+
+fn run_project_with(
+    child: &mut impl ProjectChildLike,
+    csproj: &Path,
+    timeout: Duration,
+    mut now: impl FnMut() -> Duration,
+    mut pause: impl FnMut(),
+) -> Result<std::process::Output, ErrorBody> {
+    let deadline = now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
-                kill_child_tree(&mut child);
-                let _ = child.wait();
-                let stderr = join_bytes(stderr_thread);
-                let _stdout = join_bytes(stdout_thread);
+            Ok(None) if now() >= deadline => {
+                child.kill_tree();
+                child.wait();
+                let (_, stderr) = child.collect();
                 return Err(project_timeout_error(csproj, timeout, &stderr));
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) => pause(),
             Err(err) => {
-                kill_child_tree(&mut child);
-                let _ = child.wait();
-                let _ = join_bytes(stdout_thread);
-                let _ = join_bytes(stderr_thread);
+                child.kill_tree();
+                child.wait();
+                let _ = child.collect();
                 return Err(ErrorBody::io_with_action(
                     "failed to wait for docli-dotnet",
                     err.to_string(),
@@ -432,10 +487,11 @@ fn run_dotnet_project(csproj: &Path) -> Result<std::process::Output, ErrorBody> 
             }
         }
     };
+    let (stdout, stderr) = child.collect();
     Ok(std::process::Output {
         status,
-        stdout: join_bytes(stdout_thread),
-        stderr: join_bytes(stderr_thread),
+        stdout,
+        stderr,
     })
 }
 
@@ -1318,6 +1374,77 @@ mod tests {
             );
             assert!(!cause.contains("Docli.Tool.dll"), "{tfm}: {cause}");
         }
+    }
+
+    #[test]
+    fn dotnet_project_timeout_is_driven_by_controlled_wait() {
+        use std::cell::Cell;
+
+        struct NeverExits {
+            events: Vec<&'static str>,
+            stderr: Vec<u8>,
+            polls: usize,
+        }
+        impl ProjectChildLike for NeverExits {
+            fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+                self.polls += 1;
+                assert!(self.polls <= 4, "deadline was not observed");
+                self.events.push("try_wait");
+                Ok(None)
+            }
+            fn kill_tree(&mut self) {
+                self.events.push("kill_tree");
+            }
+            fn wait(&mut self) {
+                self.events.push("wait");
+            }
+            fn collect(&mut self) -> (Vec<u8>, Vec<u8>) {
+                self.events.push("collect");
+                (Vec::new(), std::mem::take(&mut self.stderr))
+            }
+        }
+        let banner = format!("HEADLINE {} error CS9999: hung", "x".repeat(1100));
+        let mut child = NeverExits {
+            events: Vec::new(),
+            stderr: banner.into_bytes(),
+            polls: 0,
+        };
+        let tick = Cell::new(0);
+        let error = run_project_with(
+            &mut child,
+            Path::new("export-host.csproj"),
+            Duration::from_secs(2),
+            || {
+                let seconds = tick.get();
+                tick.set(seconds + 1);
+                Duration::from_secs(seconds)
+            },
+            || {},
+        )
+        .unwrap_err();
+        assert_eq!(
+            child.events,
+            ["try_wait", "try_wait", "kill_tree", "wait", "collect"]
+        );
+        let envelope: Envelope<()> = Envelope::failure(error);
+        assert_eq!(envelope.exit_code(), 4);
+        let json = serde_json::to_value(envelope).unwrap();
+        assert_eq!(json["version"], "1");
+        assert_eq!(json["ok"], false);
+        assert_eq!(json["data"], serde_json::Value::Null);
+        assert_eq!(json["error"]["kind"], "dependency");
+        assert_eq!(json["error"]["code"], "DOCLI.IO");
+        assert_eq!(
+            json["error"]["message"],
+            "docli-dotnet project timed out after 2s"
+        );
+        let cause = json["error"]["details"]["cause"].as_str().unwrap();
+        assert!(cause.contains("error CS9999"));
+        assert!(!cause.contains("HEADLINE"));
+        assert!(json["error"]["details"].get("outputs_written").is_none());
+        let action = json["error"]["suggested_action"].as_str().unwrap();
+        assert!(action.contains("DOCLI_DOTNET_PROJECT_TIMEOUT_SECS"));
+        assert!(action.contains("export-host.csproj"));
     }
 
     #[test]
