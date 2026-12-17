@@ -54,7 +54,7 @@ Cross-CLI link resolution, strict mode and unresolved reporting (e.9a); switcher
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md). Run `cargo test --test phase_e_compat see_also_semantic_invalid_names_key`, `cargo test --lib javascript_see_also_panel`, `cargo test --lib render_projection_drops_reserved_extra`, and `cargo test --test error_contract see_also_reserved_resolved_href_rejected`. Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged`, `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`, and `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`.
+Run the shared implementation gates in [README.md](README.md). Run `cargo test --test phase_e_compat see_also_semantic_invalid_names_key`, `cargo test --lib javascript_see_also_panel`, `cargo test --lib javascript_sections_render`, `cargo test --lib render_projection_drops_reserved_extra`, and `cargo test --test error_contract see_also_reserved_resolved_href_rejected`. Run the .NET host gate in the README; the layer remains open if unavailable. Run `cargo test --test phase_e_compat pre_phase_e_model_loads_and_renders_unchanged`, `cargo test --test phase_e_compat phase_e_fields_default_and_serialize`, and `cargo test --test phase_e_compat pre_phase_e_reserved_key_conflict_is_invalid`.
 
 After committing the intended generated changes, run:
 
