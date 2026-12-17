@@ -308,7 +308,9 @@ fn patch_manifest(original: &str, docli_dep: &str) -> Result<String, String> {
     }
 
     let dep = escape_toml_basic_string(docli_dep);
-    patched.push_str(&format!("\n[dependencies.docli]\npath = \"{dep}\"\n"));
+    patched.push_str(&format!(
+        "\n[dependencies.docli]\npackage = \"sc-docli\"\npath = \"{dep}\"\n"
+    ));
     Ok(patched)
 }
 
@@ -342,6 +344,24 @@ fn run_dump_test(
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn injected_dependency_uses_sc_docli_package() {
+        let patched = patch_manifest(
+            "[package]\nname = \"consumer\"\nversion = \"0.1.0\"\n",
+            "/workspace/docli",
+        )
+        .unwrap();
+        let manifest: toml::Value = toml::from_str(&patched).unwrap();
+        assert_eq!(
+            manifest["dependencies"]["docli"]["package"].as_str(),
+            Some("sc-docli")
+        );
+        assert_eq!(
+            manifest["dependencies"]["docli"]["path"].as_str(),
+            Some("/workspace/docli")
+        );
+    }
 
     #[test]
     fn path_for_cargo_toml_strips_extended_drive_prefix() {
