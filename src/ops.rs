@@ -292,41 +292,117 @@ fn validate_up_href(href: &str) -> Result<(), ErrorBody> {
     Ok(())
 }
 
-// Resolve existing symlinks while retaining not-yet-created path components.
+// Resolve symlink components even when their final targets do not yet exist.
 fn resolved_output_path(path: &Path) -> std::io::Result<PathBuf> {
+    use std::collections::VecDeque;
+    use std::ffi::OsString;
     use std::path::Component;
+
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
         std::env::current_dir()?.join(path)
     };
+    let mut pending: VecDeque<OsString> = absolute
+        .components()
+        .map(|c| c.as_os_str().to_os_string())
+        .collect();
     let mut resolved = PathBuf::new();
-    for component in absolute.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
+    let mut hops = 0;
+    while let Some(part) = pending.pop_front() {
+        match Path::new(&part).components().next() {
+            Some(Component::CurDir) => continue,
+            Some(Component::ParentDir) => {
                 resolved.pop();
+                continue;
             }
-            other => {
-                resolved.push(other.as_os_str());
-                if let Ok(canonical) = std::fs::canonicalize(&resolved) {
-                    resolved = canonical;
+            _ => {}
+        }
+        let candidate = resolved.join(&part);
+        match std::fs::symlink_metadata(&candidate) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                hops += 1;
+                if hops > 40 {
+                    return Err(std::io::Error::other("too many output symlinks"));
+                }
+                let target = std::fs::read_link(&candidate)?;
+                if target.is_absolute() {
+                    resolved.clear();
+                }
+                for component in target.components().rev() {
+                    pending.push_front(component.as_os_str().to_os_string());
                 }
             }
+            Ok(_) => {
+                resolved = std::fs::canonicalize(&candidate)?;
+            }
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                resolved = candidate;
+            }
+            Err(err) => return Err(err),
         }
     }
     Ok(resolved)
 }
 
+// Find the closest existing ancestor and the path components still to create.
+fn existing_ancestor(path: &Path) -> std::io::Result<(PathBuf, Vec<std::ffi::OsString>)> {
+    let mut current = path.to_path_buf();
+    let mut missing = Vec::new();
+    loop {
+        match std::fs::metadata(&current) {
+            Ok(_) => {
+                missing.reverse();
+                return Ok((current, missing));
+            }
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                let name = current.file_name().ok_or(err)?.to_os_string();
+                missing.push(name);
+                if !current.pop() {
+                    return Err(std::io::Error::other("no existing output ancestor"));
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+fn equivalent_name(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
+    if cfg!(any(target_os = "macos", windows)) {
+        use unicode_casefold::UnicodeCaseFold;
+        use unicode_normalization::UnicodeNormalization;
+        match (a.to_str(), b.to_str()) {
+            (Some(a), Some(b)) => a.nfd().case_fold().nfd().eq(b.nfd().case_fold().nfd()),
+            _ => a == b,
+        }
+    } else {
+        a == b
+    }
+}
+
 fn same_output_path(a: &Path, b: &Path) -> std::io::Result<bool> {
     let a = resolved_output_path(a)?;
     let b = resolved_output_path(b)?;
-    if cfg!(any(target_os = "macos", windows)) {
-        Ok(a.to_string_lossy()
-            .eq_ignore_ascii_case(&b.to_string_lossy()))
-    } else {
-        Ok(a == b)
+    let (a_ancestor, a_missing) = existing_ancestor(&a)?;
+    let (b_ancestor, b_missing) = existing_ancestor(&b)?;
+    if !same_file::is_same_file(&a_ancestor, &b_ancestor)? {
+        return Ok(false);
     }
+    Ok(a_missing.len() == b_missing.len()
+        && a_missing
+            .iter()
+            .zip(&b_missing)
+            .all(|(a, b)| equivalent_name(a, b)))
 }
 
 // Encode a filename as a single RFC 3986 URL path segment.

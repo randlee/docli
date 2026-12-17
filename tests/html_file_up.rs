@@ -624,3 +624,121 @@ fn up_href_and_label_escape_as_one_attribute_in_all_packs() {
         assert!(html.contains("<a class=\"crumb\" href=\"x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;\">&lt;img src=x&gt; &amp; &quot;q&quot;</a>"),"{pack}");
     }
 }
+
+#[test]
+fn file_identity_detects_dangling_symlinks_hardlinks_and_absolute_aliases() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let input = root.join("model.json");
+    model(&input, "alpha");
+    let target = root.join("absolute.html");
+    let result = run(
+        root,
+        &[
+            "generate",
+            "--input",
+            path(&input),
+            "--html-file",
+            path(&target),
+            "--markdown",
+            "./absolute.html",
+            "--json",
+        ],
+    );
+    assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+    assert!(!target.exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink("x.html", root.join("link.md")).unwrap();
+        let result = run(
+            root,
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                "x.html",
+                "--markdown",
+                "link.md",
+                "--json",
+            ],
+        );
+        assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+        assert!(!root.join("x.html").exists());
+        symlink("x.md", root.join("link.html")).unwrap();
+        let result = run(
+            root,
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                "link.html",
+                "--markdown",
+                "x.md",
+                "--json",
+            ],
+        );
+        assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+        assert!(!root.join("x.md").exists());
+    }
+    fs::write(root.join("existing.html"), "original").unwrap();
+    fs::hard_link(root.join("existing.html"), root.join("hard.md")).unwrap();
+    let result = run(
+        root,
+        &[
+            "generate",
+            "--input",
+            path(&input),
+            "--html-file",
+            "existing.html",
+            "--markdown",
+            "hard.md",
+            "--json",
+        ],
+    );
+    assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+    assert_eq!(fs::read(root.join("existing.html")).unwrap(), b"original");
+    #[cfg(any(target_os = "macos", windows))]
+    for (html, markdown) in [("É.html", "é.html"), ("café.html", "cafe\u{301}.html")] {
+        let result = run(
+            root,
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                html,
+                "--markdown",
+                markdown,
+                "--json",
+            ],
+        );
+        assert_eq!(
+            data(&result)["error"]["code"],
+            "DOCLI.USAGE",
+            "{html} {markdown}"
+        );
+        assert!(!root.join(html).exists());
+    }
+    let result = run(
+        root,
+        &[
+            "generate",
+            "--input",
+            path(&input),
+            "--html-file",
+            "distinct.html",
+            "--markdown",
+            "distinct.md",
+            "--json",
+        ],
+    );
+    assert!(result.status.success());
+    let value = data(&result);
+    for output in value["data"]["outputs"].as_array().unwrap() {
+        let bytes = fs::read(root.join(output["path"].as_str().unwrap())).unwrap();
+        assert_eq!(output["sha256"], hash(&bytes));
+    }
+}
