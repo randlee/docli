@@ -64,20 +64,27 @@ The sprint index names the closing layer for each issue.
 | e.0 | [e0-integrate-branch.md](e0-integrate-branch.md) | Sync develop to integration | plan merged |
 | e.1 | [e1-normative-baselines.md](e1-normative-baselines.md) | Requirements and ADRs | e.0 |
 | e.2 | [e2-render-feature.md](e2-render-feature.md) | #71 | e.1 |
-| e.3a | [e3a-model-adapters.md](e3a-model-adapters.md) | #70 types/adapters | e.2 |
+| e.3a | [e3a-model-adapters.md](e3a-model-adapters.md) | #70 types/adapters | e.2 (track A) |
 | e.3b | [e3b-model-validation.md](e3b-model-validation.md) | #70 validation | e.3a |
 | e.4 | [e4-sections-presentation.md](e4-sections-presentation.md) | #70 presentation | e.3b |
-| e.5 | [e5-multi-input.md](e5-multi-input.md) | #63 generation foundation | e.4 |
+| e.5 | [e5-multi-input.md](e5-multi-input.md) | #63 generation foundation | e.2 (track B) |
 | e.6 | [e6-multi-index.md](e6-multi-index.md) | #63 index and show | e.5 |
 | e.7 | [e7-html-file-and-up-link.md](e7-html-file-and-up-link.md) | #68, #69 | e.6 |
-| e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | e.7 |
+| e.8 | [e8-see-also.md](e8-see-also.md) | #66 see-also foundation | e.4 and e.7 (tracks join) |
 | e.9a | [e9a-cross-resolution.md](e9a-cross-resolution.md) | #66 resolution/strict | e.8 |
 | e.9b | [e9b-cli-switcher.md](e9b-cli-switcher.md) | #66 switcher | e.9a |
 | e.10 | [e10-phase-close.md](e10-phase-close.md) | Phase-end QA and close | e.9b |
 
 The e.0 base includes the `develop` changes from #78 (clap usage parity for built and unbuilt command trees) and #79 (`.gitattributes`). e.3a must preserve the existing usage behavior and tests while adding environment derivation; fixture refreshes start from that base.
 
-The stack is linear on trunk `integrate/phase-e` (`/sc-gh-stack`, after operator **go**). Each layer depends on the preceding layer; partial foundation layers explicitly identify what remains open.
+Operator decision (2026-12-17): after e.2 the work runs as two tracks on trunk `integrate/phase-e` (`/sc-gh-stack`):
+
+- Track A (#70 sections): e.3a → e.3b → e.4.
+- Track B (#63 multi-input, #68/#69): e.5 → e.6 → e.7.
+
+The tracks share no functional dependency, but they touch the same files (schema, pack templates and scripts, contract golden, fixtures and site). Each track is its own linear stack, cut from `integrate/phase-e` once e.2 has landed.
+
+The tracks join before e.8. Track A lands on `integrate/phase-e` first. Track B then merges `origin/integrate/phase-e` forward with one plain merge commit: no rebase or force-push. In that commit it resolves the shared-file conflicts and regenerates the fixtures and site with `scripts/regenerate-site-cli.sh`, and the commit is independently reviewed. Track B then lands. e.8 → e.9a → e.9b → e.10 continue linearly from the joined trunk. Partial foundation layers explicitly identify what remains open.
 
 ## Gates (every implementation sprint, e.2–e.9b)
 

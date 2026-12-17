@@ -11,7 +11,7 @@ target: integrate/phase-e
 
 ## Goal and closure
 
-Add the `see_also` model and local/external rendering foundation for #66. Requires e.7. `REQ-DOCLI-INPUT-006` and `REQ-DOCLI-INPUT-008` close here; cross-CLI resolution and reporting land in e.9a and #66 closes in e.9b.
+Add the `see_also` model and local/external rendering foundation for #66. Requires e.4 and e.7: both tracks joined on `integrate/phase-e`, see README. e.8 extends the e.3b validation and builds on the e.6 RenderContext. `REQ-DOCLI-INPUT-006` and `REQ-DOCLI-INPUT-008` close here; cross-CLI resolution and reporting land in e.9a and #66 closes in e.9b.
 
 ## Deliverables
 
@@ -31,6 +31,7 @@ pub struct SeeAlso {
 
 - Preserve unknown `SeeAlso` item keys in Rust `extra` and .NET `JsonExtensionData`; round-trip both. No new field skips serialization; `from_clap`, .NET serializer, `docli-dotnet model` and `project` write empty arrays when unknown. Extend `tests/phase_e_compat.rs::pre_phase_e_model_loads_and_renders_unchanged` and `tests/phase_e_compat.rs::phase_e_fields_default_and_serialize` and the embedded HTML golden; Markdown golden is unchanged for empty links.
 - e.8 extends the e.3b shape walk; “shape stage” and “ops validation” refer to that same stage. Reject any user-supplied `resolved_href` key during that stage with `kind: invalid_shape` and a message naming both `see_also` and `resolved_href`; also reject `href` together with `cli` or a nonempty command, an entry with neither href nor cli nor nonempty command, and non-http(s) hrefs as `DOCLI.INPUT_INVALID`. A cli alone selects its root; absent and empty command are equivalent.
+- Using the e.6 harness, add the runtime assertion that the shipped scripts render each nonempty section from `#docli-data` in all four packs, including the rebuilt fancytree app (moved from e.6 by the two-track split). Name it `javascript_sections_render`; it is render-gated, and it joins the e.6 `--list` negative check and the e.10 validation list.
 - All four packs render a detail-panel See also list after sections, resolving same-CLI commands to anchors and external URLs to URLs. Other-CLI and unresolved targets render escaped plain text in this intermediate layer. Markdown renders internal references as text and external URLs as links. Labels default to full path or URL. Use the shared anchor helpers.
 - Update README model reference, `docs/templates/AUTHOR.md` to introduce the resolved projection contract, CHANGELOG, and regenerated docli fixture/site; .NET model round-trips the field.
 
