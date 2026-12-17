@@ -47,6 +47,7 @@ cargo test --test phase_e_compat see_also_semantic_invalid_names_key
 cargo test --lib dom_stub_surface_self_test
 cargo test --lib javascript_anchor_parity
 cargo test --lib javascript_see_also_panel
+cargo test --lib javascript_sections_render
 cargo test --lib render_projection_drops_reserved_extra
 cargo test --test error_contract see_also_reserved_resolved_href_rejected
 cargo test --lib index_anchors_match_search_helpers
