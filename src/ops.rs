@@ -395,48 +395,72 @@ fn run_dotnet_project(csproj: &Path) -> Result<std::process::Output, ErrorBody> 
     let mut child = command
         .spawn()
         .map_err(|err| start_failure(&command, err, csproj))?;
-    let stdout_thread = std::thread::spawn({
+    let mut stdout_thread = Some(std::thread::spawn({
         let pipe = child.stdout.take();
         move || read_pipe(pipe)
-    });
-    let stderr_thread = std::thread::spawn({
+    }));
+    let mut stderr_thread = Some(std::thread::spawn({
         let pipe = child.stderr.take();
         move || read_pipe(pipe)
-    });
+    }));
     let timeout = project_timeout();
     let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
-                kill_child_tree(&mut child);
-                let _ = child.wait();
-                let stderr = join_bytes(stderr_thread);
-                let _stdout = join_bytes(stdout_thread);
-                return Err(project_timeout_error(csproj, timeout, &stderr));
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-            Err(err) => {
-                kill_child_tree(&mut child);
-                let _ = child.wait();
-                let _ = join_bytes(stdout_thread);
-                let _ = join_bytes(stderr_thread);
-                return Err(ErrorBody::io_with_action(
-                    "failed to wait for docli-dotnet",
-                    err.to_string(),
-                    format!(
-                        "Rerun docli generate {DOTNET_PROJECT_FLAG} for {}",
-                        csproj.display()
-                    ),
-                ));
-            }
-        }
-    };
+    let waited = wait_for_project(
+        || child.try_wait(),
+        || Instant::now() >= deadline,
+        || std::thread::sleep(Duration::from_millis(20)),
+    );
+    let status = resolve_project_wait(waited, csproj, timeout, || {
+        kill_child_tree(&mut child);
+        let _ = child.wait();
+        let stderr = join_bytes(stderr_thread.take().expect("stderr reader"));
+        let _ = join_bytes(stdout_thread.take().expect("stdout reader"));
+        stderr
+    })?;
     Ok(std::process::Output {
         status,
-        stdout: join_bytes(stdout_thread),
-        stderr: join_bytes(stderr_thread),
+        stdout: join_bytes(stdout_thread.expect("stdout reader")),
+        stderr: join_bytes(stderr_thread.expect("stderr reader")),
     })
+}
+
+// The timeout decision is separated from process and clock access so tests can
+// drive every outcome without relying on scheduling or wall-clock time.
+fn wait_for_project<T, E>(
+    mut poll: impl FnMut() -> Result<Option<T>, E>,
+    mut expired: impl FnMut() -> bool,
+    mut pause: impl FnMut(),
+) -> Result<Option<T>, E> {
+    loop {
+        match poll()? {
+            Some(status) => return Ok(Some(status)),
+            None if expired() => return Ok(None),
+            None => pause(),
+        }
+    }
+}
+
+fn resolve_project_wait<T>(
+    result: std::io::Result<Option<T>>,
+    csproj: &Path,
+    timeout: Duration,
+    cleanup: impl FnOnce() -> Vec<u8>,
+) -> Result<T, ErrorBody> {
+    match result {
+        Ok(Some(status)) => Ok(status),
+        Ok(None) => Err(project_timeout_error(csproj, timeout, &cleanup())),
+        Err(err) => {
+            let _ = cleanup();
+            Err(ErrorBody::io_with_action(
+                "failed to wait for docli-dotnet",
+                err.to_string(),
+                format!(
+                    "Rerun docli generate {DOTNET_PROJECT_FLAG} for {}",
+                    csproj.display()
+                ),
+            ))
+        }
+    }
 }
 
 fn read_pipe(pipe: Option<impl Read>) -> Vec<u8> {
@@ -1318,6 +1342,95 @@ mod tests {
             );
             assert!(!cause.contains("Docli.Tool.dll"), "{tfm}: {cause}");
         }
+    }
+
+    #[test]
+    fn dotnet_project_timeout_is_driven_by_controlled_wait() {
+        use std::cell::Cell;
+
+        let polls = Cell::new(0);
+        let pauses = Cell::new(0);
+        let result = wait_for_project(
+            || {
+                polls.set(polls.get() + 1);
+                Ok::<Option<()>, std::io::Error>(None)
+            },
+            || polls.get() == 2,
+            || pauses.set(pauses.get() + 1),
+        );
+        assert_eq!(polls.get(), 2);
+        assert_eq!(pauses.get(), 1);
+
+        let banner = format!("HEADLINE {} error CS9999: hung", "x".repeat(1100));
+        let cleaned = Cell::new(false);
+        let error = resolve_project_wait(
+            result,
+            Path::new("export-host.csproj"),
+            Duration::from_secs(1),
+            || {
+                cleaned.set(true);
+                banner.into_bytes()
+            },
+        )
+        .unwrap_err();
+        assert!(cleaned.get());
+        let envelope: Envelope<()> = Envelope::failure(error);
+        assert_eq!(envelope.exit_code(), 4);
+        let json = serde_json::to_value(envelope).unwrap();
+        assert_eq!(json["version"], "1");
+        assert_eq!(json["ok"], false);
+        assert_eq!(json["data"], serde_json::Value::Null);
+        assert_eq!(json["error"]["kind"], "dependency");
+        assert_eq!(json["error"]["code"], "DOCLI.IO");
+        assert_eq!(
+            json["error"]["message"],
+            "docli-dotnet project timed out after 1s"
+        );
+        let cause = json["error"]["details"]["cause"].as_str().unwrap();
+        assert!(cause.contains("error CS9999"));
+        assert!(!cause.contains("HEADLINE"));
+        assert!(json["error"]["details"].get("outputs_written").is_none());
+        let action = json["error"]["suggested_action"].as_str().unwrap();
+        assert!(action.contains("DOCLI_DOTNET_PROJECT_TIMEOUT_SECS"));
+        assert!(action.contains("export-host.csproj"));
+    }
+
+    #[test]
+    fn dotnet_project_wait_returns_status_and_errors() {
+        let complete = wait_for_project(
+            || Ok::<_, &str>(Some(7)),
+            || panic!("completed process checked deadline"),
+            || panic!("completed process paused"),
+        );
+        assert_eq!(complete, Ok(Some(7)));
+        let failed = wait_for_project(
+            || Err::<Option<()>, _>("wait failed"),
+            || panic!("failed process checked deadline"),
+            || panic!("failed process paused"),
+        );
+        assert_eq!(failed, Err("wait failed"));
+
+        let completed = resolve_project_wait(
+            Ok(Some(7)),
+            Path::new("export.csproj"),
+            Duration::from_secs(1),
+            || panic!("completed process cleaned up"),
+        );
+        assert_eq!(completed.unwrap(), 7);
+        let cleaned = std::cell::Cell::new(false);
+        let error = resolve_project_wait::<()>(
+            Err(std::io::Error::other("wait failed")),
+            Path::new("export.csproj"),
+            Duration::from_secs(1),
+            || {
+                cleaned.set(true);
+                Vec::new()
+            },
+        )
+        .unwrap_err();
+        assert!(cleaned.get());
+        assert_eq!(error.message, "failed to wait for docli-dotnet");
+        assert_eq!(error.details["cause"], "wait failed");
     }
 
     #[test]
