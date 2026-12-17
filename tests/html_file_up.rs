@@ -70,6 +70,12 @@ fn exact_file_and_show_report_real_hashes_and_parent() {
     );
     assert!(nested.status.success());
     assert_eq!(fs::read(t.path().join("out/nested.html")).unwrap(), bytes);
+    assert_eq!(data(&nested)["data"]["html_dir"], "out");
+    assert_eq!(
+        data(&nested)["data"]["outputs"][0],
+        json!({"kind":"html", "path":"out/nested.html", "bytes":bytes.len(), "sha256":hash(&bytes)})
+    );
+    assert_eq!(fs::read_dir(t.path().join("out")).unwrap().count(), 1);
     let dir = run(
         t.path(),
         &["generate", "--input", path(&a), "--html", "dir", "--json"],
@@ -316,6 +322,25 @@ fn four_packs_cover_implicit_explicit_multi_and_suppressed_links() {
                 "{pack}"
             );
         }
+        let untitled = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&a),
+                "--input",
+                path(&b),
+                "--html",
+                path(&out),
+                "--template",
+                path(&template),
+                "--json",
+            ],
+        );
+        assert!(untitled.status.success());
+        assert!(fs::read_to_string(out.join("alpha.html"))
+            .unwrap()
+            .contains("<a class=\"crumb\" href=\"index.html\">CLI Reference</a>"));
         let explicit = run(
             t.path(),
             &[
@@ -393,6 +418,10 @@ fn accepted_urls_and_escaped_values_render_safely() {
         "HTTP://example.com/",
         "mailto:person@example.com",
         "relative/path",
+        "?q=a:b",
+        "#a:b",
+        "a/b:c",
+        " https://example.com/",
     ] {
         let result = run(
             t.path(),
@@ -415,5 +444,183 @@ fn accepted_urls_and_escaped_values_render_safely() {
         if href.contains('&') {
             assert!(html.contains("&amp;"));
         }
+    }
+}
+
+#[test]
+fn html_and_markdown_collisions_are_rejected_before_writing() {
+    let t = tempfile::tempdir().unwrap();
+    let input = t.path().join("model.json");
+    model(&input, "alpha");
+    for (html, markdown) in [
+        ("same.out", "same.out"),
+        ("out/a.html", "./out/./a.html"),
+        ("out/a.html", "out/sub/../a.html"),
+        ("site/cli/index.html", "site/cli/./index.html"),
+    ] {
+        let result = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                html,
+                "--markdown",
+                markdown,
+                "--json",
+            ],
+        );
+        assert_eq!(
+            data(&result)["error"]["code"],
+            "DOCLI.USAGE",
+            "{html} {markdown}"
+        );
+        assert!(!t.path().join(html).exists());
+    }
+    let result = run(
+        t.path(),
+        &[
+            "generate",
+            "--input",
+            path(&input),
+            "--html",
+            "site",
+            "--markdown",
+            "site/./index.html",
+            "--json",
+        ],
+    );
+    assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+    assert!(!t.path().join("site").exists());
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        let result = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                "Same.out",
+                "--markdown",
+                "same.OUT",
+                "--json",
+            ],
+        );
+        assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+        assert!(!t.path().join("Same.out").exists());
+    }
+    #[cfg(unix)]
+    {
+        std::fs::create_dir(t.path().join("real")).unwrap();
+        std::os::unix::fs::symlink("real", t.path().join("alias")).unwrap();
+        let result = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&input),
+                "--html-file",
+                "real/a.html",
+                "--markdown",
+                "alias/a.html",
+                "--json",
+            ],
+        );
+        assert_eq!(data(&result)["error"]["code"], "DOCLI.USAGE");
+        assert!(!t.path().join("real/a.html").exists());
+    }
+}
+
+#[test]
+fn computed_index_href_encodes_filename_and_explicit_href_is_unchanged() {
+    let t = tempfile::tempdir().unwrap();
+    let a = t.path().join("a.json");
+    let b = t.path().join("b.json");
+    let out = t.path().join("out");
+    model(&a, "alpha");
+    model(&b, "beta");
+    for (index, encoded) in [
+        ("c#.html", "c%23.html"),
+        ("100%25.html", "100%2525.html"),
+        ("café space.html", "caf%C3%A9%20space.html"),
+    ] {
+        let result = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&a),
+                "--input",
+                path(&b),
+                "--html",
+                path(&out),
+                "--index-name",
+                index,
+                "--json",
+            ],
+        );
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        assert!(out.join(index).exists());
+        let page = fs::read_to_string(out.join("alpha.html")).unwrap();
+        assert!(page.contains(&format!("href=\"{encoded}\"")), "{page}");
+    }
+    let result = run(
+        t.path(),
+        &[
+            "generate",
+            "--input",
+            path(&a),
+            "--input",
+            path(&b),
+            "--html",
+            path(&out),
+            "--index-name",
+            "c#.html",
+            "--up-href",
+            "custom#fragment",
+            "--json",
+        ],
+    );
+    assert!(result.status.success());
+    assert!(fs::read_to_string(out.join("alpha.html"))
+        .unwrap()
+        .contains("href=\"custom#fragment\""));
+}
+
+#[test]
+fn up_href_and_label_escape_as_one_attribute_in_all_packs() {
+    let t = tempfile::tempdir().unwrap();
+    let a = t.path().join("a.json");
+    model(&a, "alpha");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let template = root.join("templates/html").join(pack);
+        let out = t.path().join("page.html");
+        let result = run(
+            t.path(),
+            &[
+                "generate",
+                "--input",
+                path(&a),
+                "--html-file",
+                path(&out),
+                "--template",
+                path(&template),
+                "--up-href",
+                "x\"><script>alert(1)</script>",
+                "--up-label",
+                "<img src=x> & \"q\"",
+                "--json",
+            ],
+        );
+        assert!(result.status.success());
+        let html = fs::read_to_string(&out).unwrap();
+        assert!(html.contains("<a class=\"crumb\" href=\"x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;\">&lt;img src=x&gt; &amp; &quot;q&quot;</a>"),"{pack}");
     }
 }

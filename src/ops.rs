@@ -292,6 +292,57 @@ fn validate_up_href(href: &str) -> Result<(), ErrorBody> {
     Ok(())
 }
 
+// Resolve existing symlinks while retaining not-yet-created path components.
+fn resolved_output_path(path: &Path) -> std::io::Result<PathBuf> {
+    use std::path::Component;
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            other => {
+                resolved.push(other.as_os_str());
+                if let Ok(canonical) = std::fs::canonicalize(&resolved) {
+                    resolved = canonical;
+                }
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+fn same_output_path(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let a = resolved_output_path(a)?;
+    let b = resolved_output_path(b)?;
+    if cfg!(any(target_os = "macos", windows)) {
+        Ok(a.to_string_lossy()
+            .eq_ignore_ascii_case(&b.to_string_lossy()))
+    } else {
+        Ok(a == b)
+    }
+}
+
+// Encode a filename as a single RFC 3986 URL path segment.
+fn encode_path_segment(value: &str) -> String {
+    use std::fmt::Write;
+    let mut result = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            result.push(char::from(byte));
+        } else {
+            write!(result, "%{byte:02X}").expect("writing to String");
+        }
+    }
+    result
+}
+
 fn source_label(source: &InputSource) -> String {
     match source {
         InputSource::Stdin => "- (stdin)".to_owned(),
@@ -391,6 +442,24 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             None,
         )
     };
+    if let Some(markdown) = &req.markdown {
+        let html = req
+            .html_file
+            .clone()
+            .unwrap_or_else(|| html_dir.join("index.html"));
+        let collides = same_output_path(&html, markdown)
+            .map_err(|err| ErrorBody::io(err.to_string(), markdown, None))?;
+        if collides {
+            return Err(usage_problem(
+                format!(
+                    "HTML and Markdown outputs resolve to the same path: {} and {}",
+                    html.display(),
+                    markdown.display()
+                ),
+                "Choose distinct output paths",
+            ));
+        }
+    }
     let mut models = Vec::new();
     let mut names = BTreeMap::<String, String>::new();
     let mut slugs = BTreeMap::<String, String>::new();
@@ -448,9 +517,9 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     }
     let multi = models.len() > 1;
     let default_href = if multi && !req.no_index {
-        index_name
+        encode_path_segment(index_name)
     } else {
-        "../"
+        "../".to_owned()
     };
     let default_label = if multi && !req.no_index {
         req.index_title.as_deref().unwrap_or("CLI Reference")
@@ -462,7 +531,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             None
         } else {
             Some(UpLink {
-                href: req.up_href.clone().unwrap_or_else(|| default_href.into()),
+                href: req.up_href.clone().unwrap_or_else(|| default_href.clone()),
                 label: req.up_label.clone().unwrap_or_else(|| default_label.into()),
                 explicit: req.up_href.is_some() || req.up_label.is_some(),
             })
