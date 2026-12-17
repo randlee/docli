@@ -1,0 +1,9 @@
+{
+  "name": "compat",
+  "subcommands": [
+    {
+      "name": "run",
+      "sections": null
+    }
+  ]
+}

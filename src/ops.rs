@@ -204,7 +204,19 @@ pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
     if json.trim().is_empty() {
         return Envelope::failure(ErrorBody::input_invalid(&input_label, None));
     }
-    let model: CliModel = match serde_json::from_str(&json) {
+    let value: serde_json::Value = match serde_json::from_str(&json) {
+        Ok(value) => value,
+        Err(err) => {
+            return Envelope::failure(ErrorBody::input_invalid(
+                &input_label,
+                Some(&err.to_string()),
+            ));
+        }
+    };
+    if let Err(issue) = crate::schema::validate_reserved_shapes(&value) {
+        return Envelope::failure(ErrorBody::input_invalid_model_issue(&input_label, &issue));
+    }
+    let model: CliModel = match serde_json::from_value(value) {
         Ok(model) => model,
         Err(err) => {
             return Envelope::failure(ErrorBody::input_invalid(
@@ -213,6 +225,9 @@ pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
             ));
         }
     };
+    if let Err(issue) = model.validate() {
+        return Envelope::failure(ErrorBody::input_invalid_model_issue(&input_label, &issue));
+    }
 
     let html = match render_generate_html(&model, req.template.as_ref(), req.theme.as_ref()) {
         Ok(html) => html,

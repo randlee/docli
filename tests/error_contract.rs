@@ -184,6 +184,55 @@ fn docli_input_invalid_human() {
 }
 
 #[test]
+fn sections_semantic_invalid_names_key() {
+    let dir = unique_dir();
+    let input = dir.join("invalid-sections.json");
+    let html = dir.join("must-not-be-created");
+    fs::write(
+        &input,
+        r#"{"name":"demo","sections":{"environment":[{"name":""}]}}"#,
+    )
+    .expect("write invalid model");
+    let args = [
+        "generate",
+        "--input",
+        input.to_str().unwrap(),
+        "--html",
+        html.to_str().unwrap(),
+    ];
+
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    let output = run(&mut docli_bin(), &json_args);
+    let error = assert_failure(
+        output.status.code(),
+        &parse_envelope(&output.stdout),
+        2,
+        "validation",
+        "DOCLI.INPUT_INVALID",
+    );
+    assert_eq!(
+        error["details"]["command_path"],
+        serde_json::json!(["demo"])
+    );
+    assert_eq!(error["details"]["kind"], "empty_field");
+    let issue_message = error["details"]["message"].as_str().expect("issue message");
+    assert!(issue_message.contains("sections.environment"));
+    assert_eq!(error["details"].as_object().unwrap().len(), 3);
+    assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+    assert!(!html.exists(), "invalid model wrote {}", html.display());
+
+    let output = run(&mut docli_bin(), &args);
+    assert_exit(&output, 2);
+    assert_human_actionable(
+        &output.stderr,
+        "DOCLI.INPUT_INVALID",
+        &["sections.environment", "must not be empty"],
+    );
+    assert!(!html.exists(), "invalid model wrote {}", html.display());
+}
+
+#[test]
 fn docli_output_not_found_single_html_json() {
     let dir = unique_dir();
     let missing = dir.join("no-html");

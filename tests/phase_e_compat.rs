@@ -1,6 +1,7 @@
 #![cfg(feature = "render")]
 
 use std::fs;
+use std::process::Command as ProcessCommand;
 
 use clap::{Arg, Command};
 use docli::{from_clap, CliModel};
@@ -32,6 +33,64 @@ fn embedded_model(html: &str) -> Value {
     serde_json::from_str(&html[start..end]).expect("embedded model JSON")
 }
 
+fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_kind: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = dir.path().join("model.json");
+    let output_dir = dir.path().join("generated");
+    fs::write(&input, input_json).expect("write input model");
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_docli"))
+        .args([
+            "generate",
+            "--input",
+            input.to_str().expect("input path"),
+            "--html",
+            output_dir.to_str().expect("output path"),
+            "--json",
+        ])
+        .output()
+        .expect("run docli generate");
+
+    assert_eq!(output.status.code(), Some(2));
+    let envelope: Value = serde_json::from_slice(&output.stdout).expect("error envelope");
+    assert_eq!(envelope["error"]["code"], "DOCLI.INPUT_INVALID");
+    assert_eq!(
+        envelope["error"]["details"]["command_path"],
+        json!(expected_path)
+    );
+    assert_eq!(envelope["error"]["details"]["kind"], expected_kind);
+    assert!(envelope["error"]["details"]["message"]
+        .as_str()
+        .expect("issue message")
+        .contains("sections"));
+    assert!(
+        !output_dir.exists(),
+        "invalid model created output directory {}",
+        output_dir.display()
+    );
+}
+
+fn assert_valid_model_json(input_json: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = dir.path().join("model.json");
+    let output_dir = dir.path().join("generated");
+    fs::write(&input, input_json).expect("write input model");
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_docli"))
+        .args([
+            "generate",
+            "--input",
+            input.to_str().expect("input path"),
+            "--html",
+            output_dir.to_str().expect("output path"),
+            "--json",
+        ])
+        .output()
+        .expect("run docli generate");
+    assert_eq!(output.status.code(), Some(0));
+    let envelope: Value = serde_json::from_slice(&output.stdout).expect("success envelope");
+    assert_eq!(envelope["ok"], true);
+    assert!(output_dir.join("index.html").is_file());
+}
+
 fn strip_embedded_json(html: &str) -> String {
     let mut result = html.to_owned();
     for id in ["docli-data", "docli-search"] {
@@ -52,6 +111,9 @@ fn pre_phase_e_model_loads_and_renders_unchanged() {
     assert_eq!(legacy_json, read_repo_file("fixtures/contract/model.json"));
     let model: CliModel = serde_json::from_str(&legacy_json).expect("legacy model");
     assert_eq!(model.sections, Default::default());
+    model
+        .validate()
+        .expect("legacy model has no invalid sections");
 
     let rendered_html = docli::render::html::render(&model);
     let contract_html = read_repo_file("fixtures/contract/index.html");
@@ -62,6 +124,81 @@ fn pre_phase_e_model_loads_and_renders_unchanged() {
     assert_eq!(
         docli::render::markdown::render(&model),
         read_repo_file("fixtures/contract/manual.md")
+    );
+}
+
+#[test]
+fn pre_phase_e_reserved_key_conflict_is_invalid() {
+    let no_reserved_keys = read_repo_file("fixtures/compat/pre-phase-e.model.json");
+    let legacy: CliModel = serde_json::from_str(&no_reserved_keys).expect("legacy model");
+    legacy.validate().expect("no reserved keys remains valid");
+    assert_valid_model_json(&no_reserved_keys);
+
+    assert_invalid_model_json(
+        &read_repo_file("fixtures/compat/pre-phase-e-sections-wrong-shape.model.json"),
+        &["compat"],
+        "invalid_shape",
+    );
+    assert_invalid_model_json(
+        &read_repo_file("fixtures/compat/pre-phase-e-sections-nested-conflict.model.json"),
+        &["compat", "run"],
+        "invalid_shape",
+    );
+    assert_invalid_model_json(
+        r#"{"name":"compat","sections":null}"#,
+        &["compat"],
+        "invalid_shape",
+    );
+    assert_invalid_model_json(
+        &read_repo_file("fixtures/compat/pre-phase-e-sections-semantic-invalid.model.json"),
+        &["compat"],
+        "empty_field",
+    );
+    assert_invalid_model_json(
+        r#"{"name":"compat","subcommands":[{"name":"run","sections":{"environment":[{"name":"A"},{"name":"A"}]}}]}"#,
+        &["compat", "run"],
+        "duplicate_name",
+    );
+}
+
+#[test]
+fn reserved_shape_without_command_path_uses_existing_serde_cause() {
+    for json in [
+        r#"{"sections":null}"#,
+        r#"{"name":"compat","subcommands":[{"sections":null}]}"#,
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let input = dir.path().join("model.json");
+        let output_dir = dir.path().join("generated");
+        fs::write(&input, json).expect("write input model");
+        let output = ProcessCommand::new(env!("CARGO_BIN_EXE_docli"))
+            .args([
+                "generate",
+                "--input",
+                input.to_str().expect("input path"),
+                "--html",
+                output_dir.to_str().expect("output path"),
+                "--json",
+            ])
+            .output()
+            .expect("run docli generate");
+
+        assert_eq!(output.status.code(), Some(2));
+        let envelope: Value = serde_json::from_slice(&output.stdout).expect("error envelope");
+        assert_eq!(envelope["error"]["code"], "DOCLI.INPUT_INVALID");
+        assert!(envelope["error"]["details"]["cause"].is_string());
+        assert!(envelope["error"]["details"].get("kind").is_none());
+        assert!(envelope["error"]["details"].get("command_path").is_none());
+        assert!(!output_dir.exists());
+    }
+}
+
+#[test]
+fn sections_semantic_invalid_names_key() {
+    assert_invalid_model_json(
+        &read_repo_file("fixtures/compat/pre-phase-e-sections-semantic-invalid.model.json"),
+        &["compat"],
+        "empty_field",
     );
 }
 

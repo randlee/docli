@@ -8,6 +8,198 @@
 
 use serde::{Deserialize, Serialize};
 
+/// A validation failure in reserved model sections.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ModelIssue {
+    /// Root-to-command names identifying the invalid command.
+    pub command_path: Vec<String>,
+    /// Stable machine-readable issue category.
+    pub kind: ModelIssueKind,
+    /// Human-readable description naming the reserved key.
+    pub message: String,
+}
+
+/// Stable kinds of reserved-section validation failures.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelIssueKind {
+    EmptyField,
+    DuplicateName,
+    DuplicateCode,
+    InvalidLink,
+    InvalidShape,
+}
+
+fn model_issue(path: &[String], kind: ModelIssueKind, message: impl Into<String>) -> ModelIssue {
+    ModelIssue {
+        command_path: path.to_vec(),
+        kind,
+        message: message.into(),
+    }
+}
+
+/// Check the JSON shape of reserved fields before typed model deserialization.
+///
+/// Values that cannot establish a command path are left to serde so existing
+/// parse and model-type errors retain their `cause` handling.
+pub fn validate_reserved_shapes(value: &serde_json::Value) -> Result<(), ModelIssue> {
+    let Some(object) = value.as_object() else {
+        return Ok(());
+    };
+    let Some(name) = object
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .filter(|name| !name.is_empty())
+    else {
+        return Ok(());
+    };
+    let path = vec![name.to_owned()];
+    validate_reserved_shapes_at(object, &path)
+}
+
+fn validate_reserved_shapes_at(
+    object: &serde_json::Map<String, serde_json::Value>,
+    path: &[String],
+) -> Result<(), ModelIssue> {
+    if let Some(sections) = object.get("sections") {
+        let Some(sections) = sections.as_object() else {
+            return Err(model_issue(
+                path,
+                ModelIssueKind::InvalidShape,
+                "sections must be an object",
+            ));
+        };
+        for (field, item_shape) in [
+            ("environment", ReservedItem::Environment),
+            ("exit_codes", ReservedItem::ExitCode),
+            ("error_codes", ReservedItem::ErrorCode),
+        ] {
+            let Some(items) = sections.get(field) else {
+                continue;
+            };
+            let Some(items) = items.as_array() else {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::InvalidShape,
+                    format!("sections.{field} must be an array"),
+                ));
+            };
+            for (index, item) in items.iter().enumerate() {
+                let Some(item) = item.as_object() else {
+                    return Err(model_issue(
+                        path,
+                        ModelIssueKind::InvalidShape,
+                        format!("sections.{field}[{index}] must be an object"),
+                    ));
+                };
+                validate_reserved_item_shape(path, field, item_shape, item, index)?;
+            }
+        }
+    }
+
+    if let Some(subcommands) = object
+        .get("subcommands")
+        .and_then(serde_json::Value::as_array)
+    {
+        for child in subcommands {
+            let Some(child) = child.as_object() else {
+                continue;
+            };
+            let Some(name) = child
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .filter(|name| !name.is_empty())
+            else {
+                continue;
+            };
+            let mut child_path = path.to_vec();
+            child_path.push(name.to_owned());
+            validate_reserved_shapes_at(child, &child_path)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum ReservedItem {
+    Environment,
+    ExitCode,
+    ErrorCode,
+}
+
+fn validate_reserved_item_shape(
+    path: &[String],
+    field: &str,
+    kind: ReservedItem,
+    item: &serde_json::Map<String, serde_json::Value>,
+    index: usize,
+) -> Result<(), ModelIssue> {
+    let prefix = format!("sections.{field}[{index}]");
+    let string_field = |name: &str, required: bool| -> Result<(), ModelIssue> {
+        match item.get(name) {
+            Some(value) if value.is_string() => Ok(()),
+            None if !required => Ok(()),
+            _ => Err(model_issue(
+                path,
+                ModelIssueKind::InvalidShape,
+                if required {
+                    format!("{prefix}.{name} is required and must be a string")
+                } else {
+                    format!("{prefix}.{name} must be a string")
+                },
+            )),
+        }
+    };
+    let nullable_integer_field = |name: &str| -> Result<(), ModelIssue> {
+        match item.get(name) {
+            Some(value) if value.is_null() || value.as_i64().is_some() => Ok(()),
+            None => Ok(()),
+            _ => Err(model_issue(
+                path,
+                ModelIssueKind::InvalidShape,
+                format!("{prefix}.{name} must be an integer or null"),
+            )),
+        }
+    };
+
+    match kind {
+        ReservedItem::Environment => {
+            string_field("name", true)?;
+            string_field("description", false)?;
+            match item.get("option") {
+                Some(value) if value.is_null() || value.is_string() => {}
+                None => {}
+                _ => {
+                    return Err(model_issue(
+                        path,
+                        ModelIssueKind::InvalidShape,
+                        format!("{prefix}.option must be a string or null"),
+                    ));
+                }
+            }
+        }
+        ReservedItem::ExitCode => {
+            match item.get("code") {
+                Some(value) if value.as_i64().is_some() => {}
+                _ => {
+                    return Err(model_issue(
+                        path,
+                        ModelIssueKind::InvalidShape,
+                        format!("{prefix}.code must be an integer"),
+                    ));
+                }
+            }
+            string_field("meaning", true)?;
+        }
+        ReservedItem::ErrorCode => {
+            string_field("code", true)?;
+            string_field("meaning", true)?;
+            nullable_integer_field("exit_code")?;
+        }
+    }
+    Ok(())
+}
+
 /// A command (or subcommand) in a CLI's command tree.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +239,82 @@ pub struct CliModel {
 }
 
 impl CliModel {
+    /// Validate the new sections and their entries for semantic errors.
+    pub fn validate(&self) -> Result<(), ModelIssue> {
+        let mut path = vec![self.name.clone()];
+        self.validate_at(&mut path)
+    }
+
+    fn validate_at(&self, path: &mut Vec<String>) -> Result<(), ModelIssue> {
+        let mut environment_names = std::collections::HashSet::new();
+        for item in &self.sections.environment {
+            if item.name.is_empty() {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::EmptyField,
+                    "sections.environment[].name must not be empty",
+                ));
+            }
+            if !environment_names.insert(item.name.as_str()) {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::DuplicateName,
+                    format!("sections.environment has duplicate name {:?}", item.name),
+                ));
+            }
+        }
+
+        let mut exit_codes = std::collections::HashSet::new();
+        for item in &self.sections.exit_codes {
+            if item.meaning.is_empty() {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::EmptyField,
+                    "sections.exit_codes[].meaning must not be empty",
+                ));
+            }
+            if !exit_codes.insert(item.code) {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::DuplicateCode,
+                    format!("sections.exit_codes has duplicate code {}", item.code),
+                ));
+            }
+        }
+
+        let mut error_codes = std::collections::HashSet::new();
+        for item in &self.sections.error_codes {
+            if item.code.is_empty() {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::EmptyField,
+                    "sections.error_codes[].code must not be empty",
+                ));
+            }
+            if item.meaning.is_empty() {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::EmptyField,
+                    "sections.error_codes[].meaning must not be empty",
+                ));
+            }
+            if !error_codes.insert(item.code.as_str()) {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::DuplicateCode,
+                    format!("sections.error_codes has duplicate code {:?}", item.code),
+                ));
+            }
+        }
+
+        for subcommand in &self.subcommands {
+            path.push(subcommand.name.clone());
+            subcommand.validate_at(path)?;
+            path.pop();
+        }
+        Ok(())
+    }
+
     /// Set the documented process exit codes for this command.
     pub fn with_exit_codes(mut self, codes: Vec<ExitCode>) -> Self {
         self.sections.exit_codes = codes;
@@ -180,4 +448,85 @@ pub struct ArgumentSpec {
     /// Unknown fields preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[cfg(test)]
+mod validation_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reserved_section_shape_matrix_rejects_bad_shapes() {
+        let invalid_values = [
+            json!({"name":"app","sections":null}),
+            json!({"name":"app","sections":{"environment":{}}}),
+            json!({"name":"app","sections":{"exit_codes":{}}}),
+            json!({"name":"app","sections":{"error_codes":{}}}),
+            json!({"name":"app","sections":{"environment":[null]}}),
+            json!({"name":"app","sections":{"environment":[{}]}}),
+            json!({"name":"app","sections":{"environment":[{"name":1}]}}),
+            json!({"name":"app","sections":{"environment":[{"name":"A","description":null}]}}),
+            json!({"name":"app","sections":{"environment":[{"name":"A","option":1}]}}),
+            json!({"name":"app","sections":{"exit_codes":[false]}}),
+            json!({"name":"app","sections":{"exit_codes":[{"meaning":"ok"}]}}),
+            json!({"name":"app","sections":{"exit_codes":[{"code":1.5,"meaning":"ok"}]}}),
+            json!({"name":"app","sections":{"exit_codes":[{"code":0}]}}),
+            json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":false}]}}),
+            json!({"name":"app","sections":{"error_codes":[7]}}),
+            json!({"name":"app","sections":{"error_codes":[{"meaning":"bad"}]}}),
+            json!({"name":"app","sections":{"error_codes":[{"code":7,"meaning":"bad"}]}}),
+            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":null}]}}),
+            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":"2"}]}}),
+        ];
+
+        for value in invalid_values {
+            let issue = validate_reserved_shapes(&value).expect_err("reserved shape is invalid");
+            assert_eq!(issue.command_path, ["app"]);
+            assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
+            assert!(issue.message.contains("sections"), "{}", issue.message);
+        }
+    }
+
+    #[test]
+    fn section_semantic_matrix_rejects_empty_and_duplicate_values() {
+        let invalid_values = [
+            (
+                json!({"name":"app","sections":{"environment":[{"name":""}]}}),
+                ModelIssueKind::EmptyField,
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[{"name":"A"},{"name":"A"}]}}),
+                ModelIssueKind::DuplicateName,
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":""}]}}),
+                ModelIssueKind::EmptyField,
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":"ok"},{"code":0,"meaning":"again"}]}}),
+                ModelIssueKind::DuplicateCode,
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"","meaning":"bad"}]}}),
+                ModelIssueKind::EmptyField,
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":""}]}}),
+                ModelIssueKind::EmptyField,
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad"},{"code":"E","meaning":"again"}]}}),
+                ModelIssueKind::DuplicateCode,
+            ),
+        ];
+
+        for (value, expected_kind) in invalid_values {
+            validate_reserved_shapes(&value).expect("shape is valid");
+            let model: CliModel = serde_json::from_value(value).expect("typed model");
+            let issue = model.validate().expect_err("section semantics are invalid");
+            assert_eq!(issue.command_path, ["app"]);
+            assert_eq!(issue.kind, expected_kind);
+            assert!(issue.message.contains("sections"), "{}", issue.message);
+        }
+    }
 }
