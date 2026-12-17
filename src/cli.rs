@@ -49,6 +49,15 @@ pub enum Command {
         /// Theme overrides as a JSON object of strings.
         #[arg(long, value_name = "JSON")]
         theme: Option<String>,
+        /// Index filename for multiple models.
+        #[arg(long, value_name = "FILE_NAME")]
+        index_name: Option<String>,
+        /// Index page title for multiple models.
+        #[arg(long, value_name = "TEXT")]
+        index_title: Option<String>,
+        /// Omit the index page for multiple models.
+        #[arg(long)]
+        no_index: bool,
         /// Output path for the Markdown reference.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -58,6 +67,9 @@ pub enum Command {
         /// Directory that contains `index.html`.
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
+        /// Index filename to inspect under --html.
+        #[arg(long, value_name = "FILE_NAME")]
+        index_name: Option<String>,
         /// Markdown file to inspect.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -109,6 +121,9 @@ pub fn run_with_name(app_name: &'static str) {
             template,
             theme,
             markdown,
+            index_name,
+            index_title,
+            no_index,
         } => {
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
@@ -146,14 +161,22 @@ pub fn run_with_name(app_name: &'static str) {
                 template,
                 theme,
                 markdown,
+                index_name,
+                index_title,
+                no_index,
             };
             let envelope = generate(request);
             finish(cli.json, envelope, |data| print_artifacts(&data.outputs));
         }
-        Command::Show { html, markdown } => {
+        Command::Show {
+            html,
+            markdown,
+            index_name,
+        } => {
             let envelope = show(ShowRequest {
                 html_dir: html,
                 markdown,
+                index_name,
             });
             finish(cli.json, envelope, |data| print_artifacts(&data.artifacts));
         }

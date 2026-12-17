@@ -13,8 +13,8 @@ Release and channel checklists for maintainers are in
 ## [Unreleased]
 
 - `generate --input` may be repeated to render multiple flat slug-named HTML
-  pages; the JSON response includes ordered `pages` and `outputs`. Index page
-  generation remains planned for e.6. `GenerateRequest.input` becomes `inputs`,
+  pages and a static index; the JSON response includes ordered `pages`, `index`,
+  and `outputs`. `show` reads the index and hashes its pages. `GenerateRequest.input` becomes `inputs`,
   and .NET projects are represented by `InputSource::DotnetProject`.
 
 - Added the default-on `render` feature. Rust adapters can depend on

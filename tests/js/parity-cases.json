@@ -1,0 +1,4 @@
+[
+  {"name":"Demo","subcommands":[{"name":"Run Once","subcommands":[{"name":"x"}]},{"name":"run-once"},{"name":"é!"},{"name":"!!!"},{"name":"run-once-2"}]},
+  {"name":"!!!","subcommands":[{"name":"é"},{"name":""},{"name":"é"}]}
+]

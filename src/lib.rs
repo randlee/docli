@@ -25,3 +25,6 @@ pub use clap_model::from_clap;
 pub use schema::{ArgumentSpec, CliModel, OptionSpec};
 #[doc(inline)]
 pub use search::{matching_anchors, search_index, SearchEntry};
+
+#[cfg(all(test, feature = "render"))]
+mod js_tests;

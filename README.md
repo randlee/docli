@@ -118,13 +118,16 @@ not written to stdout. With no `--markdown`, no Markdown file is written.
 
 Repeat `--input` to render multiple models in input order, for example
 `docli generate --input alpha.json --input beta.json --html site/cli --json`.
-Multiple inputs write one flat `<slug>.html` page per model and report their
-names, paths, sizes, and hashes in `pages` and `outputs`; `index` is `null` in
-this foundation layer, and no index page is written. One model still writes
-`index.html` and retains the existing response. Use `-` for stdin at most once.
-Duplicate names or page slugs, empty or reserved `index` slugs, and Markdown with multiple inputs
-are rejected before writing. Preview follows the same page layout. Index page
-support is planned for e.6.
+Multiple inputs write flat `<slug>.html` pages and an `index.html` page with
+static cards and subcommand links. Use `--index-name FILE_NAME` and
+`--index-title TEXT` to customize the index, or `--no-index` to omit it.
+`docli show --html site/cli [--index-name FILE_NAME] --json` reads the index
+and reports current sizes and hashes for it and its pages. The JSON response
+lists ordered `pages`, an `index` record, and `outputs`. One model still writes
+`index.html` and retains its original response. Use `-` for stdin at most once.
+Duplicate names or page slugs, collisions with the selected index, empty slugs,
+and Markdown with multiple inputs are rejected before writing. Preview follows
+the same layout.
 
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one

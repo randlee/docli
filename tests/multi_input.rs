@@ -50,8 +50,11 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     assert_eq!(data["input"], a.to_str().unwrap());
     assert_eq!(data["model_name"], "First CLI");
     assert_eq!(data["html_dir"], out.to_str().unwrap());
-    assert!(data["index"].is_null());
-    assert!(!out.join("index.html").exists());
+    assert_eq!(
+        data["index"]["path"],
+        out.join("index.html").to_str().unwrap()
+    );
+    assert!(out.join("index.html").exists());
     for (i, (name, file)) in [
         ("First CLI", "first-cli.html"),
         ("Second CLI", "second-cli.html"),
@@ -84,7 +87,7 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     ]);
     assert!(result.status.success());
     let bytes = fs::read(single.join("index.html")).unwrap();
-    assert_eq!(bytes, first);
+    assert!(String::from_utf8_lossy(&bytes).contains("data-anchor=\"first-cli\""));
     let expected = json!({"version":"1", "ok":true, "data":{"operation":"generate", "input":a, "model_name":"First CLI", "html_dir":single, "preview_dir":null, "outputs":[{"kind":"html", "path":single.join("index.html"), "bytes":bytes.len(), "sha256":hash(&bytes)}]}, "error":null});
     let actual: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(actual, expected);
@@ -124,6 +127,9 @@ fn conflicts_report_inputs_and_never_write() {
         assert!(!out.exists());
     }
     let result = generate(GenerateRequest {
+        index_name: None,
+        index_title: None,
+        no_index: false,
         inputs: vec![
             InputSource::File(a),
             InputSource::DotnetProject("host.csproj".into()),
@@ -161,7 +167,7 @@ fn preview_uses_same_page_names() {
     let value: Value = serde_json::from_slice(&result.stdout).unwrap();
     let dir = Path::new(value["data"]["preview_dir"].as_str().unwrap());
     assert!(dir.join("alpha.html").exists() && dir.join("beta.html").exists());
-    assert!(!dir.join("index.html").exists());
+    assert!(dir.join("index.html").exists());
     fs::remove_dir_all(dir).unwrap();
 }
 

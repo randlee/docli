@@ -1,0 +1,253 @@
+#![cfg(feature = "render")]
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{fs, path::Path, process::Command};
+
+fn run(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_docli"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn name(path: &Path) -> &str {
+    path.to_str().unwrap()
+}
+fn write_model(path: &Path, name: &str) {
+    fs::write(path, serde_json::to_vec(&json!({"name":name,"version":"1.2","description":"A description","usage":"command [OPTIONS]","subcommands":[{"name":"Run Once"},{"name":"run-once"}]})).unwrap()).unwrap();
+}
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+#[test]
+fn all_packs_write_static_index_and_show_hashes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    write_model(&a, "Alpha");
+    write_model(&b, "Beta");
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let dir = tmp.path().join(pack);
+        let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("templates/html")
+            .join(pack);
+        let args = [
+            "generate",
+            "--input",
+            name(&a),
+            "--input",
+            name(&b),
+            "--html",
+            name(&dir),
+            "--template",
+            name(&template),
+            "--index-name",
+            "start.html",
+            "--index-title",
+            "Tools",
+            "--json",
+        ];
+        let result = run(&args);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        let index = fs::read(dir.join("start.html")).unwrap();
+        let text = std::str::from_utf8(&index).unwrap();
+        assert!(
+            text.contains("<h1>Tools</h1>")
+                && text.contains("A description")
+                && text.contains("command [OPTIONS]")
+        );
+        assert_eq!(value["data"]["index"]["sha256"], digest(&index));
+        assert_eq!(value["data"]["outputs"][2]["kind"], "index");
+        for (file, prefix) in [("alpha.html", "alpha"), ("beta.html", "beta")] {
+            let page = fs::read_to_string(dir.join(file)).unwrap();
+            assert!(text.contains(&format!("href=\"{file}\"")));
+            for suffix in ["run-once", "run-once-2"] {
+                let anchor = format!("{prefix}-{suffix}");
+                assert!(text.contains(&format!("href=\"{file}#{anchor}\"")));
+                assert!(page.contains(&format!("id=\"{anchor}\"")));
+            }
+        }
+        let repeat = run(&args);
+        assert!(repeat.status.success());
+        assert_eq!(index, fs::read(dir.join("start.html")).unwrap());
+        let show = run(&[
+            "show",
+            "--html",
+            name(&dir),
+            "--index-name",
+            "start.html",
+            "--json",
+        ]);
+        let value: Value = serde_json::from_slice(&show.stdout).unwrap();
+        assert!(show.status.success());
+        let reports = value["data"]["artifacts"].as_array().unwrap();
+        assert_eq!(reports.len(), 3);
+        assert_eq!(reports[0]["kind"], "index");
+        for report in reports {
+            let bytes = fs::read(report["path"].as_str().unwrap()).unwrap();
+            assert_eq!(report["bytes"], bytes.len());
+            assert_eq!(report["sha256"], digest(&bytes));
+        }
+        fs::remove_file(dir.join("beta.html")).unwrap();
+        let show = run(&[
+            "show",
+            "--html",
+            name(&dir),
+            "--index-name",
+            "start.html",
+            "--json",
+        ]);
+        let value: Value = serde_json::from_slice(&show.stdout).unwrap();
+        assert_eq!(value["error"]["code"], "DOCLI.OUTPUT_NOT_FOUND");
+    }
+}
+
+#[test]
+fn index_options_validate_before_writes_and_reservation_tracks_selected_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    let out = tmp.path().join("out");
+    write_model(&a, "index");
+    write_model(&b, "Beta");
+    let prefix = [
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+    ];
+    let mut args = prefix.to_vec();
+    args.extend(["--index-name", "../bad", "--json"]);
+    let result = run(&args);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["error"]["code"], "DOCLI.USAGE");
+    assert!(!out.exists());
+    let mut args = prefix.to_vec();
+    args.extend(["--index-name", "home.html", "--json"]);
+    assert!(run(&args).status.success());
+    assert!(out.join("home.html").exists() && out.join("index.html").exists());
+    fs::remove_dir_all(&out).unwrap();
+    let mut args = prefix.to_vec();
+    args.extend(["--no-index", "--json"]);
+    let result = run(&args);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(result.status.success());
+    assert!(value["data"]["index"].is_null());
+    assert!(out.join("index.html").exists());
+    fs::remove_dir_all(&out).unwrap();
+    write_model(&a, "Alpha");
+    let mut args = prefix.to_vec();
+    args.extend(["--no-index", "--json"]);
+    assert!(run(&args).status.success());
+    let result = run(&["show", "--html", name(&out), "--json"]);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["error"]["code"], "DOCLI.OUTPUT_NOT_FOUND");
+    let single = tmp.path().join("single");
+    for flag in [
+        vec!["--no-index"],
+        vec!["--index-name", "index.html"],
+        vec!["--index-title", "Hello"],
+    ] {
+        let mut args = vec!["generate", "--input", name(&a), "--html", name(&single)];
+        args.extend(flag);
+        args.push("--json");
+        let result = run(&args);
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["error"]["code"], "DOCLI.USAGE");
+        assert!(!single.exists());
+    }
+}
+
+#[test]
+fn optional_index_template_falls_back_and_invalid_template_is_rejected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pack = tmp.path().join("pack");
+    fs::create_dir(&pack).unwrap();
+    fs::write(pack.join("template.toml"), "id = \"custom\"\nname = \"Custom\"\nversion = \"1\"\ndescription = \"Custom\"\ntheme_schema = {}\n").unwrap();
+    fs::write(pack.join("page.html.j2"), "<!doctype html>{{ tree }}").unwrap();
+    fs::write(pack.join("style.css.j2"), "body {}\n").unwrap();
+    fs::write(pack.join("script.js"), "").unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    write_model(&a, "Alpha");
+    write_model(&b, "Beta");
+    let out = tmp.path().join("out");
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--template",
+        name(&pack),
+        "--json",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    assert!(fs::read_to_string(out.join("index.html"))
+        .unwrap()
+        .contains("docli-site"));
+    fs::write(
+        pack.join("index.html.j2"),
+        "<script type='application/json' id = 'docli-site'>{{ site_json }}</script>",
+    )
+    .unwrap();
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--template",
+        name(&pack),
+        "--json",
+    ]);
+    assert!(result.status.success());
+    let show = run(&["show", "--html", name(&out), "--json"]);
+    let value: Value = serde_json::from_slice(&show.stdout).unwrap();
+    assert_eq!(value["data"]["artifacts"].as_array().unwrap().len(), 3);
+    fs::write(pack.join("index.html.j2"), "{{ unterminated").unwrap();
+    let result = run(&["templates", "validate", name(&pack), "--json"]);
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["error"]["code"], "DOCLI.TEMPLATE_INVALID");
+}
+
+#[test]
+fn index_escapes_untrusted_model_text_and_embedded_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    let out = tmp.path().join("out");
+    fs::write(&a, serde_json::to_vec(&json!({"name":"Alpha","description":"</script><img src=x onerror=alert(1)>","usage":"<unsafe>"})).unwrap()).unwrap();
+    write_model(&b, "Beta");
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--json",
+    ]);
+    assert!(result.status.success());
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(!html.contains("</script><img"));
+    assert!(html.contains("&lt;img"));
+    assert!(html.contains("<\\/script>"));
+}

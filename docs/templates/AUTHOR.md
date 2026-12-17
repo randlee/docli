@@ -113,3 +113,23 @@ search navigation). docli still consumes **CliModel JSON**, not `--help` scrapin
 Custom packs are **not** part of the embedded `default` or `cli-doc` render.
 Optional extras live under `<install-root>/share/docli/templates/` (ADR-004).
 `docli templates list` (Phase B **b.8**) reports bundled ids and those extras.
+
+
+### Index templates
+
+A pack may supply `index.html.j2`; when absent, the embedded default index is
+used. `templates validate` compiles the optional template. Its `site` context
+contains `title`, `index`, and ordered `pages`. Each page has `name`, `file`,
+`version`, `description`, `usage`, and `subcommands` with `name` and `anchor`.
+The `site_json` value is safe embedded JSON containing only the index name and
+page names, filenames, versions and descriptions. Render it in
+`<script id="docli-site" type="application/json">{{ site_json }}</script>`
+so `show` can locate the pages. Link cards and subcommands separately to avoid
+nested anchors. `style` contains the selected pack's rendered theme stylesheet.
+The `_skeleton` pack demonstrates the template.
+
+Each shipped app script mirrors the Rust ASCII slug and collision rules; the
+render-gated Node VM tests execute each script with the documented DOM stub and
+compare its observable command anchors to the Rust search index. Fancytree's
+vendored bundle is not executed by that harness; its application suffix is
+checked separately. The stub models only the APIs listed in `tests/js/dom-stub.js`.

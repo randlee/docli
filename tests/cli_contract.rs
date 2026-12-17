@@ -440,6 +440,9 @@ fn ops_generate_writes_index_html_in_tmp() {
 
     let envelope = generate(GenerateRequest {
         inputs: vec![InputSource::File(model)],
+        index_name: None,
+        index_title: None,
+        no_index: false,
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,

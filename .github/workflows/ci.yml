@@ -102,6 +102,11 @@ jobs:
           path: target
           key: ${{ runner.os }}-test-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Install Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -141,3 +146,9 @@ jobs:
 
       - name: Test adapter-only model round-trip
         run: cargo test --no-default-features --lib --test adapter_only
+
+      - name: Verify render-gated tests are absent
+        shell: bash
+        run: |
+          cargo test --no-default-features --lib -- --list > adapter-test-list.txt
+          if grep -E 'dom_stub_surface_self_test|javascript_anchor_parity|index_anchors_match_search_helpers|javascript_see_also_panel|javascript_sections_render|render_projection_drops_reserved_extra|cross_links_match_search_helpers' adapter-test-list.txt; then exit 1; fi

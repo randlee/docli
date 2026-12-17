@@ -37,7 +37,7 @@
     </div>
     <div class="sidebar-menu-container">
       <p class="sidebar-section-heading">Commands</p>
-      <div id="tree" class="sidebar-menu docli-fancytree-host"></div>
+      <div id="tree" class="sidebar-menu docli-fancytree-host">{% if static_tree %}{{ tree }}{% endif %}</div>
       <div class="docli-icon-samples" aria-label="Recommended CLI tree icons">
         <p class="sidebar-section-heading">Icon examples</p>
         <ul class="docli-icon-sample-list">

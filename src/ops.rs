@@ -17,8 +17,9 @@ use crate::contract::{Envelope, ErrorBody};
 use crate::render;
 use crate::schema::CliModel;
 use crate::templates::{
-    install_root, render_pack, resolve_pack, BundledPackId, EmbeddedDefaultError, PackId,
-    PackResolveError, RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
+    install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
+    EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
+    RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
 };
 
 /// Example `generate` argv included in `templates show`.
@@ -75,6 +76,12 @@ pub struct GenerateRequest {
     pub theme: Option<ThemeMap>,
     /// Optional Markdown output path. Omitted means no Markdown file.
     pub markdown: Option<PathBuf>,
+    /// Custom index filename when explicitly supplied.
+    pub index_name: Option<String>,
+    /// Custom index title when explicitly supplied.
+    pub index_title: Option<String>,
+    /// Omit the index for multiple inputs.
+    pub no_index: bool,
 }
 
 /// One model page written by a multi-input generation.
@@ -116,6 +123,8 @@ pub struct GenerateResponse {
 /// Request for [`show`].
 #[derive(Debug, Clone)]
 pub struct ShowRequest {
+    /// Custom index filename.
+    pub index_name: Option<String>,
     /// HTML directory to inspect. Looks for `index.html` inside.
     pub html_dir: Option<PathBuf>,
     /// Markdown file to inspect.
@@ -214,6 +223,23 @@ fn usage_problem(message: String, action: &str) -> ErrorBody {
     error
 }
 
+fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || Path::new(name).is_absolute()
+        || name.contains(':')
+    {
+        return Err(usage_problem(
+            format!("Invalid index filename: {name}"),
+            "Use a bare filename",
+        ));
+    }
+    Ok(())
+}
+
 fn source_label(source: &InputSource) -> String {
     match source {
         InputSource::Stdin => "- (stdin)".to_owned(),
@@ -234,6 +260,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Provide an input source",
         ));
     }
+    if req.inputs.len() == 1
+        && (req.index_name.is_some() || req.index_title.is_some() || req.no_index)
+    {
+        return Err(usage_problem(
+            "Index flags require multiple inputs".into(),
+            "Remove index flags or add another input",
+        ));
+    }
+    let index_name = req.index_name.as_deref().unwrap_or("index.html");
+    validate_index_name(index_name)?;
     let labels = req
         .inputs
         .iter()
@@ -305,9 +341,9 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                     "Choose a name with ASCII letters or digits",
                 ));
             }
-            if slug == "index" {
+            if !req.no_index && format!("{slug}.html") == index_name {
                 return Err(usage_problem(
-                    format!("Page name 'index.html' is reserved for the index: {label}"),
+                    format!("Page name '{index_name}' is reserved for the index: {label}"),
                     "Choose a different model name",
                 ));
             }
@@ -335,9 +371,57 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             model,
             req.template.as_ref(),
             req.theme.as_ref(),
+            req.inputs.len() > 1,
         )?);
     }
     let multi = models.len() > 1;
+    let index_html = if multi && !req.no_index {
+        let entries: Vec<IndexEntry> = models
+            .iter()
+            .map(|(_, model, slug)| {
+                let anchors = crate::search::search_index(model);
+                let mut offset = 1;
+                let subcommands = model
+                    .subcommands
+                    .iter()
+                    .map(|sub| {
+                        let anchor = anchors[offset].anchor.clone();
+                        offset += crate::search::search_index(sub).len();
+                        IndexSubcommand {
+                            name: sub.name.clone(),
+                            anchor,
+                        }
+                    })
+                    .collect();
+                IndexEntry {
+                    name: model.name.clone(),
+                    file: format!("{slug}.html"),
+                    version: model.version.clone(),
+                    description: model.description.clone(),
+                    usage: model.usage.clone(),
+                    subcommands,
+                }
+            })
+            .collect();
+        let template = req
+            .template
+            .clone()
+            .unwrap_or_else(TemplateRef::bundled_default);
+        let pack = resolve_pack(&template).map_err(pack_failure)?;
+        let empty = ThemeMap::new();
+        Some(
+            render_index_pack(
+                &pack,
+                &entries,
+                req.theme.as_ref().unwrap_or(&empty),
+                req.index_title.as_deref().unwrap_or("CLI Reference"),
+                index_name,
+            )
+            .map_err(map_render_failure)?,
+        )
+    } else {
+        None
+    };
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
     for ((_, model, slug), html) in models.iter().zip(&rendered) {
@@ -365,6 +449,25 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         outputs.push(report);
     }
+    let mut index_page = None;
+    if let Some(html) = index_html {
+        let path = html_dir.join(index_name);
+        if let Err(error) = write_file(&path, html.as_bytes()) {
+            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            return Err(ErrorBody::io(error, &path, Some(written)));
+        }
+        let report = artifact("index", path, html.as_bytes());
+        index_page = Some(PageOutput {
+            name: req
+                .index_title
+                .clone()
+                .unwrap_or_else(|| "CLI Reference".into()),
+            path: report.path.clone(),
+            bytes: report.bytes,
+            sha256: report.sha256.clone(),
+        });
+        outputs.push(report);
+    }
     if let Some(markdown_path) = req.markdown {
         let markdown = render::markdown::render(&models[0].1);
         if let Err(error) = write_file(&markdown_path, markdown.as_bytes()) {
@@ -381,7 +484,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         preview_dir,
         outputs,
         pages: multi.then_some(pages),
-        index: multi.then_some(None),
+        index: multi.then_some(index_page),
     })
 }
 
@@ -922,46 +1025,141 @@ fn one_line(text: &str) -> String {
 ///
 /// Returns a failure envelope for usage, missing artifacts, or read errors.
 pub fn show(req: ShowRequest) -> Envelope<ShowResponse> {
+    match show_inner(req) {
+        Ok(data) => Envelope::success(data),
+        Err(error) => Envelope::failure(error),
+    }
+}
+
+fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
     if req.html_dir.is_none() && req.markdown.is_none() {
-        return Envelope::failure(ErrorBody::usage("Pass --html DIR and/or --markdown FILE"));
+        return Err(ErrorBody::usage("Pass --html DIR and/or --markdown FILE"));
     }
-
+    if req.index_name.is_some() && req.html_dir.is_none() {
+        return Err(usage_problem(
+            "--index-name requires --html".into(),
+            "Pass --html DIR",
+        ));
+    }
+    let index_name = req.index_name.as_deref().unwrap_or("index.html");
+    validate_index_name(index_name)?;
     let mut requested = Vec::new();
-    if let Some(html_dir) = &req.html_dir {
-        requested.push(("html", html_dir.join("index.html")));
+    if let Some(dir) = &req.html_dir {
+        requested.push(("html", dir.join(index_name)));
     }
-    if let Some(markdown) = req.markdown {
-        requested.push(("markdown", markdown));
+    if let Some(path) = req.markdown {
+        requested.push(("markdown", path));
     }
-
-    let mut artifact_details = Vec::new();
-    let mut missing = Vec::new();
-    for (_, path) in &requested {
-        let exists = path.exists();
-        artifact_details.push(serde_json::json!({
-            "path": path.display().to_string(),
-            "exists": exists,
-        }));
-        if !exists {
-            missing.push(path.display().to_string());
-        }
-    }
+    let details: Vec<_> = requested.iter().map(|(_, path)| serde_json::json!({"path": path.display().to_string(), "exists": path.exists()})).collect();
+    let missing: Vec<_> = requested
+        .iter()
+        .filter(|(_, path)| !path.exists())
+        .map(|(_, path)| path.display().to_string())
+        .collect();
     if !missing.is_empty() {
-        return Envelope::failure(ErrorBody::output_not_found(artifact_details, &missing));
+        return Err(ErrorBody::output_not_found(details, &missing));
     }
-
     let mut artifacts = Vec::new();
     for (kind, path) in requested {
-        match std::fs::read(&path) {
-            Ok(bytes) => artifacts.push(artifact(kind, path, &bytes)),
-            Err(err) => return Envelope::failure(ErrorBody::io(err.to_string(), &path, None)),
+        if !path.exists() {
+            return Err(ErrorBody::output_not_found(
+                vec![serde_json::json!({"path":path.display().to_string(),"exists":false})],
+                &[path.display().to_string()],
+            ));
         }
+        let bytes =
+            std::fs::read(&path).map_err(|err| ErrorBody::io(err.to_string(), &path, None))?;
+        if kind == "html" {
+            let text = String::from_utf8_lossy(&bytes);
+            if let Some(tail) = site_script_tail(&text) {
+                let (json, _) = tail.split_once("</script>").ok_or_else(|| {
+                    ErrorBody::input_invalid(
+                        &path.display().to_string(),
+                        Some("unterminated docli-site block"),
+                    )
+                })?;
+                let value: serde_json::Value = serde_json::from_str(json).map_err(|err| {
+                    ErrorBody::input_invalid(&path.display().to_string(), Some(&err.to_string()))
+                })?;
+                let pages = value["pages"].as_array().ok_or_else(|| {
+                    ErrorBody::input_invalid(
+                        &path.display().to_string(),
+                        Some("invalid docli-site pages"),
+                    )
+                })?;
+                artifacts.push(artifact("index", path.clone(), &bytes));
+                for page in pages {
+                    let file = page["file"].as_str().ok_or_else(|| {
+                        ErrorBody::input_invalid(
+                            &path.display().to_string(),
+                            Some("invalid page filename"),
+                        )
+                    })?;
+                    validate_index_name(file)?;
+                    let page_path = path.parent().unwrap_or(Path::new(".")).join(file);
+                    if !page_path.exists() {
+                        return Err(ErrorBody::output_not_found(
+                            vec![
+                                serde_json::json!({"path":page_path.display().to_string(),"exists":false}),
+                            ],
+                            &[page_path.display().to_string()],
+                        ));
+                    }
+                    let page_bytes = std::fs::read(&page_path)
+                        .map_err(|err| ErrorBody::io(err.to_string(), &page_path, None))?;
+                    artifacts.push(artifact("html", page_path, &page_bytes));
+                }
+                continue;
+            }
+        }
+        artifacts.push(artifact(kind, path, &bytes));
     }
-
-    Envelope::success(ShowResponse {
+    Ok(ShowResponse {
         operation: "show",
         artifacts,
     })
+}
+
+// Find the machine-readable script independently of attribute order or quoting.
+fn site_script_tail(html: &str) -> Option<&str> {
+    let mut rest = html;
+    while let Some(start) = rest.find("<script") {
+        let after = &rest[start + "<script".len()..];
+        let end = after.find('>')?;
+        let tag = &after[..end];
+        let mut attrs = tag.trim();
+        while !attrs.is_empty() {
+            attrs = attrs.trim_start();
+            let length = attrs
+                .find(|c: char| c.is_ascii_whitespace() || c == '=')
+                .unwrap_or(attrs.len());
+            if length == 0 {
+                attrs = &attrs[1..];
+                continue;
+            }
+            let key = &attrs[..length];
+            attrs = attrs[length..].trim_start();
+            if !attrs.starts_with('=') {
+                continue;
+            }
+            attrs = attrs[1..].trim_start();
+            let (value, remainder) = if attrs.starts_with('"') || attrs.starts_with('\'') {
+                let quote = attrs.chars().next()?;
+                let value = &attrs[1..];
+                let end = value.find(quote)?;
+                (&value[..end], &value[end + 1..])
+            } else {
+                let end = attrs.find(char::is_whitespace).unwrap_or(attrs.len());
+                (&attrs[..end], &attrs[end..])
+            };
+            if key.eq_ignore_ascii_case("id") && value == "docli-site" {
+                return Some(&after[end + 1..]);
+            }
+            attrs = remainder;
+        }
+        rest = &after[end + 1..];
+    }
+    None
 }
 
 /// List embedded packs and any valid extra packs under [`install_root`].
@@ -1140,8 +1338,9 @@ fn render_generate_html(
     model: &CliModel,
     template: Option<&TemplateRef>,
     theme: Option<&ThemeMap>,
+    anchor_ids: bool,
 ) -> Result<String, ErrorBody> {
-    if template.is_none() && theme.is_none() {
+    if template.is_none() && theme.is_none() && !anchor_ids {
         return render::html::try_render(model).map_err(embedded_default_failure);
     }
     let template_ref = template
@@ -1150,7 +1349,7 @@ fn render_generate_html(
     let pack = resolve_pack(&template_ref).map_err(pack_failure)?;
     let empty_theme = ThemeMap::new();
     let theme = theme.unwrap_or(&empty_theme);
-    render_pack(&pack, model, theme).map_err(map_render_failure)
+    render_pack(&pack, model, theme, &RenderContext { anchor_ids }).map_err(map_render_failure)
 }
 
 fn embedded_default_failure(error: EmbeddedDefaultError) -> ErrorBody {
@@ -1280,7 +1479,7 @@ mod tests {
 
     #[test]
     fn omitted_template_and_theme_renders_embedded_default() {
-        let html = render_generate_html(&demo_model(), None, None).expect("render");
+        let html = render_generate_html(&demo_model(), None, None, false).expect("render");
         assert!(html.contains("id=\"docli-default-pack\""));
     }
 
@@ -1319,7 +1518,8 @@ mod tests {
         std::fs::write(dir.join("style.css.j2"), "body{}\n").expect("style");
         std::fs::write(dir.join("script.js"), "").expect("script");
         let template = TemplateRef::dir(dir);
-        let err = render_generate_html(&demo_model(), Some(&template), None).expect_err("render");
+        let err =
+            render_generate_html(&demo_model(), Some(&template), None, false).expect_err("render");
         assert_eq!(err.code, ErrorCode::TemplateInvalid);
         assert!(err.suggested_action.contains("templates validate"));
         assert!(err.suggested_action.contains("custom"));
