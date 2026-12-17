@@ -129,6 +129,70 @@ fn global_environment_variable_is_emitted_on_its_declaring_command_only() {
 }
 
 #[test]
+fn root_global_environment_is_not_repeated_in_sibling_commands() {
+    let command = Command::new("app")
+        .arg(
+            Arg::new("token")
+                .long("token")
+                .env("ROOT_TOKEN")
+                .global(true),
+        )
+        .subcommand(Command::new("first"))
+        .subcommand(Command::new("second"));
+
+    let model = from_clap(&command);
+    assert_eq!(model.sections.environment.len(), 1);
+    assert_eq!(model.sections.environment[0].name, "ROOT_TOKEN");
+    assert!(model.subcommands[0].sections.environment.is_empty());
+    assert!(model.subcommands[1].sections.environment.is_empty());
+}
+
+#[test]
+fn redeclared_global_environment_uses_the_subcommand_environment_name() {
+    let command = Command::new("app")
+        .arg(
+            Arg::new("token")
+                .long("token")
+                .env("ROOT_TOKEN")
+                .global(true),
+        )
+        .subcommand(
+            Command::new("remote").arg(
+                Arg::new("token")
+                    .long("token")
+                    .env("REMOTE_TOKEN")
+                    .global(true),
+            ),
+        );
+
+    let model = from_clap(&command);
+    assert_eq!(model.sections.environment[0].name, "ROOT_TOKEN");
+    let remote = &model.subcommands[0];
+    assert_eq!(remote.sections.environment.len(), 1);
+    assert_eq!(remote.sections.environment[0].name, "REMOTE_TOKEN");
+}
+
+#[test]
+fn redeclared_global_without_parent_env_emits_child_environment() {
+    let command = Command::new("app")
+        .arg(Arg::new("token").long("token").global(true))
+        .subcommand(
+            Command::new("remote").arg(
+                Arg::new("token")
+                    .long("token")
+                    .env("REMOTE_TOKEN")
+                    .global(true),
+            ),
+        );
+
+    let model = from_clap(&command);
+    assert!(model.sections.environment.is_empty());
+    let remote = &model.subcommands[0];
+    assert_eq!(remote.sections.environment.len(), 1);
+    assert_eq!(remote.sections.environment[0].name, "REMOTE_TOKEN");
+}
+
+#[test]
 fn inherited_global_environment_suppression_uses_argument_identity() {
     let command = Command::new("app")
         .arg(Arg::new("local").long("local").env("TOKEN"))

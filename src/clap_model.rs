@@ -30,12 +30,15 @@ pub fn from_clap(command: &Command) -> CliModel {
     model
 }
 
-fn from_clap_path(command: &Command, inherited_global_args: &HashSet<String>) -> CliModel {
+fn from_clap_path(
+    command: &Command,
+    inherited_global_envs: &HashSet<(String, String)>,
+) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
     let mut environment = Vec::new();
     let mut environment_names = HashSet::new();
-    let mut declared_global_args = HashSet::new();
+    let mut declared_global_envs = HashSet::new();
 
     for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
         let long = arg.get_long().map(|l| format!("--{l}"));
@@ -72,18 +75,18 @@ fn from_clap_path(command: &Command, inherited_global_args: &HashSet<String>) ->
         let required = arg.is_required_set();
         let num_args = arg.get_num_args();
 
-        if arg.is_global_set() {
-            // Track global argument identity even when another local argument
-            // with the same environment name wins the row de-duplication.
-            declared_global_args.insert(arg.get_id().as_str().to_string());
-        }
-
         if let Some(name) = arg
             .get_env()
             .filter(|_| !arg.is_hide_set() && !arg.is_hide_env_set())
         {
             let name = name.to_string_lossy().into_owned();
-            if (!arg.is_global_set() || !inherited_global_args.contains(arg.get_id().as_str()))
+            let inherited_key = (arg.get_id().as_str().to_string(), name.clone());
+            if arg.is_global_set() {
+                // Record declarations independently of row de-duplication so
+                // a same-name local argument cannot leak the global to children.
+                declared_global_envs.insert(inherited_key.clone());
+            }
+            if (!arg.is_global_set() || !inherited_global_envs.contains(&inherited_key))
                 && environment_names.insert(name.clone())
             {
                 let option = long
@@ -139,8 +142,8 @@ fn from_clap_path(command: &Command, inherited_global_args: &HashSet<String>) ->
         // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
         .map(|subcommand| {
-            let mut inherited = inherited_global_args.clone();
-            inherited.extend(declared_global_args.iter().cloned());
+            let mut inherited = inherited_global_envs.clone();
+            inherited.extend(declared_global_envs.iter().cloned());
             from_clap_path(subcommand, &inherited)
         })
         .collect();
