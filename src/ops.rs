@@ -41,6 +41,8 @@ pub enum InputSource {
     Stdin,
     /// Read the model from this path.
     File(PathBuf),
+    /// Export one model from a .NET project.
+    DotnetProject(PathBuf),
 }
 
 /// One written or inspected artifact.
@@ -59,8 +61,8 @@ pub struct ArtifactReport {
 /// Request for [`generate`].
 #[derive(Debug, Clone)]
 pub struct GenerateRequest {
-    /// Model JSON source.
-    pub input: InputSource,
+    /// Model JSON sources, in output order.
+    pub inputs: Vec<InputSource>,
     /// HTML output directory. `None` resolves to `site/cli` unless [`Self::preview`].
     pub html_dir: Option<PathBuf>,
     /// Write HTML under a temporary `docli-preview-{pid}-{nanos}-{seq}` directory.
@@ -73,6 +75,19 @@ pub struct GenerateRequest {
     pub theme: Option<ThemeMap>,
     /// Optional Markdown output path. Omitted means no Markdown file.
     pub markdown: Option<PathBuf>,
+}
+
+/// One model page written by a multi-input generation.
+#[derive(Debug, Clone, Serialize)]
+pub struct PageOutput {
+    /// Root model name.
+    pub name: String,
+    /// Path of the generated HTML page.
+    pub path: PathBuf,
+    /// Byte length of the HTML page.
+    pub bytes: u64,
+    /// Lowercase hex SHA-256 of the HTML page.
+    pub sha256: String,
 }
 
 /// Successful `generate` response.
@@ -90,6 +105,12 @@ pub struct GenerateResponse {
     pub preview_dir: Option<PathBuf>,
     /// Artifacts that were written.
     pub outputs: Vec<ArtifactReport>,
+    /// Named pages for multi-input generation; omitted for a single input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Vec<PageOutput>>,
+    /// Index page for multi-input generation (not produced until e.6).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<Option<PageOutput>>,
 }
 
 /// Request for [`show`].
@@ -180,10 +201,68 @@ pub struct TemplatesValidateResponse {
 /// errors, an unknown template, a filesystem pack that fails to render
 /// (`DOCLI.TEMPLATE_INVALID`), or an embedded pack failure (`DOCLI.INTERNAL`).
 pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
+    match generate_inner(req) {
+        Ok(response) => Envelope::success(response),
+        Err(error) => Envelope::failure(error),
+    }
+}
+
+fn usage_problem(message: String) -> ErrorBody {
+    let mut error = ErrorBody::usage(message.clone());
+    error.message = message;
+    error
+}
+
+fn source_label(source: &InputSource) -> String {
+    match source {
+        InputSource::Stdin => "- (stdin)".to_owned(),
+        InputSource::File(path) => path.display().to_string(),
+        InputSource::DotnetProject(path) => format!("--dotnet-project {}", path.display()),
+    }
+}
+
+fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     if req.preview && req.html_dir.is_some() {
-        return Envelope::failure(ErrorBody::usage(
+        return Err(ErrorBody::usage(
             "Pass either --preview or --html DIR, not both",
         ));
+    }
+    if req.inputs.is_empty() {
+        return Err(usage_problem(
+            "At least one input source is required".into(),
+        ));
+    }
+    let labels = req
+        .inputs
+        .iter()
+        .map(source_label)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if req.inputs.len() > 1
+        && req
+            .inputs
+            .iter()
+            .any(|s| matches!(s, InputSource::DotnetProject(_)))
+    {
+        return Err(usage_problem(format!(
+            "--dotnet-project cannot be combined with --input: {labels}"
+        )));
+    }
+    if req
+        .inputs
+        .iter()
+        .filter(|s| matches!(s, InputSource::Stdin))
+        .count()
+        > 1
+    {
+        return Err(usage_problem(format!(
+            "stdin may occur only once: {labels}"
+        )));
+    }
+    if req.inputs.len() > 1 && req.markdown.is_some() {
+        return Err(usage_problem(format!(
+            "--markdown cannot be used with multiple inputs: {labels}"
+        )));
     }
     let (html_dir, preview_dir) = if req.preview {
         let dir = preview_output_dir();
@@ -196,52 +275,103 @@ pub fn generate(req: GenerateRequest) -> Envelope<GenerateResponse> {
             None,
         )
     };
-
-    let (input_label, json) = match read_input(&req.input) {
-        Ok(value) => value,
-        Err(error) => return Envelope::failure(error),
-    };
-    if json.trim().is_empty() {
-        return Envelope::failure(ErrorBody::input_invalid(&input_label, None));
-    }
-    let model: CliModel = match serde_json::from_str(&json) {
-        Ok(model) => model,
-        Err(err) => {
-            return Envelope::failure(ErrorBody::input_invalid(
-                &input_label,
-                Some(&err.to_string()),
-            ));
+    let mut models = Vec::new();
+    let mut names = BTreeMap::<String, String>::new();
+    let mut slugs = BTreeMap::<String, String>::new();
+    for source in &req.inputs {
+        let (label, json) = if let InputSource::DotnetProject(project) = source {
+            let path = materialize_dotnet_project(project)?;
+            let result = read_input(&InputSource::File(path.clone()));
+            let _ = std::fs::remove_file(path);
+            result?
+        } else {
+            read_input(source)?
+        };
+        if json.trim().is_empty() {
+            return Err(ErrorBody::input_invalid(&label, None));
         }
-    };
-
-    let html = match render_generate_html(&model, req.template.as_ref(), req.theme.as_ref()) {
-        Ok(html) => html,
-        Err(error) => return Envelope::failure(error),
-    };
-    let html_path = html_dir.join("index.html");
-    let mut outputs = Vec::new();
-
-    if let Err(error) = write_file(&html_path, html.as_bytes()) {
-        return Envelope::failure(ErrorBody::io(error, &html_path, None));
+        let model: CliModel = serde_json::from_str(&json)
+            .map_err(|err| ErrorBody::input_invalid(&label, Some(&err.to_string())))?;
+        let slug = crate::search::slug(&model.name);
+        if req.inputs.len() > 1 {
+            if slug.is_empty() {
+                return Err(usage_problem(format!(
+                    "Empty page slug for '{}' in {label}",
+                    model.name
+                )));
+            }
+            if slug == "index" {
+                return Err(usage_problem(format!(
+                    "Page name 'index.html' is reserved for the index: {label}"
+                )));
+            }
+            if let Some(first) = names.insert(model.name.clone(), label.clone()) {
+                return Err(usage_problem(format!(
+                    "Duplicate root name '{}' in {first} and {label}",
+                    model.name
+                )));
+            }
+            if let Some(first) = slugs.insert(slug.clone(), label.clone()) {
+                return Err(usage_problem(format!(
+                    "Duplicate page name '{slug}.html' in {first} and {label}"
+                )));
+            }
+        }
+        models.push((label, model, slug));
     }
-    outputs.push(artifact("html", html_path, html.as_bytes()));
-
+    let mut rendered = Vec::new();
+    for (_, model, _) in &models {
+        rendered.push(render_generate_html(
+            model,
+            req.template.as_ref(),
+            req.theme.as_ref(),
+        )?);
+    }
+    let multi = models.len() > 1;
+    let mut outputs = Vec::new();
+    let mut pages = Vec::new();
+    for ((_, model, slug), html) in models.iter().zip(&rendered) {
+        let path = html_dir.join(if multi {
+            format!("{slug}.html")
+        } else {
+            "index.html".to_owned()
+        });
+        if let Err(error) = write_file(&path, html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        let report = artifact("html", path, html.as_bytes());
+        if multi {
+            pages.push(PageOutput {
+                name: model.name.clone(),
+                path: report.path.clone(),
+                bytes: report.bytes,
+                sha256: report.sha256.clone(),
+            });
+        }
+        outputs.push(report);
+    }
     if let Some(markdown_path) = req.markdown {
-        let markdown = render::markdown::render(&model);
+        let markdown = render::markdown::render(&models[0].1);
         if let Err(error) = write_file(&markdown_path, markdown.as_bytes()) {
-            let written = serde_json::to_value(&outputs).expect("ArtifactReport vector serializes");
-            return Envelope::failure(ErrorBody::io(error, &markdown_path, Some(written)));
+            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            return Err(ErrorBody::io(error, &markdown_path, Some(written)));
         }
         outputs.push(artifact("markdown", markdown_path, markdown.as_bytes()));
     }
-
-    Envelope::success(GenerateResponse {
+    Ok(GenerateResponse {
         operation: "generate",
-        input: input_label,
-        model_name: model.name,
+        input: models[0].0.clone(),
+        model_name: models[0].1.name.clone(),
         html_dir,
         preview_dir,
         outputs,
+        pages: multi.then_some(pages),
+        index: multi.then_some(None),
     })
 }
 
@@ -1084,6 +1214,9 @@ fn read_input(input: &InputSource) -> Result<(String, String), ErrorBody> {
                 .read_to_string(&mut json)
                 .map_err(|err| ErrorBody::io(err.to_string(), Path::new("stdin"), None))?;
             Ok(("stdin".to_owned(), json))
+        }
+        InputSource::DotnetProject(_) => {
+            unreachable!("project input is materialized before reading")
         }
         InputSource::File(path) => {
             if !path.exists() {

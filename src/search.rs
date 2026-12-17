@@ -115,7 +115,7 @@ pub(crate) fn unique_anchor(base: &str, used: &mut BTreeSet<String>) -> String {
     }
 }
 
-fn slug(value: &str) -> String {
+pub(crate) fn slug(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut pending_dash = false;
     for ch in value.chars() {

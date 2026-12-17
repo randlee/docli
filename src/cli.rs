@@ -8,10 +8,9 @@ use serde::Serialize;
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::ops::{
-    generate, materialize_dotnet_project, parse_template_selector, parse_theme_json, show,
-    templates_list, templates_show, templates_validate, ArtifactReport, GenerateRequest,
-    InputSource, ShowRequest, TemplatesListResponse, TemplatesShowResponse,
-    TemplatesValidateResponse,
+    generate, parse_template_selector, parse_theme_json, show, templates_list, templates_show,
+    templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
+    TemplatesListResponse, TemplatesShowResponse, TemplatesValidateResponse,
 };
 
 #[derive(Parser)]
@@ -32,18 +31,16 @@ pub struct Cli {
 pub enum Command {
     /// Render a neutral CLI model (JSON) to HTML and optional Markdown.
     Generate {
-        /// Input CLI-model JSON. Pass `-` to read stdin.
-        ///
-        /// Mutually exclusive with a non-stdin file when `--dotnet-project` is set.
-        #[arg(long, value_name = "FILE", default_value = "-")]
-        input: String,
+        /// Input CLI-model JSON; repeat for multiple models. Pass `-` for stdin.
+        #[arg(long, value_name = "FILE")]
+        input: Vec<String>,
         /// .NET export project. Rust runs `docli-dotnet project` and renders that JSON.
         #[arg(long = "dotnet-project", value_name = "CSPROJ")]
         dotnet_project: Option<PathBuf>,
-        /// Output directory for the self-contained HTML reference (writes <dir>/index.html).
+        /// Output directory for HTML (index.html for one model, slug pages for multiple).
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
-        /// Write index.html under a temporary preview directory instead of --html.
+        /// Write HTML under a temporary preview directory instead of --html.
         #[arg(long)]
         preview: bool,
         /// Bundled template id or pack directory.
@@ -113,15 +110,6 @@ pub fn run_with_name(app_name: &'static str) {
             theme,
             markdown,
         } => {
-            if dotnet_project.is_some() && input != "-" {
-                finish(
-                    cli.json,
-                    Envelope::<()>::failure(ErrorBody::usage(
-                        "Pass either --input FILE or --dotnet-project CSPROJ, not both",
-                    )),
-                    |_| {},
-                );
-            }
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
                     Ok(template) => Some(template),
@@ -136,18 +124,23 @@ pub fn run_with_name(app_name: &'static str) {
                 },
                 None => None,
             };
-            let (input, dotnet_json) = if let Some(csproj) = dotnet_project {
-                match materialize_dotnet_project(&csproj) {
-                    Ok(path) => (InputSource::File(path.clone()), Some(path)),
-                    Err(error) => finish(cli.json, Envelope::<()>::failure(error), |_| {}),
-                }
-            } else if input == "-" {
-                (InputSource::Stdin, None)
-            } else {
-                (InputSource::File(PathBuf::from(input)), None)
-            };
+            let mut inputs: Vec<InputSource> = input
+                .into_iter()
+                .map(|input| {
+                    if input == "-" {
+                        InputSource::Stdin
+                    } else {
+                        InputSource::File(PathBuf::from(input))
+                    }
+                })
+                .collect();
+            if let Some(csproj) = dotnet_project {
+                inputs.push(InputSource::DotnetProject(csproj));
+            } else if inputs.is_empty() {
+                inputs.push(InputSource::Stdin);
+            }
             let request = GenerateRequest {
-                input,
+                inputs,
                 html_dir: html,
                 preview,
                 template,
@@ -155,10 +148,6 @@ pub fn run_with_name(app_name: &'static str) {
                 markdown,
             };
             let envelope = generate(request);
-            // `finish` exits the process, so the temp export JSON is removed here.
-            if let Some(path) = dotnet_json {
-                let _ = std::fs::remove_file(path);
-            }
             finish(cli.json, envelope, |data| print_artifacts(&data.outputs));
         }
         Command::Show { html, markdown } => {

@@ -12,6 +12,11 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- `generate --input` may be repeated to render multiple flat slug-named HTML
+  pages; the JSON response includes ordered `pages` and `outputs`. Index page
+  generation remains planned for e.6. `GenerateRequest.input` becomes `inputs`,
+  and .NET projects are represented by `InputSource::DotnetProject`.
+
 - Added the default-on `render` feature. Rust adapters can depend on
   `sc-docli` with `default-features = false` to use the model and clap adapter
   without renderer dependencies; the `docli` and `cargo-docli` binaries remain

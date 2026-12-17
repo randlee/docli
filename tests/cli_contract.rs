@@ -439,7 +439,7 @@ fn ops_generate_writes_index_html_in_tmp() {
     let tmp = dir.join("tmp");
 
     let envelope = generate(GenerateRequest {
-        input: InputSource::File(model),
+        inputs: vec![InputSource::File(model)],
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,

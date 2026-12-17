@@ -116,10 +116,21 @@ The default `--html` directory is `site/cli` (`REQ-DOCLI-HTML-006`,
 `REQ-DOCLI-CLI-005`). Omitting `--html` writes `site/cli/index.html`. HTML is
 not written to stdout. With no `--markdown`, no Markdown file is written.
 
+Repeat `--input` to render multiple models in input order, for example
+`docli generate --input alpha.json --input beta.json --html site/cli --json`.
+Multiple inputs write one flat `<slug>.html` page per model and report their
+names, paths, sizes, and hashes in `pages` and `outputs`; `index` is `null` in
+this foundation layer, and no index page is written. One model still writes
+`index.html` and retains the existing response. Use `-` for stdin at most once.
+Duplicate names or page slugs, empty or reserved `index` slugs, and Markdown with multiple inputs
+are rejected before writing. Preview follows the same page layout. Index page
+support is planned for e.6.
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
 export file under the system temp directory is removed when `generate` finishes.
+`--dotnet-project` is mutually exclusive with any `--input`.
 
 ## HTML templates
 
