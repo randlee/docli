@@ -144,8 +144,19 @@ jobs:
       - name: Build adapter-only library
         run: cargo build --no-default-features --lib
 
-      - name: Test adapter-only model round-trip
-        run: cargo test --no-default-features --lib --test adapter_only
+      - name: Test adapter-only model round-trip without Node
+        shell: bash
+        run: |
+          clean_path=""
+          IFS=':' read -ra path_parts <<< "$PATH"
+          for entry in "${path_parts[@]}"; do
+            if [ ! -x "$entry/node" ] && [ ! -x "$entry/node.exe" ]; then
+              clean_path="${clean_path:+$clean_path:}$entry"
+            fi
+          done
+          export PATH="$clean_path"
+          if node --version; then echo "Node must be unavailable"; exit 1; fi
+          cargo test --no-default-features --lib --test adapter_only
 
       - name: Verify render-gated tests are absent
         shell: bash

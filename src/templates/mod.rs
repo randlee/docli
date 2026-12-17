@@ -45,7 +45,6 @@ use minijinja::{context, Environment, UndefinedBehavior};
 use serde::{Deserialize, Serialize};
 
 use crate::schema::CliModel;
-use crate::search::search_index;
 
 const DEFAULT_PACK_ID: &str = "default";
 const CLI_DOC_PACK_ID: &str = "cli-doc";
@@ -326,6 +325,7 @@ pub struct Pack {
     pub index_template: Option<String>,
     /// `script.js` source, inserted verbatim.
     pub script: String,
+    single_script: Option<String>,
     env: Environment<'static>,
     /// `theme_schema` defaults, fixed when the pack was loaded.
     defaults: ThemeMap,
@@ -339,6 +339,7 @@ impl std::fmt::Debug for Pack {
             .field("page_template", &self.page_template)
             .field("style_template", &self.style_template)
             .field("script", &self.script)
+            .field("single_script", &self.single_script)
             .field("origin", &self.origin)
             .finish_non_exhaustive()
     }
@@ -351,6 +352,7 @@ impl PartialEq for Pack {
             && self.style_template == other.style_template
             && self.index_template == other.index_template
             && self.script == other.script
+            && self.single_script == other.single_script
             && self.origin == other.origin
     }
 }
@@ -732,7 +734,7 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
 #[derive(Debug, Default, Clone)]
 pub struct RenderContext {
     /// Emit static anchor ids for index links.
-    pub anchor_ids: bool,
+    pub(crate) anchor_ids: bool,
 }
 
 /// One page in a generated index.
@@ -828,7 +830,7 @@ pub fn render_pack(
         .render(context! {
             model => Serde(model),
             model_json => Value::from_safe_string(page::embed_json(model)),
-            search_json => Value::from_safe_string(page::embed_json(&search_index(model))),
+            search_json => Value::from_safe_string(page::embed_json(&crate::search::search_index_with_reserved(model, context.anchor_ids))),
             theme => Serde(theme.as_ref()),
             title => model.name.as_str(),
             generator => generator,
@@ -836,7 +838,7 @@ pub fn render_pack(
             static_tree => context.anchor_ids,
             tree => Value::from_safe_string(if context.anchor_ids { page::render_tree_with_ids(model, true) } else { page::render_tree(model) }),
             style => Value::from_safe_string(style),
-            script => Value::from_safe_string(pack.script.clone()),
+            script => Value::from_safe_string(if context.anchor_ids { pack.script.clone() } else { pack.single_script.as_ref().unwrap_or(&pack.script).clone() }),
         })
         .map_err(|err| RenderError::from_pack(pack, err.to_string()))
 }
@@ -899,6 +901,7 @@ fn load_embedded(id: BundledPackId) -> Result<Pack, PackResolveError> {
         embedded_file(id, PAGE_FILE)?,
         embedded_file(id, STYLE_FILE)?,
         embedded_file(id, SCRIPT_FILE)?,
+        Some(embedded_file(id, "single-script.js")?),
         Some(embedded_file(id, "index.html.j2")?),
         CompileSite::Embedded,
     )
@@ -913,6 +916,11 @@ fn load_dir(dir: &Path) -> Result<Pack, PackResolveError> {
         read_required(&dir.join(PAGE_FILE))?,
         read_required(&dir.join(STYLE_FILE))?,
         read_required(&dir.join(SCRIPT_FILE))?,
+        match std::fs::read_to_string(dir.join("single-script.js")) {
+            Ok(value) => Some(value),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(PackResolveError::io(dir.join("single-script.js"), error)),
+        },
         match std::fs::read_to_string(dir.join("index.html.j2")) {
             Ok(value) => Some(value),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -933,6 +941,7 @@ fn pack_from_sources(
     page_template: String,
     style_template: String,
     script: String,
+    single_script: Option<String>,
     index_template: Option<String>,
     site: CompileSite<'_>,
 ) -> Result<Pack, PackResolveError> {
@@ -952,6 +961,7 @@ fn pack_from_sources(
         style_template,
         index_template,
         script,
+        single_script,
         env,
         defaults,
         origin,

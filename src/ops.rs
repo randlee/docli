@@ -115,7 +115,7 @@ pub struct GenerateResponse {
     /// Named pages for multi-input generation; omitted for a single input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
-    /// Index page for multi-input generation (not produced until e.6).
+    /// Index page for multi-input generation, or null when omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<Option<PageOutput>>,
 }
@@ -223,6 +223,19 @@ fn usage_problem(message: String, action: &str) -> ErrorBody {
     error
 }
 
+fn windows_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '.']);
+    let upper = stem.to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+}
+
 fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
     if name.is_empty()
         || name == "."
@@ -230,7 +243,11 @@ fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
         || name.contains('/')
         || name.contains('\\')
         || Path::new(name).is_absolute()
-        || name.contains(':')
+        || name
+            .chars()
+            .any(|ch| ch.is_control() || "<>:\"|?*".contains(ch))
+        || name.ends_with([' ', '.'])
+        || windows_device_name(name)
     {
         return Err(usage_problem(
             format!("Invalid index filename: {name}"),
@@ -341,7 +358,13 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                     "Choose a name with ASCII letters or digits",
                 ));
             }
-            if !req.no_index && format!("{slug}.html") == index_name {
+            if windows_device_name(&slug) {
+                return Err(usage_problem(
+                    format!("Page name '{slug}.html' is reserved on Windows: {label}"),
+                    "Choose a different model name",
+                ));
+            }
+            if !req.no_index && format!("{slug}.html").eq_ignore_ascii_case(index_name) {
                 return Err(usage_problem(
                     format!("Page name '{index_name}' is reserved for the index: {label}"),
                     "Choose a different model name",
@@ -379,7 +402,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         let entries: Vec<IndexEntry> = models
             .iter()
             .map(|(_, model, slug)| {
-                let anchors = crate::search::search_index(model);
+                let anchors = crate::search::search_index_with_reserved(model, true);
                 let mut offset = 1;
                 let subcommands = model
                     .subcommands
@@ -1072,39 +1095,43 @@ fn show_inner(req: ShowRequest) -> Result<ShowResponse, ErrorBody> {
         if kind == "html" {
             let text = String::from_utf8_lossy(&bytes);
             if let Some(tail) = site_script_tail(&text) {
-                let (json, _) = tail.split_once("</script>").ok_or_else(|| {
-                    ErrorBody::input_invalid(
-                        &path.display().to_string(),
-                        Some("unterminated docli-site block"),
+                let invalid = |cause: String| {
+                    ErrorBody::io_with_action(
+                        format!("invalid site manifest in {}", path.display()),
+                        cause,
+                        "Regenerate the index page",
                     )
-                })?;
-                let value: serde_json::Value = serde_json::from_str(json).map_err(|err| {
-                    ErrorBody::input_invalid(&path.display().to_string(), Some(&err.to_string()))
-                })?;
-                let pages = value["pages"].as_array().ok_or_else(|| {
-                    ErrorBody::input_invalid(
-                        &path.display().to_string(),
-                        Some("invalid docli-site pages"),
-                    )
-                })?;
-                artifacts.push(artifact("index", path.clone(), &bytes));
+                };
+                let (json, _) = tail
+                    .split_once("</script>")
+                    .ok_or_else(|| invalid("unterminated docli-site block".into()))?;
+                let value: serde_json::Value =
+                    serde_json::from_str(json).map_err(|err| invalid(err.to_string()))?;
+                let pages = value["pages"]
+                    .as_array()
+                    .ok_or_else(|| invalid("invalid docli-site pages".into()))?;
+                let mut page_paths = Vec::new();
                 for page in pages {
-                    let file = page["file"].as_str().ok_or_else(|| {
-                        ErrorBody::input_invalid(
-                            &path.display().to_string(),
-                            Some("invalid page filename"),
-                        )
-                    })?;
-                    validate_index_name(file)?;
-                    let page_path = path.parent().unwrap_or(Path::new(".")).join(file);
-                    if !page_path.exists() {
-                        return Err(ErrorBody::output_not_found(
-                            vec![
-                                serde_json::json!({"path":page_path.display().to_string(),"exists":false}),
-                            ],
-                            &[page_path.display().to_string()],
-                        ));
-                    }
+                    let file = page["file"]
+                        .as_str()
+                        .ok_or_else(|| invalid("invalid page filename".into()))?;
+                    validate_index_name(file)
+                        .map_err(|_| invalid(format!("invalid page filename: {file}")))?;
+                    page_paths.push(path.parent().unwrap_or(Path::new(".")).join(file));
+                }
+                let mut details =
+                    vec![serde_json::json!({"path": path.display().to_string(), "exists": true})];
+                details.extend(page_paths.iter().map(|page| serde_json::json!({"path": page.display().to_string(), "exists": page.exists()})));
+                let missing: Vec<String> = page_paths
+                    .iter()
+                    .filter(|page| !page.exists())
+                    .map(|page| page.display().to_string())
+                    .collect();
+                if !missing.is_empty() {
+                    return Err(ErrorBody::output_not_found(details, &missing));
+                }
+                artifacts.push(artifact("index", path.clone(), &bytes));
+                for page_path in page_paths {
                     let page_bytes = std::fs::read(&page_path)
                         .map_err(|err| ErrorBody::io(err.to_string(), &page_path, None))?;
                     artifacts.push(artifact("html", page_path, &page_bytes));
@@ -1157,7 +1184,11 @@ fn site_script_tail(html: &str) -> Option<&str> {
             }
             attrs = remainder;
         }
-        rest = &after[end + 1..];
+        let body = &after[end + 1..];
+        rest = match body.find("</script>") {
+            Some(close) => &body[close + "</script>".len()..],
+            None => return None,
+        };
     }
     None
 }

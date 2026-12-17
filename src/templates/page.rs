@@ -9,7 +9,7 @@ use std::fmt::Write;
 use minijinja::Value;
 
 use crate::schema::CliModel;
-use crate::search::{anchor_for_path, unique_anchor};
+use crate::search::{anchor_for_path, reserved_anchors, unique_anchor};
 
 pub(crate) fn escape_html(value: &str) -> String {
     value
@@ -44,7 +44,11 @@ pub(crate) fn render_tree(model: &CliModel) -> String {
 
 pub(crate) fn render_tree_with_ids(model: &CliModel, ids: bool) -> String {
     let mut names = Vec::new();
-    let mut used = BTreeSet::new();
+    let mut used = if ids {
+        reserved_anchors()
+    } else {
+        BTreeSet::new()
+    };
     let mut out = String::from("<ul>");
     render_node(model, &mut names, &mut used, &mut out, ids);
     out.push_str("</ul>");

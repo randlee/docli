@@ -251,3 +251,137 @@ fn index_escapes_untrusted_model_text_and_embedded_json() {
     assert!(html.contains("&lt;img"));
     assert!(html.contains("<\\/script>"));
 }
+
+#[test]
+fn single_input_bytes_match_e5_for_all_packs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let input = root.join("fixtures/contract/model.json");
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let output = tmp.path().join(pack);
+        let template = root.join("templates/html").join(pack);
+        let result = run(&[
+            "generate",
+            "--input",
+            name(&input),
+            "--html",
+            name(&output),
+            "--template",
+            name(&template),
+            "--json",
+        ]);
+        assert!(result.status.success());
+        let actual = fs::read(output.join("index.html")).unwrap();
+        let e5 = fs::read(root.join("fixtures/e5-single").join(format!("{pack}.html"))).unwrap();
+        assert_eq!(actual, e5, "single-input output changed for {pack}");
+    }
+}
+
+#[test]
+fn case_insensitive_and_windows_name_collisions_are_rejected_before_writes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    let out = tmp.path().join("out");
+    write_model(&a, "Alpha");
+    write_model(&b, "Beta");
+    for index in ["Alpha.html", "CON", "nul.html", "Lpt1.txt", "bad?.html"] {
+        let result = run(&[
+            "generate",
+            "--input",
+            name(&a),
+            "--input",
+            name(&b),
+            "--html",
+            name(&out),
+            "--index-name",
+            index,
+            "--json",
+        ]);
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["error"]["code"], "DOCLI.USAGE", "{index}");
+        assert!(!out.exists());
+    }
+    for device in ["CON", "nul", "com1", "LPT9"] {
+        write_model(&a, device);
+        let result = run(&[
+            "generate",
+            "--input",
+            name(&a),
+            "--input",
+            name(&b),
+            "--html",
+            name(&out),
+            "--json",
+        ]);
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["error"]["code"], "DOCLI.USAGE", "{device}");
+        assert!(!out.exists());
+    }
+}
+
+#[test]
+fn show_ignores_script_markup_embedded_in_model_description() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("input.json");
+    let out = tmp.path().join("out");
+    fs::write(&input,serde_json::to_vec(&json!({"name":"Alpha","description":"Put <script id='docli-site'> in your index template"})).unwrap()).unwrap();
+    let generated = run(&[
+        "generate",
+        "--input",
+        name(&input),
+        "--html",
+        name(&out),
+        "--json",
+    ]);
+    assert!(generated.status.success());
+    let shown = run(&["show", "--html", name(&out), "--json"]);
+    let value: Value = serde_json::from_slice(&shown.stdout).unwrap();
+    assert!(shown.status.success(), "{value}");
+    assert_eq!(value["data"]["artifacts"][0]["kind"], "html");
+}
+
+#[test]
+fn reserved_dom_ids_remain_unique_on_every_pack() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    for (name, subs) in [("docli", vec!["data", "search"]), ("detail", vec!["run"])] {
+        fs::write(&a, serde_json::to_vec(&json!({"name":name,"subcommands":subs.iter().map(|name|json!({"name":name})).collect::<Vec<_>>() })).unwrap()).unwrap();
+        write_model(&b, "Other");
+        for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+            let out = tmp.path().join(format!("{name}-{pack}"));
+            let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("templates/html")
+                .join(pack);
+            let result = run(&[
+                "generate",
+                "--input",
+                self::name(&a),
+                "--input",
+                self::name(&b),
+                "--html",
+                self::name(&out),
+                "--template",
+                self::name(&template),
+                "--json",
+            ]);
+            assert!(result.status.success());
+            let page = fs::read_to_string(out.join(format!("{name}.html"))).unwrap();
+            for id in ["docli-data", "docli-search", "detail", "tree", "search"] {
+                assert_eq!(
+                    page.matches(&format!("id=\"{id}\"")).count(),
+                    1,
+                    "{name} {pack} {id}"
+                );
+            }
+            if name == "docli" {
+                assert!(
+                    page.contains("id=\"docli-data-2\"") && page.contains("id=\"docli-search-2\"")
+                );
+            } else {
+                assert!(page.contains("id=\"detail-2\""));
+            }
+        }
+    }
+}

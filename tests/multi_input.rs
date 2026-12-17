@@ -87,7 +87,10 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     ]);
     assert!(result.status.success());
     let bytes = fs::read(single.join("index.html")).unwrap();
-    assert!(String::from_utf8_lossy(&bytes).contains("data-anchor=\"first-cli\""));
+    assert_eq!(
+        bytes.as_slice(),
+        include_bytes!("../fixtures/e5-single/first-cli.html")
+    );
     let expected = json!({"version":"1", "ok":true, "data":{"operation":"generate", "input":a, "model_name":"First CLI", "html_dir":single, "preview_dir":null, "outputs":[{"kind":"html", "path":single.join("index.html"), "bytes":bytes.len(), "sha256":hash(&bytes)}]}, "error":null});
     let actual: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(actual, expected);

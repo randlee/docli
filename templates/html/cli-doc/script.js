@@ -34,7 +34,7 @@
   }
 
   const all = [];
-  const usedAnchors = new Set();
+  const usedAnchors = new Set(["cli-doc-option-card", "detail", "docli-cli-doc-pack", "docli-data", "docli-default-pack", "docli-fancytree-nav-pack", "docli-quarto-docs-pack", "docli-search", "docli-search-status", "docli-status", "quarto-content", "quarto-document-content", "quarto-header", "quarto-sidebar", "search", "sidebar-toggle", "tree"]);
 
   // Mirror `search::slug`: only ASCII alnum are kept; other code points are separators.
   function slug(value) {

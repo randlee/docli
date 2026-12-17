@@ -133,3 +133,9 @@ render-gated Node VM tests execute each script with the documented DOM stub and
 compare its observable command anchors to the Rust search index. Fancytree's
 vendored bundle is not executed by that harness; its application suffix is
 checked separately. The stub models only the APIs listed in `tests/js/dom-stub.js`.
+
+
+Multi-input pages reserve pack-owned DOM ids when assigning command anchors.
+The `single-script.js` companion preserves the e.5 single-input script bytes;
+pack authors who provide one should keep its behavior in step with `script.js`.
+Without the optional companion, the pack's `script.js` is used for single inputs.

@@ -45,7 +45,7 @@
   }
 
   const all = [];
-  const usedAnchors = new Set();
+  const usedAnchors = new Set(["cli-doc-option-card", "detail", "docli-cli-doc-pack", "docli-data", "docli-default-pack", "docli-fancytree-nav-pack", "docli-quarto-docs-pack", "docli-search", "docli-search-status", "docli-status", "quarto-content", "quarto-document-content", "quarto-header", "quarto-sidebar", "search", "sidebar-toggle", "tree"]);
 
   function slug(value) {
     let out = "";
@@ -293,6 +293,7 @@
       return;
     }
 
+    treeHost.replaceChildren();
     jQuery(treeHost).fancytree({
       source: [toFancySource(data, true)],
       tabindex: "0",

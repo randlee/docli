@@ -1,4 +1,60 @@
 [
-  {"name":"Demo","subcommands":[{"name":"Run Once","subcommands":[{"name":"x"}]},{"name":"run-once"},{"name":"é!"},{"name":"!!!"},{"name":"run-once-2"}]},
-  {"name":"!!!","subcommands":[{"name":"é"},{"name":""},{"name":"é"}]}
+  {
+    "name": "Demo",
+    "subcommands": [
+      {
+        "name": "Run Once",
+        "subcommands": [
+          {
+            "name": "x"
+          }
+        ]
+      },
+      {
+        "name": "run-once"
+      },
+      {
+        "name": "é!"
+      },
+      {
+        "name": "!!!"
+      },
+      {
+        "name": "run-once-2"
+      }
+    ]
+  },
+  {
+    "name": "!!!",
+    "subcommands": [
+      {
+        "name": "é"
+      },
+      {
+        "name": ""
+      },
+      {
+        "name": "é"
+      }
+    ]
+  },
+  {
+    "name": "docli",
+    "subcommands": [
+      {
+        "name": "data"
+      },
+      {
+        "name": "search"
+      }
+    ]
+  },
+  {
+    "name": "detail",
+    "subcommands": [
+      {
+        "name": "run"
+      }
+    ]
+  }
 ]
