@@ -471,3 +471,54 @@ fn multicall_root_name_does_not_select_a_root_help_command() {
     assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
     assert!(error.to_string().contains("Usage: <COMMAND>"));
 }
+
+#[test]
+fn user_version_id_and_hidden_options_are_handled_by_provenance() {
+    use clap::{Arg, ArgAction, Command};
+    let command = Command::new("app")
+        .arg(
+            Arg::new("version")
+                .long("api-version")
+                .action(ArgAction::Set),
+        )
+        .arg(
+            Arg::new("secret")
+                .long("secret")
+                .hide(true)
+                .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("visible")
+                .long("visible")
+                .action(ArgAction::SetTrue),
+        );
+    for built in [false, true] {
+        let mut candidate = command.clone();
+        if built {
+            candidate.build();
+        }
+        let model = docli::from_clap(&candidate);
+        assert!(model
+            .options
+            .iter()
+            .any(|o| o.name == "version" && o.long.as_deref() == Some("--api-version")));
+        assert!(model.options.iter().any(|o| o.name == "visible"));
+        assert!(!model.options.iter().any(|o| o.name == "secret"));
+        assert!(!model.options.iter().any(|o| o.name == "help"));
+    }
+}
+
+#[test]
+fn hidden_options_are_not_emitted() {
+    use clap::{Arg, ArgAction, Command};
+    let command = Command::new("app").arg(
+        Arg::new("secret")
+            .long("secret")
+            .hide(true)
+            .action(ArgAction::SetTrue),
+    );
+    assert!(docli::from_clap(&command)
+        .options
+        .iter()
+        .all(|option| option.name != "secret"));
+}

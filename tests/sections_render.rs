@@ -55,8 +55,13 @@ fn all_packs_embed_section_data_and_ordered_table_dom_logic() {
     let expected = ["Environment", "Exit codes", "Error codes"];
     for (id, reference) in all_packs() {
         let pack = resolve_pack(&reference).unwrap_or_else(|err| panic!("{id}: {err}"));
-        let html = render_pack(&pack, &model, &ThemeMap::new())
-            .unwrap_or_else(|err| panic!("{id}: {err}"));
+        let html = render_pack(
+            &pack,
+            &model,
+            &ThemeMap::new(),
+            &docli::templates::RenderContext::default(),
+        )
+        .unwrap_or_else(|err| panic!("{id}: {err}"));
         let data = embedded_model(&html);
         assert_eq!(data["sections"]["environment"][0]["name"], "DEMO_CONFIG");
         assert_eq!(data["sections"]["exit_codes"][0]["code"], 7);
@@ -132,8 +137,13 @@ fn empty_sections_are_absent_and_markdown_cells_are_escaped() {
     let empty: CliModel = serde_json::from_str(r#"{"name":"empty"}"#).unwrap();
     for (id, reference) in all_packs() {
         let pack = resolve_pack(&reference).unwrap_or_else(|err| panic!("{id}: {err}"));
-        let html = render_pack(&pack, &empty, &ThemeMap::new())
-            .unwrap_or_else(|err| panic!("{id}: {err}"));
+        let html = render_pack(
+            &pack,
+            &empty,
+            &ThemeMap::new(),
+            &docli::templates::RenderContext::default(),
+        )
+        .unwrap_or_else(|err| panic!("{id}: {err}"));
         let embedded = embedded_model(&html);
         for key in ["environment", "exit_codes", "error_codes"] {
             assert_eq!(

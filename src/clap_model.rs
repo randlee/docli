@@ -40,7 +40,10 @@ fn from_clap_path(
     let mut environment_names = HashSet::new();
     let mut declared_global_envs = HashSet::new();
 
-    for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
+    for arg in command
+        .get_arguments()
+        .filter(|arg| !arg.is_hide_set() && !is_auto_injected(arg))
+    {
         let long = arg.get_long().map(|l| format!("--{l}"));
         let short = arg.get_short().map(|c| format!("-{c}"));
         let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
@@ -233,5 +236,11 @@ fn normalize_multicall_subcommand_usage(usage: &str, root_bin_name: &str) -> Str
 }
 
 fn is_auto_injected(arg: &Arg) -> bool {
-    matches!(arg.get_id().as_str(), "help" | "version")
+    matches!(
+        arg.get_action(),
+        clap::ArgAction::Help
+            | clap::ArgAction::HelpShort
+            | clap::ArgAction::HelpLong
+            | clap::ArgAction::Version
+    )
 }

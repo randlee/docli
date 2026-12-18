@@ -20,12 +20,12 @@
 //!
 //! ```
 //! use docli::schema::CliModel;
-//! use docli::templates::{render_pack, resolve_pack, TemplateRef, ThemeMap};
+//! use docli::templates::{render_pack, resolve_pack, RenderContext, TemplateRef, ThemeMap};
 //!
 //! let model: CliModel = serde_json::from_str(r#"{"name":"demo"}"#)?;
 //! let pack = resolve_pack(&TemplateRef::bundled_default())?;
 //! let theme = ThemeMap::defaults(&pack);
-//! let html = render_pack(&pack, &model, &theme)?;
+//! let html = render_pack(&pack, &model, &theme, &RenderContext::default())?;
 //! assert!(html.contains("demo CLI Reference"));
 //! Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -45,7 +45,6 @@ use minijinja::{context, Environment, UndefinedBehavior};
 use serde::{Deserialize, Serialize};
 
 use crate::schema::CliModel;
-use crate::search::search_index;
 
 const DEFAULT_PACK_ID: &str = "default";
 const CLI_DOC_PACK_ID: &str = "cli-doc";
@@ -322,8 +321,11 @@ pub struct Pack {
     pub page_template: String,
     /// `style.css.j2` source.
     pub style_template: String,
+    /// Optional index template source.
+    pub index_template: Option<String>,
     /// `script.js` source, inserted verbatim.
     pub script: String,
+    single_script: Option<String>,
     env: Environment<'static>,
     /// `theme_schema` defaults, fixed when the pack was loaded.
     defaults: ThemeMap,
@@ -337,6 +339,7 @@ impl std::fmt::Debug for Pack {
             .field("page_template", &self.page_template)
             .field("style_template", &self.style_template)
             .field("script", &self.script)
+            .field("single_script", &self.single_script)
             .field("origin", &self.origin)
             .finish_non_exhaustive()
     }
@@ -347,7 +350,9 @@ impl PartialEq for Pack {
         self.manifest == other.manifest
             && self.page_template == other.page_template
             && self.style_template == other.style_template
+            && self.index_template == other.index_template
             && self.script == other.script
+            && self.single_script == other.single_script
             && self.origin == other.origin
     }
 }
@@ -725,6 +730,98 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
     }
 }
 
+/// Context reserved for page navigation in subsequent layers.
+#[derive(Debug, Clone)]
+pub struct RenderContext {
+    /// Header navigation link, or `None` to suppress it.
+    pub up: Option<UpLink>,
+    /// Emit static anchor ids for index links.
+    pub(crate) anchor_ids: bool,
+    /// Whether multiple models are being rendered.
+    pub(crate) multi_input: bool,
+}
+
+/// Header navigation target supplied by the generate operation.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct UpLink {
+    /// URL or relative reference.
+    pub href: String,
+    /// Visible link text.
+    pub label: String,
+    /// Whether either up flag was explicitly supplied.
+    pub explicit: bool,
+}
+
+impl Default for RenderContext {
+    fn default() -> Self {
+        Self {
+            up: Some(UpLink {
+                href: "../".into(),
+                label: "Documentation".into(),
+                explicit: false,
+            }),
+            anchor_ids: false,
+            multi_input: false,
+        }
+    }
+}
+
+/// One page in a generated index.
+#[derive(Debug, Clone, Serialize)]
+pub struct IndexEntry {
+    /// Display name.
+    pub name: String,
+    /// Relative page filename.
+    pub file: String,
+    /// Version when supplied.
+    pub version: Option<String>,
+    /// Short description.
+    pub description: String,
+    /// Top-level usage.
+    pub usage: String,
+    /// Top-level subcommands.
+    pub subcommands: Vec<IndexSubcommand>,
+}
+/// Link to a top-level subcommand.
+#[derive(Debug, Clone, Serialize)]
+pub struct IndexSubcommand {
+    /// Command name.
+    pub name: String,
+    /// Anchor on its page.
+    pub anchor: String,
+}
+
+/// Render an index using the selected pack and theme.
+///
+/// # Errors
+/// Returns a pack render error if the template cannot render.
+pub fn render_index_pack(
+    pack: &Pack,
+    entries: &[IndexEntry],
+    theme: &ThemeMap,
+    title: &str,
+    index: &str,
+) -> Result<String, RenderError> {
+    let theme = merge_theme(pack, theme);
+    let style = pack
+        .env
+        .get_template("style.css.j2")
+        .and_then(|t| t.render(context! { theme => Serde(theme.as_ref()) }))
+        .map_err(|e| RenderError::from_pack(pack, e.to_string()))?;
+    let pages: Vec<_> = entries.iter().map(|e| serde_json::json!({"name":e.name,"file":e.file,"version":e.version,"description":e.description})).collect();
+    let data = serde_json::json!({"index": index, "pages": pages});
+    pack.env
+        .get_template("index.html.j2")
+        .and_then(|t| {
+            t.render(context! {
+                site => context! { title => title, index => index, pages => Serde(entries) },
+                site_json => Value::from_safe_string(page::embed_json(&data)),
+                style => Value::from_safe_string(style), theme => Serde(theme.as_ref()),
+            })
+        })
+        .map_err(|e| RenderError::from_pack(pack, e.to_string()))
+}
+
 /// Render `pack` for `model` with `theme` overrides on top of schema defaults.
 ///
 /// The context includes `model`, `model_json`, `search_json`, `theme`,
@@ -738,7 +835,12 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
 /// `DOCLI.TEMPLATE_INVALID` and [`RenderError::suggested_action`] names
 /// `templates validate`. An embedded pack reports `DOCLI.INTERNAL`. Parse
 /// failures are reported by [`resolve_pack`].
-pub fn render_pack(pack: &Pack, model: &CliModel, theme: &ThemeMap) -> Result<String, RenderError> {
+pub fn render_pack(
+    pack: &Pack,
+    model: &CliModel,
+    theme: &ThemeMap,
+    context: &RenderContext,
+) -> Result<String, RenderError> {
     let theme = merge_theme(pack, theme);
     let env = &pack.env;
 
@@ -757,14 +859,17 @@ pub fn render_pack(pack: &Pack, model: &CliModel, theme: &ThemeMap) -> Result<St
         .render(context! {
             model => Serde(model),
             model_json => Value::from_safe_string(page::embed_json(model)),
-            search_json => Value::from_safe_string(page::embed_json(&search_index(model))),
+            search_json => Value::from_safe_string(page::embed_json(&crate::search::search_index_with_reserved(model, context.anchor_ids))),
             theme => Serde(theme.as_ref()),
             title => model.name.as_str(),
             generator => generator,
             version => version,
-            tree => Value::from_safe_string(page::render_tree(model)),
+            up => Serde(&context.up),
+            multi_input => context.multi_input,
+            static_tree => context.anchor_ids,
+            tree => Value::from_safe_string(if context.anchor_ids { page::render_tree_with_ids(model, true) } else { page::render_tree(model) }),
             style => Value::from_safe_string(style),
-            script => Value::from_safe_string(pack.script.clone()),
+            script => Value::from_safe_string(if context.anchor_ids { format!("globalThis.__docliReserveAnchors = true;\n{}", pack.script) } else { pack.single_script.as_ref().unwrap_or(&pack.script).clone() }),
         })
         .map_err(|err| RenderError::from_pack(pack, err.to_string()))
 }
@@ -779,7 +884,7 @@ pub(crate) fn render_embedded_default(model: &CliModel) -> Result<String, Embedd
     let pack = resolve_pack(&TemplateRef::bundled_default())
         .map_err(EmbeddedDefaultError::from_resolve)?;
     // No overrides: [`render_pack`] borrows the defaults captured at load.
-    render_pack(&pack, model, &ThemeMap::new())
+    render_pack(&pack, model, &ThemeMap::new(), &RenderContext::default())
         .map_err(|err| EmbeddedDefaultError::internal(err.cause()))
 }
 
@@ -827,6 +932,8 @@ fn load_embedded(id: BundledPackId) -> Result<Pack, PackResolveError> {
         embedded_file(id, PAGE_FILE)?,
         embedded_file(id, STYLE_FILE)?,
         embedded_file(id, SCRIPT_FILE)?,
+        Some(embedded_file(id, "single-script.js")?),
+        Some(embedded_file(id, "index.html.j2")?),
         CompileSite::Embedded,
     )
 }
@@ -840,6 +947,16 @@ fn load_dir(dir: &Path) -> Result<Pack, PackResolveError> {
         read_required(&dir.join(PAGE_FILE))?,
         read_required(&dir.join(STYLE_FILE))?,
         read_required(&dir.join(SCRIPT_FILE))?,
+        match std::fs::read_to_string(dir.join("single-script.js")) {
+            Ok(value) => Some(value),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(PackResolveError::io(dir.join("single-script.js"), error)),
+        },
+        match std::fs::read_to_string(dir.join("index.html.j2")) {
+            Ok(value) => Some(value),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(PackResolveError::io(dir.join("index.html.j2"), error)),
+        },
         CompileSite::Dir(dir),
     )
 }
@@ -855,12 +972,15 @@ fn pack_from_sources(
     page_template: String,
     style_template: String,
     script: String,
+    single_script: Option<String>,
+    index_template: Option<String>,
     site: CompileSite<'_>,
 ) -> Result<Pack, PackResolveError> {
-    let env = compile_environment(&page_template, &style_template).map_err(|cause| match site {
-        CompileSite::Embedded => PackResolveError::embedded(cause),
-        CompileSite::Dir(dir) => PackResolveError::invalid(dir.to_path_buf(), cause),
-    })?;
+    let env = compile_environment(&page_template, &style_template, index_template.as_deref())
+        .map_err(|cause| match site {
+            CompileSite::Embedded => PackResolveError::embedded(cause),
+            CompileSite::Dir(dir) => PackResolveError::invalid(dir.to_path_buf(), cause),
+        })?;
     let origin = match site {
         CompileSite::Embedded => PackOrigin::Embedded,
         CompileSite::Dir(_) => PackOrigin::Directory,
@@ -870,7 +990,9 @@ fn pack_from_sources(
         manifest,
         page_template,
         style_template,
+        index_template,
         script,
+        single_script,
         env,
         defaults,
         origin,
@@ -880,6 +1002,7 @@ fn pack_from_sources(
 fn compile_environment(
     page_template: &str,
     style_template: &str,
+    index_template: Option<&str>,
 ) -> Result<Environment<'static>, String> {
     let mut env = Environment::new();
     env.set_undefined_behavior(UndefinedBehavior::Strict);
@@ -896,6 +1019,13 @@ fn compile_environment(
         .map_err(|err| err.to_string())?;
     env.add_template_owned("page.html.j2", page_template.to_owned())
         .map_err(|err| err.to_string())?;
+    env.add_template_owned(
+        "index.html.j2",
+        index_template
+            .unwrap_or(include_str!("../../templates/html/default/index.html.j2"))
+            .to_owned(),
+    )
+    .map_err(|err| err.to_string())?;
     Ok(env)
 }
 
@@ -944,8 +1074,10 @@ mod tests {
         let from_disk = resolve_pack(&TemplateRef::dir(&dir)).expect("disk");
         let model = demo_model();
         let theme = ThemeMap::defaults(&bundled);
-        let bundled_html = render_pack(&bundled, &model, &theme).expect("render embedded");
-        let disk_html = render_pack(&from_disk, &model, &theme).expect("render disk");
+        let bundled_html = render_pack(&bundled, &model, &theme, &RenderContext::default())
+            .expect("render embedded");
+        let disk_html = render_pack(&from_disk, &model, &theme, &RenderContext::default())
+            .expect("render disk");
         assert_eq!(bundled_html, disk_html);
         assert!(bundled_html.contains("id=\"docli-default-pack\""));
         assert!(bundled_html.contains("a&amp;b&lt;c&gt;d&quot;e&#39;f/g"));
@@ -959,7 +1091,7 @@ mod tests {
         let mut theme = ThemeMap::new();
         theme.insert("accent", "#ff00aa");
         let model = demo_model();
-        let html = render_pack(&pack, &model, &theme).expect("render");
+        let html = render_pack(&pack, &model, &theme, &RenderContext::default()).expect("render");
         assert!(html.contains("--accent:#ff00aa"));
         assert!(!html.contains("--accent:#007acc"));
         assert!(html.contains("--accent:#4da3ff"));
@@ -973,8 +1105,14 @@ mod tests {
         let merged = merge_theme(&pack, &empty);
         assert!(matches!(merged, Cow::Borrowed(_)));
         assert_eq!(
-            render_pack(&pack, &model, &empty).expect("empty"),
-            render_pack(&pack, &model, &ThemeMap::defaults(&pack)).expect("defaults")
+            render_pack(&pack, &model, &empty, &RenderContext::default()).expect("empty"),
+            render_pack(
+                &pack,
+                &model,
+                &ThemeMap::defaults(&pack),
+                &RenderContext::default()
+            )
+            .expect("defaults")
         );
         let mut overrides = ThemeMap::new();
         overrides.insert("accent", "#ff00aa");
@@ -997,7 +1135,13 @@ mod tests {
         std::fs::write(dir.join("style.css.j2"), "body{}\n").expect("style");
         std::fs::write(dir.join("script.js"), "").expect("script");
         let pack = resolve_pack(&TemplateRef::dir(dir)).expect("load");
-        let err = render_pack(&pack, &demo_model(), &ThemeMap::new()).expect_err("render");
+        let err = render_pack(
+            &pack,
+            &demo_model(),
+            &ThemeMap::new(),
+            &RenderContext::default(),
+        )
+        .expect_err("render");
         assert_eq!(err.machine_code(), "DOCLI.TEMPLATE_INVALID");
         assert!(err.suggested_action().contains("templates validate"));
         assert!(err.suggested_action().contains("custom"));
@@ -1080,10 +1224,20 @@ mod tests {
         let model = demo_model();
         let cli_doc = resolve_pack(&TemplateRef::bundled(BundledPackId::CliDoc)).expect("cli-doc");
         let default = resolve_pack(&TemplateRef::bundled_default()).expect("default");
-        let cli_html =
-            render_pack(&cli_doc, &model, &ThemeMap::defaults(&cli_doc)).expect("render");
-        let default_html =
-            render_pack(&default, &model, &ThemeMap::defaults(&default)).expect("render");
+        let cli_html = render_pack(
+            &cli_doc,
+            &model,
+            &ThemeMap::defaults(&cli_doc),
+            &RenderContext::default(),
+        )
+        .expect("render");
+        let default_html = render_pack(
+            &default,
+            &model,
+            &ThemeMap::defaults(&default),
+            &RenderContext::default(),
+        )
+        .expect("render");
         assert!(cli_html.contains("data-layout=\"two-column\""));
         assert!(cli_html.contains("class=\"option-card\""));
         assert!(cli_html.contains("id=\"docli-data\""));

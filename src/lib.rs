@@ -28,3 +28,6 @@ pub use schema::{
 };
 #[doc(inline)]
 pub use search::{matching_anchors, search_index, SearchEntry};
+
+#[cfg(all(test, feature = "render"))]
+mod js_tests;

@@ -122,3 +122,44 @@ search navigation). docli still consumes **CliModel JSON**, not `--help` scrapin
 Custom packs are **not** part of the embedded `default` or `cli-doc` render.
 Optional extras live under `<install-root>/share/docli/templates/` (ADR-004).
 `docli templates list` (Phase B **b.8**) reports bundled ids and those extras.
+
+
+### Index templates
+
+A pack may supply `index.html.j2`; when absent, the embedded default index is
+used. `templates validate` compiles the optional template. Its `site` context
+contains `title`, `index`, and ordered `pages`. Each page has `name`, `file`,
+`version`, `description`, `usage`, and `subcommands` with `name` and `anchor`.
+The `site_json` value is safe embedded JSON containing only the index name and
+page names, filenames, versions and descriptions. Render it in
+`<script id="docli-site" type="application/json">{{ site_json }}</script>`
+so `show` can locate the pages. Link cards and subcommands separately to avoid
+nested anchors. `style` contains the selected pack's rendered theme stylesheet.
+The `_skeleton` pack demonstrates the template.
+
+Each shipped app script mirrors the Rust ASCII slug and collision rules; the
+render-gated Node VM tests execute each script with the documented DOM stub and
+compare its observable command anchors to the Rust search index. Fancytree's
+vendored bundle is not executed by that harness; its application suffix is
+checked separately. The stub models only the APIs listed in `tests/js/dom-stub.js`.
+
+
+Multi-input pages reserve pack-owned DOM ids when assigning command anchors.
+The `single-script.js` companion preserves the e.5 single-input script bytes;
+pack authors who provide one should keep its behavior in step with `script.js`.
+Without the optional companion, the pack's `script.js` is used for single inputs.
+For multi-input pages the renderer sets `globalThis.__docliReserveAnchors` to
+`true` before the app script runs; the shipped scripts reserve pack-owned ids
+only when that value is true. In single-input pages it is unset, so custom packs
+can use the same app script without a companion.
+
+
+### Header up link
+
+The `up` page context is `None` when suppressed, or an object with `href`,
+`label`, and `explicit`. `ops::generate` validates the target; direct `render_pack` callers must
+validate their own link targets. Templates must still HTML-escape both values. Render it as an `<a class="crumb">`.
+`multi_input` indicates a multi-page run. The default and cli-doc packs retain
+their implicit single-page crumb; quarto-docs and fancytree-nav render the
+crumb when `up.explicit` or `multi_input` is true, beside their breadcrumbs.
+The `_skeleton` pack demonstrates conditional rendering.

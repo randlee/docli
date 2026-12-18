@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en" id="docli-quarto-docs-pack">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<meta name="generator" content="docli">
+<title>demo – CLI Reference</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #212529;
+  --sidebar-bg: #f8f9fa;
+  --sidebar-border: #dee2e6;
+  --accent: #2780e3;
+  --accent-hover: #1967c0;
+  --muted: #6c757d;
+  --header-bg: #ffffff;
+  --code-bg: #f8f9fa;
+  --header-h: 3.25rem;
+  --sidebar-w: 16.5rem;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 1rem/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+.quarto-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--sidebar-border);
+  height: var(--header-h);
+}
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 0 1rem;
+  max-width: 100%;
+}
+.quarto-btn-toggle {
+  border: 1px solid var(--sidebar-border);
+  background: var(--sidebar-bg);
+  border-radius: 0.375rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+.toggle-icon {
+  display: block;
+  width: 1.1rem;
+  height: 0.85rem;
+  margin: 0 auto;
+  background: linear-gradient(var(--fg) 0 0) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--fg) 0 0) 0 50% / 100% 2px no-repeat,
+    linear-gradient(var(--fg) 0 0) 0 100% / 100% 2px no-repeat;
+  opacity: 0.75;
+}
+.quarto-page-breadcrumbs { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  gap: 0.35rem;
+}
+.breadcrumb-item + .breadcrumb-item::before {
+  content: "/";
+  padding-right: 0.35rem;
+  color: var(--muted);
+}
+.breadcrumb-item.active { color: var(--fg); font-weight: 500; }
+.header-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+.search-label { color: var(--muted); white-space: nowrap; }
+.header-search input {
+  font: inherit;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 0.375rem;
+  min-width: 14rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+#quarto-content {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  padding-top: var(--header-h);
+  min-height: 100vh;
+}
+#quarto-content.sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+#quarto-content.sidebar-collapsed #quarto-sidebar {
+  visibility: hidden;
+  overflow: hidden;
+}
+#quarto-sidebar {
+  position: sticky;
+  top: var(--header-h);
+  align-self: start;
+  height: calc(100vh - var(--header-h));
+  overflow: auto;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border);
+  padding: 1rem 0.75rem 2rem;
+}
+.sidebar-header { padding: 0 0.5rem 0.75rem; border-bottom: 1px solid var(--sidebar-border); margin-bottom: 0.75rem; }
+.sidebar-title { font-weight: 600; font-size: 1.05rem; line-height: 1.3; }
+.sidebar-title a { color: var(--fg); text-decoration: none; }
+.sidebar-title a:hover { color: var(--accent); }
+.sidebar-version { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.sidebar-section-heading {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0.5rem 0.5rem;
+  font-weight: 600;
+}
+.sidebar-menu { display: block; }
+#tree ul { list-style: none; margin: 0; padding: 0; }
+#tree .docli-caret, #tree .docli-cmd {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+#tree .docli-caret {
+  width: 1rem;
+  height: 1.5rem;
+  padding: 0;
+  color: var(--muted);
+  vertical-align: middle;
+}
+#tree .docli-caret::before {
+  content: "\25B6";
+  display: inline-block;
+  font-size: 0.55rem;
+  transition: transform 0.15s ease;
+}
+#tree .node.open > .docli-caret::before { transform: rotate(90deg); }
+#tree .node.leaf > .docli-caret { visibility: hidden; }
+#tree .docli-cmd {
+  display: inline-flex;
+  align-items: center;
+  width: calc(100% - 1.1rem);
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.375rem;
+  color: var(--fg);
+}
+#tree .docli-cmd:hover { background: rgba(39, 128, 227, 0.08); color: var(--accent-hover); }
+#tree .docli-cmd[aria-current="true"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+#tree .children {
+  margin-left: 0.65rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--sidebar-border);
+}
+#tree .children[hidden] { display: none; }
+#tree .hidden { display: none; }
+#docli-search-status { font-size: 0.85rem; color: var(--muted); padding: 0 0.5rem; }
+.content {
+  padding: 1.75rem 2.5rem 3rem;
+  max-width: 52rem;
+}
+.quarto-body .card {
+  margin-bottom: 1.75rem;
+}
+.quarto-body .card:first-child {
+  border-bottom: 1px solid var(--sidebar-border);
+  padding-bottom: 1.25rem;
+}
+.quarto-body .card h2 {
+  font: 1.75rem/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}
+.quarto-body .card h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.5rem;
+  color: var(--fg);
+}
+.quarto-body .card p { margin: 0.5rem 0; line-height: 1.65; }
+pre.usage {
+  background: var(--code-bg);
+  border: 1px solid var(--sidebar-border);
+  border-left: 4px solid var(--accent);
+  padding: 0.85rem 1rem;
+  border-radius: 0.375rem;
+  overflow-x: auto;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+th, td {
+  border: 1px solid var(--sidebar-border);
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--sidebar-bg);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.meta, #docli-status { color: var(--muted); font-size: 0.9rem; }
+code { font-size: 0.88em; }
+@media (max-width: 900px) {
+  #quarto-content { grid-template-columns: minmax(0, 1fr); }
+  #quarto-sidebar {
+    position: fixed;
+    left: 0;
+    top: var(--header-h);
+    width: min(var(--sidebar-w), 88vw);
+    z-index: 900;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
+  }
+  #quarto-content.sidebar-collapsed #quarto-sidebar { transform: translateX(-110%); visibility: visible; }
+  .content { padding: 1.25rem 1rem 2rem; }
+  .header-search input { min-width: 0; width: 8rem; }
+}
+
+@media screen and (max-width:760px) {
+  .docli-argument-table, .docli-argument-table tbody, .docli-argument-table tr, .docli-argument-table td,
+  .docli-section-table, .docli-section-table tbody, .docli-section-table tr, .docli-section-table td { display:block; }
+  .docli-argument-table thead, .docli-section-table thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .docli-argument-table tbody tr, .docli-section-table tbody tr { margin-bottom:1rem; }
+  .docli-argument-table tbody td, .docli-section-table tbody td { overflow-wrap:anywhere; }
+  .docli-argument-table tbody td::before, .docli-section-table tbody td::before { display:block; font-weight:600; }
+  .docli-argument-table tbody td:nth-child(1)::before { content:"Name"; }
+  .docli-argument-table tbody td:nth-child(2)::before { content:"Short"; }
+  .docli-argument-table tbody td:nth-child(3)::before { content:"Value"; }
+  .docli-argument-table tbody td:nth-child(4)::before { content:"Required"; }
+  .docli-argument-table tbody td:nth-child(5)::before { content:"Default"; }
+  .docli-argument-table tbody td:nth-child(6)::before { content:"Choices"; }
+  .docli-argument-table tbody td:nth-child(7)::before { content:"Description"; }
+  .docli-section-table tbody td::before { content:attr(data-label); }
+}
+
+@media print {
+  .docli-argument-table, .docli-section-table { display:table; width:100%; }
+  .docli-argument-table tbody, .docli-section-table tbody { display:table-row-group; }
+  .docli-argument-table tr, .docli-section-table tr { display:table-row; }
+  .docli-argument-table td, .docli-section-table td { display:table-cell; }
+  .docli-argument-table td::before, .docli-section-table td::before { display:none; content:none; }
+}
+</style>
+</head>
+<body class="nav-sidebar docked quarto-light">
+<header id="quarto-header" class="quarto-header">
+  <nav class="quarto-secondary-nav" aria-label="Page header">
+    <div class="header-inner">
+      <button type="button" id="sidebar-toggle" class="quarto-btn-toggle" aria-label="Toggle sidebar navigation" aria-controls="quarto-sidebar" aria-expanded="true">
+        <span class="toggle-icon" aria-hidden="true"></span>
+      </button>
+      <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb">
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item"><span>demo</span></li>
+          <li class="breadcrumb-item active" aria-current="page">CLI Reference</li>
+        </ol>
+      </nav>
+      <label class="header-search quarto-search">
+        <span class="search-label">Search</span>
+        <input id="search" type="search" autocomplete="off" placeholder="commands and options">
+      </label>
+    </div>
+  </nav>
+</header>
+<div id="quarto-content" class="quarto-container page-layout-article">
+  <nav id="quarto-sidebar" class="sidebar sidebar-navigation docked" aria-label="Command tree">
+    <div class="sidebar-header">
+      <div class="sidebar-title">
+        <a href="#">demo</a>
+      </div>
+      <p class="sidebar-version">Version 1.0.0</p>
+    </div>
+    <div class="sidebar-menu-container">
+      <p class="sidebar-section-heading">Commands</p>
+      <nav id="tree" class="sidebar-menu"><ul><li class="node open" data-anchor="demo"><button type="button" class="docli-caret" aria-expanded="true"></button><button type="button" class="docli-cmd" data-anchor="demo">demo</button><ul class="children"><li class="node open" data-anchor="demo-run"><button type="button" class="docli-caret" aria-expanded="true"></button><button type="button" class="docli-cmd" data-anchor="demo-run">run</button><ul class="children"><li class="node leaf" data-anchor="demo-run-once"><button type="button" class="docli-caret" aria-expanded="false"></button><button type="button" class="docli-cmd" data-anchor="demo-run-once">once</button></li></ul></li><li class="node leaf" data-anchor="demo-check"><button type="button" class="docli-caret" aria-expanded="false"></button><button type="button" class="docli-cmd" data-anchor="demo-check">check</button></li></ul></li></ul></nav>
+    </div>
+  </nav>
+  <main class="content" id="quarto-document-content">
+    <article id="detail" class="quarto-body" aria-live="polite"></article>
+  </main>
+</div>
+<script id="docli-data" type="application/json">{"name":"demo","version":"1.0.0","description":"A tiny example CLI","long_description":"A slightly longer description of the demo tool that spans a sentence.","epilogue":"See the full docs for more detail.","usage":"demo [OPTIONS] <COMMAND>","options":[{"name":"verbose","long":"--verbose","short":"-v","help":"Increase verbosity","long_help":"","value_name":null,"required":false,"default_value":null,"choices":[],"min_values":null,"max_values":null},{"name":"output","long":"--output","short":"-o","help":"Write output to PATH","long_help":"","value_name":"PATH","required":false,"default_value":null,"choices":["json","yaml"],"min_values":null,"max_values":null}],"arguments":[{"name":"config","help":"Path to the config file","required":false,"default_value":null,"choices":[]}],"subcommands":[{"name":"run","version":null,"description":"Run the thing","long_description":"","epilogue":"","usage":"demo run [OPTIONS]","options":[{"name":"dry-run","long":"--dry-run","short":null,"help":"Do not execute","long_help":"","value_name":null,"required":false,"default_value":"false","choices":[],"min_values":null,"max_values":null}],"arguments":[],"subcommands":[{"name":"once","version":null,"description":"Run exactly once","long_description":"","epilogue":"","usage":"demo run once","options":[],"arguments":[],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}},{"name":"check","version":null,"description":"Check the config","long_description":"","epilogue":"","usage":"demo check <CONFIG>","options":[],"arguments":[{"name":"config","help":"Config to check","required":true,"default_value":null,"choices":[]}],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}</script>
+<script id="docli-search" type="application/json">[{"anchor":"demo","ancestors":[],"terms":["demo","verbose","--verbose","-v","output","--output","-o","config"]},{"anchor":"demo-run","ancestors":["demo"],"terms":["run","dry-run","--dry-run"]},{"anchor":"demo-run-once","ancestors":["demo","demo-run"],"terms":["once"]},{"anchor":"demo-check","ancestors":["demo"],"terms":["check","config"]}]</script>
+<script>
+
+(() => {
+  "use strict";
+  const treeEl = document.getElementById("tree");
+  const detailEl = document.getElementById("detail");
+  const searchEl = document.getElementById("search");
+  const layoutEl = document.getElementById("quarto-content");
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+
+  if (sidebarToggle && layoutEl) {
+    sidebarToggle.addEventListener("click", () => {
+      const collapsed = layoutEl.classList.toggle("sidebar-collapsed");
+      sidebarToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    });
+  }
+
+  function report(message) {
+    if (!detailEl) return;
+    detailEl.replaceChildren();
+    const note = document.createElement("p");
+    note.id = "docli-status";
+    note.textContent = message;
+    detailEl.append(note);
+  }
+
+  let data;
+  let searchIndex;
+  try {
+    const dataNode = document.getElementById("docli-data");
+    const searchNode = document.getElementById("docli-search");
+    if (!dataNode || !searchNode) {
+      throw new Error("embedded JSON is missing");
+    }
+    data = JSON.parse(dataNode.textContent);
+    searchIndex = JSON.parse(searchNode.textContent);
+    if (data === null || typeof data !== "object" || Array.isArray(data) || !Array.isArray(searchIndex)) {
+      throw new Error("embedded JSON is invalid");
+    }
+  } catch (err) {
+    const why = err && err.message ? err.message : "invalid JSON";
+    report("Could not read this page's command data. " + why);
+    return;
+  }
+
+  const all = [];
+  const usedAnchors = new Set();
+
+  function slug(value) {
+    let out = "";
+    let pendingDash = false;
+    for (const ch of value) {
+      const code = ch.charCodeAt(0);
+      const isAsciiAlnum =
+        (code >= 48 && code <= 57) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122);
+      if (isAsciiAlnum) {
+        if (pendingDash) {
+          out += "-";
+          pendingDash = false;
+        }
+        out += ch.toLowerCase();
+      } else if (out.length) {
+        pendingDash = true;
+      }
+    }
+    return out;
+  }
+
+  function uniqueAnchor(base) {
+    if (!usedAnchors.has(base)) {
+      usedAnchors.add(base);
+      return base;
+    }
+    let suffix = 2;
+    let candidate = base + "-" + suffix;
+    while (usedAnchors.has(candidate)) {
+      suffix += 1;
+      candidate = base + "-" + suffix;
+    }
+    usedAnchors.add(candidate);
+    return candidate;
+  }
+
+  function flatten(node, path) {
+    const full = path.concat(node.name);
+    node.anchor = uniqueAnchor(slug(full.join(" ")));
+    all.push(node);
+    (node.subcommands || []).forEach((child) => flatten(child, full));
+  }
+  flatten(data, []);
+
+  function el(tag, text) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function appendReservedSections(node, target) {
+    const sections = node.sections || {};
+    const definitions = [
+      { key: "environment", title: "Environment", columns: [["Name", "name"], ["Description", "description"], ["Option", "option"]] },
+      { key: "exit_codes", title: "Exit codes", columns: [["Code", "code"], ["Meaning", "meaning"]] },
+      { key: "error_codes", title: "Error codes", columns: [["Code", "code"], ["Meaning", "meaning"], ["Exit code", "exit_code"]] },
+    ];
+
+    definitions.forEach((definition) => {
+      const items = sections[definition.key] || [];
+      if (!Array.isArray(items) || items.length === 0) return;
+      const card = el("section");
+      card.className = "card docli-reserved-section";
+      card.dataset.section = definition.key;
+      card.append(el("h3", definition.title));
+      const table = el("table");
+      table.className = "docli-section-table";
+      table.setAttribute("aria-label", definition.title);
+      const head = el("thead");
+      const header = el("tr");
+      definition.columns.forEach(([label]) => header.append(el("th", label)));
+      head.append(header);
+      table.append(head);
+      const body = el("tbody");
+      items.forEach((item) => {
+        const row = el("tr");
+        definition.columns.forEach(([label, field]) => {
+          const cell = el("td", item[field] == null ? "" : String(item[field]));
+          cell.dataset.label = label;
+          row.append(cell);
+        });
+        body.append(row);
+      });
+      table.append(body);
+      card.append(table);
+      target.append(card);
+    });
+  }
+
+  function show(node, notice) {
+    if (!notice && location.hash.slice(1) !== node.anchor) {
+      location.hash = node.anchor;
+    }
+    detailEl.replaceChildren();
+    if (notice) {
+      const note = el("p", notice);
+      note.id = "docli-status";
+      note.className = "meta";
+      detailEl.append(note);
+    }
+    const head = el("section");
+    head.className = "card quarto-title-block";
+    head.append(el("h2", node.name));
+    const desc = node.long_description || node.description;
+    if (desc) head.append(el("p", desc));
+    if (node.usage) {
+      const usage = el("pre", node.usage);
+      usage.className = "usage";
+      head.append(el("h3", "Usage"), usage);
+    }
+    detailEl.append(head);
+    const opts = node.options || [];
+    const args = node.arguments || [];
+    if (opts.length || args.length) {
+      const sec = el("section");
+      sec.className = "card";
+      sec.append(el("h3", "Arguments & options"));
+      const table = el("table");
+      table.className = "docli-argument-table";
+      const header = el("tr");
+      ["Name", "Short", "Value", "Required", "Default", "Choices", "Description"].forEach((label) => {
+        header.append(el("th", label));
+      });
+      const thead = el("thead");
+      thead.append(header);
+      table.append(thead);
+      const body = el("tbody");
+      args.forEach((arg) => {
+        const row = el("tr");
+        row.id = arg.name;
+        row.append(
+          el("td", arg.name),
+          el("td", ""),
+          el("td", ""),
+          el("td", arg.required ? "yes" : "no"),
+          el("td", arg.default_value || ""),
+          el("td", (arg.choices || []).join(", ")),
+          el("td", arg.help || "")
+        );
+        body.append(row);
+      });
+      opts.forEach((option) => {
+        const row = el("tr");
+        row.id = option.name;
+        row.append(
+          el("td", option.long || option.name || ""),
+          el("td", option.short || ""),
+          el("td", option.value_name || ""),
+          el("td", option.required ? "yes" : "no"),
+          el("td", option.default_value || ""),
+          el("td", (option.choices || []).join(", ")),
+          el("td", option.long_help || option.help || "")
+        );
+        body.append(row);
+      });
+      table.append(body);
+      sec.append(table);
+      detailEl.append(sec);
+    }
+    appendReservedSections(node, detailEl);
+    if (node.epilogue) {
+      const notes = el("section");
+      notes.className = "card";
+      notes.append(el("h3", "Notes"), el("p", node.epilogue));
+      detailEl.append(notes);
+    }
+  }
+
+  function buildTree(node) {
+    const hasKids = Array.isArray(node.subcommands) && node.subcommands.length > 0;
+    const li = el("li");
+    li.className = hasKids ? "node open sidebar-item" : "node leaf sidebar-item";
+    li.dataset.anchor = node.anchor;
+    const caret = el("button");
+    caret.type = "button";
+    caret.className = "docli-caret";
+    caret.setAttribute("aria-expanded", hasKids ? "true" : "false");
+    caret.addEventListener("click", () => {
+      const kids = li.querySelector(":scope > .children");
+      if (!kids) return;
+      const open = li.classList.toggle("open");
+      caret.setAttribute("aria-expanded", open ? "true" : "false");
+      kids.hidden = !open;
+    });
+    const cmd = el("button", node.name);
+    cmd.type = "button";
+    cmd.className = "docli-cmd sidebar-link";
+    cmd.dataset.anchor = node.anchor;
+    cmd.addEventListener("click", () => select(node));
+    li.append(caret, cmd);
+    if (hasKids) {
+      const ul = el("ul");
+      ul.className = "children";
+      node.subcommands.forEach((child) => ul.append(buildTree(child)));
+      li.append(ul);
+    }
+    return li;
+  }
+
+  function select(node, notice) {
+    document.querySelectorAll("#tree .docli-cmd").forEach((button) => {
+      button.setAttribute("aria-current", String(button.dataset.anchor === node.anchor));
+    });
+    show(node, notice);
+  }
+
+  function routeFromHash() {
+    const anchor = location.hash.slice(1);
+    if (anchor === "") {
+      select(data);
+      return;
+    }
+    const node = all.find((item) => item.anchor === anchor);
+    if (!node) {
+      select(data, "No command matches this link.");
+      return;
+    }
+    select(node);
+  }
+
+  function matchingAnchors(query) {
+    const q = query.toLowerCase();
+    if (q === "") return null;
+    const hits = new Set();
+    for (const entry of searchIndex) {
+      const matched = (entry.terms || []).some((term) => {
+        const value = String(term).toLowerCase();
+        if (value === "") return false;
+        return value.includes(q) || q.includes(value);
+      });
+      if (matched) {
+        hits.add(entry.anchor);
+        (entry.ancestors || []).forEach((ancestor) => hits.add(ancestor));
+      }
+    }
+    return hits;
+  }
+
+  function applySearch() {
+    const hits = matchingAnchors(searchEl.value);
+    document.querySelectorAll("#tree li.node").forEach((li) => {
+      const visible = hits === null || hits.has(li.dataset.anchor);
+      li.classList.toggle("hidden", !visible);
+      if (hits === null || !visible) return;
+      const kids = li.querySelector(":scope > .children");
+      if (!kids) return;
+      li.classList.add("open");
+      const caret = li.querySelector(":scope > .docli-caret");
+      if (caret) caret.setAttribute("aria-expanded", "true");
+      kids.hidden = false;
+    });
+    let status = document.getElementById("docli-search-status");
+    if (hits !== null && hits.size === 0) {
+      if (!status) {
+        status = el("p", "No matching commands.");
+        status.id = "docli-search-status";
+        status.className = "meta";
+        treeEl.before(status);
+      } else {
+        status.textContent = "No matching commands.";
+      }
+    } else if (status) {
+      status.remove();
+    }
+  }
+
+  treeEl.replaceChildren();
+  const root = el("ul");
+  root.className = "sidebar-menu-list";
+  root.append(buildTree(data));
+  treeEl.append(root);
+  searchEl.addEventListener("input", applySearch);
+  window.addEventListener("hashchange", routeFromHash);
+  routeFromHash();
+})();
+
+</script>
+</body>
+</html>

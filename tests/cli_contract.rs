@@ -439,7 +439,14 @@ fn ops_generate_writes_index_html_in_tmp() {
     let tmp = dir.join("tmp");
 
     let envelope = generate(GenerateRequest {
-        input: InputSource::File(model),
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
+        inputs: vec![InputSource::File(model)],
+        index_name: None,
+        index_title: None,
+        no_index: false,
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,
@@ -749,7 +756,8 @@ fn generate_rejects_input_file_with_dotnet_project() {
         "DOCLI.USAGE",
     );
     assert_suggested_action_contains(&error, &["--input", "--dotnet-project"]);
-    assert_eq!(error["details"]["cause"], error["suggested_action"]);
+    let cause = error["details"]["cause"].as_str().unwrap();
+    assert!(cause.contains("foo.json") && cause.contains("bar.csproj"));
 }
 
 #[test]

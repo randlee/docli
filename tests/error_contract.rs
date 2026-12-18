@@ -1086,3 +1086,54 @@ fn install_fake_docli_dotnet(dir: &std::path::Path) {
         );
     }
 }
+
+#[test]
+fn docli_show_index_reports_missing_pages_and_rejects_invalid_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = dir.path().join("index.html");
+    fs::write(dir.path().join("present.html"), "present").unwrap();
+    fs::write(&index, r#"<script id="docli-site" type="application/json">{"pages":[{"file":"present.html"},{"file":"missing.html"}]}</script>"#).unwrap();
+    let output = run(
+        &mut docli_bin(),
+        &["show", "--html", dir.path().to_str().unwrap(), "--json"],
+    );
+    let envelope = parse_envelope(&output.stdout);
+    let error = assert_failure(
+        output.status.code(),
+        &envelope,
+        3,
+        "not_found",
+        "DOCLI.OUTPUT_NOT_FOUND",
+    );
+    let artifacts = error["details"]["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 3);
+    assert_eq!(artifacts[0]["exists"], true);
+    assert_eq!(artifacts[1]["exists"], true);
+    assert_eq!(artifacts[2]["exists"], false);
+    assert!(artifacts[2]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("missing.html"));
+    for payload in ["invalid json", r#"{"pages":[{"file":"../escape.html"}]}"#] {
+        fs::write(
+            &index,
+            format!("<script id=\"docli-site\">{payload}</script>"),
+        )
+        .unwrap();
+        let output = run(
+            &mut docli_bin(),
+            &["show", "--html", dir.path().to_str().unwrap(), "--json"],
+        );
+        let envelope = parse_envelope(&output.stdout);
+        let error = assert_failure(output.status.code(), &envelope, 4, "dependency", "DOCLI.IO");
+        assert!(error["message"]
+            .as_str()
+            .unwrap()
+            .contains("invalid site manifest"));
+        assert!(error["suggested_action"]
+            .as_str()
+            .unwrap()
+            .contains("Regenerate"));
+        assert!(!error["details"]["cause"].as_str().unwrap().is_empty());
+    }
+}

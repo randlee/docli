@@ -44,10 +44,18 @@ pub struct SearchEntry {
 /// Ok::<(), serde_json::Error>(())
 /// ```
 pub fn search_index(model: &CliModel) -> Vec<SearchEntry> {
+    search_index_with_reserved(model, false)
+}
+
+pub(crate) fn search_index_with_reserved(model: &CliModel, reserve: bool) -> Vec<SearchEntry> {
     let mut index = Vec::new();
     let mut names = Vec::new();
     let mut ancestors = Vec::new();
-    let mut used = BTreeSet::new();
+    let mut used = if reserve {
+        reserved_anchors()
+    } else {
+        BTreeSet::new()
+    };
     walk(model, &mut names, &mut ancestors, &mut index, &mut used);
     index
 }
@@ -89,6 +97,31 @@ pub fn matching_anchors(index: &[SearchEntry], query: &str) -> BTreeSet<String> 
     hits
 }
 
+/// DOM ids owned by bundled pack templates and their app scripts.
+pub(crate) const RESERVED_ANCHORS: &[&str] = &[
+    "cli-doc-option-card",
+    "detail",
+    "docli-cli-doc-pack",
+    "docli-data",
+    "docli-default-pack",
+    "docli-fancytree-nav-pack",
+    "docli-quarto-docs-pack",
+    "docli-search",
+    "docli-search-status",
+    "docli-status",
+    "quarto-content",
+    "quarto-document-content",
+    "quarto-header",
+    "quarto-sidebar",
+    "search",
+    "sidebar-toggle",
+    "tree",
+];
+
+pub(crate) fn reserved_anchors() -> BTreeSet<String> {
+    RESERVED_ANCHORS.iter().map(|id| (*id).to_owned()).collect()
+}
+
 /// Slash-free slug for the command path `names`.
 ///
 /// Joins `names` with one space, lowercases, collapses every
@@ -115,7 +148,7 @@ pub(crate) fn unique_anchor(base: &str, used: &mut BTreeSet<String>) -> String {
     }
 }
 
-fn slug(value: &str) -> String {
+pub(crate) fn slug(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut pending_dash = false;
     for ch in value.chars() {

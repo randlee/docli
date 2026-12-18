@@ -116,10 +116,33 @@ The default `--html` directory is `site/cli` (`REQ-DOCLI-HTML-006`,
 `REQ-DOCLI-CLI-005`). Omitting `--html` writes `site/cli/index.html`. HTML is
 not written to stdout. With no `--markdown`, no Markdown file is written.
 
+Repeat `--input` to render multiple models in input order, for example
+`docli generate --input alpha.json --input beta.json --html site/cli --json`.
+Multiple inputs write flat `<slug>.html` pages and an `index.html` page with
+static cards and subcommand links. Use `--index-name FILE_NAME` and
+`--index-title TEXT` to customize the index, or `--no-index` to omit it.
+`docli show --html site/cli [--index-name FILE_NAME] --json` reads the index
+and reports current sizes and hashes for it and its pages. The JSON response
+lists ordered `pages`, an `index` record, and `outputs`. One model still writes
+`index.html` and retains its original response. Use `-` for stdin at most once.
+Duplicate names or page slugs, collisions with the selected index, empty slugs,
+and Markdown with multiple inputs are rejected before writing. Preview follows
+the same layout.
+
+For one model, `--html-file out/reference.html` writes exactly that file;
+`docli show --html-file out/reference.html --json` reports its size and hash.
+`--html-file` cannot be combined with `--html`, `--preview`, or multiple inputs.
+
+Use `--up-href URL` and `--up-label TEXT` to configure the page header link,
+or `--no-up-link` to hide it. Relative references and `http`, `https`, and
+`mailto` URLs are accepted. Multi-input pages link to the index by default;
+with `--no-index` they link to `../` with the label `Documentation`.
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
 export file under the system temp directory is removed when `generate` finishes.
+`--dotnet-project` is mutually exclusive with any `--input`.
 
 ## HTML templates
 

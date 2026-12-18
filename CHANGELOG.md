@@ -12,6 +12,18 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- The clap adapter retains user arguments whose ids are `help` or `version`
+  when they are not help/version actions, and omits hidden arguments.
+
+- Single-input generation supports an exact `--html-file` path and `show`
+  can inspect that file. `--up-href`, `--up-label`, and `--no-up-link`
+  configure the header link; multi-input pages link to their index by default.
+
+- `generate --input` may be repeated to render multiple flat slug-named HTML
+  pages and a static index; the JSON response includes ordered `pages`, `index`,
+  and `outputs`. `show` reads the index and hashes its pages. `GenerateRequest.input` becomes `inputs`,
+  and .NET projects are represented by `InputSource::DotnetProject`.
+
 - Rendered Environment, Exit codes, and Error codes tables in all four HTML
   packs and Markdown, with section-aware mobile labels, escaped cells, and
   searchable reserved values. The built-in `docli` model now derives its error
