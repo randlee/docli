@@ -49,6 +49,15 @@ fn strip_embedded_json(html: &str) -> String {
 }
 
 fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_kind: &str) {
+    assert_invalid_model_json_key(input_json, expected_path, expected_kind, "sections");
+}
+
+fn assert_invalid_model_json_key(
+    input_json: &str,
+    expected_path: &[&str],
+    expected_kind: &str,
+    key: &str,
+) {
     let dir = tempfile::tempdir().expect("tempdir");
     let input = dir.path().join("model.json");
     let output_dir = dir.path().join("generated");
@@ -76,7 +85,7 @@ fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_
     assert!(envelope["error"]["details"]["message"]
         .as_str()
         .expect("issue message")
-        .contains("sections"));
+        .contains(key));
     assert!(
         !output_dir.exists(),
         "invalid model created output directory {}",
@@ -181,6 +190,18 @@ fn pre_phase_e_reserved_key_conflict_is_invalid() {
         r#"{"name":"compat","sections":null}"#,
         &["compat"],
         "invalid_shape",
+    );
+    assert_invalid_model_json_key(
+        &read_repo_file("fixtures/compat/pre-phase-e-see-also-wrong-shape.model.json"),
+        &["compat"],
+        "invalid_shape",
+        "see_also",
+    );
+    assert_invalid_model_json_key(
+        &read_repo_file("fixtures/compat/pre-phase-e-see-also-nested-wrong-shape.model.json"),
+        &["compat", "run"],
+        "invalid_shape",
+        "see_also",
     );
     assert_invalid_model_json(
         &read_repo_file("fixtures/compat/pre-phase-e-sections-semantic-invalid.model.json"),
@@ -380,7 +401,19 @@ fn see_also_unknown_keys_round_trip() {
     });
     let model: CliModel = serde_json::from_value(source.clone()).expect("deserialize see_also");
     let encoded = serde_json::to_value(&model).expect("serialize model");
-    assert_eq!(encoded["see_also"][0], source["see_also"][0]);
+    assert_eq!(
+        encoded["see_also"][0],
+        json!({
+            "cli": "demo",
+            "command": ["run"],
+            "href": null,
+            "label": "Run",
+            "vendor_link": {"kept": true}
+        })
+    );
+    for key in ["cli", "command", "href", "label", "vendor_link"] {
+        assert!(encoded["see_also"][0].get(key).is_some(), "missing {key}");
+    }
     assert_eq!(model.see_also[0].extra["vendor_link"]["kept"], true);
 }
 

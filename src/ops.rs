@@ -548,10 +548,15 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         } else {
             read_input(source)?
         };
-        if json.trim().is_empty() {
-            return Err(ErrorBody::input_invalid(&label, None));
-        }
         let model = validated_model_from_json(&json).map_err(|error| match error {
+            ModelJsonError::Empty => match source {
+                InputSource::DotnetProject(project) => export_stdout_error(
+                    project,
+                    "docli-dotnet project returned empty stdout",
+                    "export host stdout was empty",
+                ),
+                _ => ErrorBody::input_invalid(&label, None),
+            },
             ModelJsonError::Serde(cause) => match source {
                 InputSource::DotnetProject(project) => export_stdout_error(
                     project,
@@ -818,26 +823,17 @@ fn dotnet_project_stdout(csproj: &Path) -> Result<String, ErrorBody> {
             err.to_string(),
         )
     })?;
-    if stdout.trim().is_empty() {
-        return Err(export_stdout_error(
-            csproj,
-            "docli-dotnet project returned empty stdout",
-            "export host stdout was empty",
-        ));
-    }
     Ok(stdout)
 }
 
 fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
-    if stdout.trim().is_empty() {
-        return Err(export_stdout_error(
+    match validated_model_from_json(stdout) {
+        Ok(_) => Ok(()),
+        Err(ModelJsonError::Empty) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project returned empty stdout",
             "export host stdout was empty",
-        ));
-    }
-    match validated_model_from_json(stdout) {
-        Ok(_) => Ok(()),
+        )),
         Err(ModelJsonError::Serde(cause)) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project stdout is not CliModel JSON",
@@ -854,11 +850,15 @@ fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
 }
 
 enum ModelJsonError {
+    Empty,
     Serde(String),
     Issue(ModelIssue),
 }
 
 fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
+    if json.trim().is_empty() {
+        return Err(ModelJsonError::Empty);
+    }
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
     crate::schema::validate_reserved_shapes(&value).map_err(ModelJsonError::Issue)?;

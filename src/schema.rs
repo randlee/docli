@@ -446,7 +446,7 @@ pub struct SeeAlso {
     #[serde(default)]
     pub command: Vec<String>,
     /// External HTTP(S) URL.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub href: Option<String>,
     /// Display label; defaults to the target path or URL.
     #[serde(default)]
@@ -568,42 +568,124 @@ mod validation_tests {
     #[test]
     fn reserved_section_shape_matrix_rejects_bad_shapes() {
         let invalid_values = [
-            json!({"name":"app","sections":null}),
-            json!({"name":"app","sections":{"environment":{}}}),
-            json!({"name":"app","sections":{"exit_codes":{}}}),
-            json!({"name":"app","sections":{"error_codes":{}}}),
-            json!({"name":"app","sections":{"environment":[null]}}),
-            json!({"name":"app","sections":{"environment":[{}]}}),
-            json!({"name":"app","sections":{"environment":[{"name":1}]}}),
-            json!({"name":"app","sections":{"environment":[{"name":"A","description":null}]}}),
-            json!({"name":"app","sections":{"environment":[{"name":"A","option":1}]}}),
-            json!({"name":"app","sections":{"exit_codes":[false]}}),
-            json!({"name":"app","sections":{"exit_codes":[{"meaning":"ok"}]}}),
-            json!({"name":"app","sections":{"exit_codes":[{"code":1.5,"meaning":"ok"}]}}),
-            json!({"name":"app","sections":{"exit_codes":[{"code":3000000000_i64,"meaning":"too large"}]}}),
-            json!({"name":"app","sections":{"exit_codes":[{"code":0}]}}),
-            json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":false}]}}),
-            json!({"name":"app","sections":{"error_codes":[7]}}),
-            json!({"name":"app","sections":{"error_codes":[{"meaning":"bad"}]}}),
-            json!({"name":"app","sections":{"error_codes":[{"code":7,"meaning":"bad"}]}}),
-            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":null}]}}),
-            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":"2"}]}}),
-            json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":3000000000_i64}]}}),
-            json!({"name":"app","see_also":null}),
-            json!({"name":"app","see_also":{}}),
-            json!({"name":"app","see_also":[null]}),
-            json!({"name":"app","see_also":[{"resolved_href":"#app"}]}),
-            json!({"name":"app","see_also":[{"command":[1]}]}),
-            json!({"name":"app","see_also":[{"href":1}]}),
+            (json!({"name":"app","sections":null}), "sections"),
+            (
+                json!({"name":"app","sections":{"environment":{}}}),
+                "sections.environment",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":{}}}),
+                "sections.exit_codes",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":{}}}),
+                "sections.error_codes",
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[null]}}),
+                "sections.environment[0]",
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[{}]}}),
+                "sections.environment[0].name",
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[{"name":1}]}}),
+                "sections.environment[0].name",
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[{"name":"A","description":null}]}}),
+                "sections.environment[0].description",
+            ),
+            (
+                json!({"name":"app","sections":{"environment":[{"name":"A","option":1}]}}),
+                "sections.environment[0].option",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[false]}}),
+                "sections.exit_codes[0]",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"meaning":"ok"}]}}),
+                "sections.exit_codes[0].code",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":1.5,"meaning":"ok"}]}}),
+                "sections.exit_codes[0].code",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":3000000000_i64,"meaning":"too large"}]}}),
+                "sections.exit_codes[0].code",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":0}]}}),
+                "sections.exit_codes[0].meaning",
+            ),
+            (
+                json!({"name":"app","sections":{"exit_codes":[{"code":0,"meaning":false}]}}),
+                "sections.exit_codes[0].meaning",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[7]}}),
+                "sections.error_codes[0]",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"meaning":"bad"}]}}),
+                "sections.error_codes[0].code",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":7,"meaning":"bad"}]}}),
+                "sections.error_codes[0].code",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":null}]}}),
+                "sections.error_codes[0].meaning",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":"2"}]}}),
+                "sections.error_codes[0].exit_code",
+            ),
+            (
+                json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":3000000000_i64}]}}),
+                "sections.error_codes[0].exit_code",
+            ),
         ];
 
-        for value in invalid_values {
+        for (value, expected_key) in invalid_values {
             let issue = validate_reserved_shapes(&value).expect_err("reserved shape is invalid");
             assert_eq!(issue.command_path, ["app"]);
             assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
             assert!(
-                issue.message.contains("sections") || issue.message.contains("see_also"),
-                "{}",
+                issue.message.contains(expected_key),
+                "expected {expected_key} in {}",
+                issue.message
+            );
+        }
+
+        let invalid_see_also = [
+            (json!({"name":"app","see_also":null}), "see_also"),
+            (json!({"name":"app","see_also":{}}), "see_also"),
+            (json!({"name":"app","see_also":[null]}), "see_also[0]"),
+            (
+                json!({"name":"app","see_also":[{"resolved_href":"#app"}]}),
+                "see_also[0].resolved_href",
+            ),
+            (
+                json!({"name":"app","see_also":[{"command":[1]}]}),
+                "see_also[0].command",
+            ),
+            (
+                json!({"name":"app","see_also":[{"href":1}]}),
+                "see_also[0].href",
+            ),
+        ];
+        for (value, expected_key) in invalid_see_also {
+            let issue = validate_reserved_shapes(&value).expect_err("see_also shape is invalid");
+            assert_eq!(issue.command_path, ["app"]);
+            assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
+            assert!(
+                issue.message.contains(expected_key),
+                "expected {expected_key} in {}",
                 issue.message
             );
         }
@@ -664,11 +746,7 @@ mod validation_tests {
             let issue = model.validate().expect_err("section semantics are invalid");
             assert_eq!(issue.command_path, ["app"]);
             assert_eq!(issue.kind, expected_kind);
-            assert!(
-                issue.message.contains("sections") || issue.message.contains("see_also"),
-                "{}",
-                issue.message
-            );
+            assert!(issue.message.contains("sections"), "{}", issue.message);
         }
     }
 

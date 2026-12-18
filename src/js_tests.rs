@@ -37,8 +37,74 @@ fn run_vm_request(request: serde_json::Value) -> Vec<serde_json::Value> {
 
 #[test]
 fn javascript_sections_render() {
+    fn assert_cell(section: &serde_json::Value, label: &str, value: impl ToString) {
+        let expected = serde_json::json!({"label": label, "text": value.to_string()});
+        assert!(section["cells"].as_array().unwrap().contains(&expected));
+    }
+
+    fn assert_rendered(output: &[serde_json::Value], cases: &[CliModel]) {
+        assert_eq!(output.len(), cases.len() * 4);
+        for result in output {
+            let model_index = result["modelIndex"].as_u64().unwrap() as usize;
+            let model = &cases[model_index];
+            let sections = result["sections"].as_array().expect("section panels");
+            for (key, title, has_rows) in [
+                (
+                    "environment",
+                    "Environment",
+                    !model.sections.environment.is_empty(),
+                ),
+                (
+                    "exit_codes",
+                    "Exit codes",
+                    !model.sections.exit_codes.is_empty(),
+                ),
+                (
+                    "error_codes",
+                    "Error codes",
+                    !model.sections.error_codes.is_empty(),
+                ),
+            ] {
+                let section = sections.iter().find(|section| section["section"] == key);
+                assert_eq!(section.is_some(), has_rows, "{}: {key}", result["path"]);
+                if let Some(section) = section {
+                    assert!(section["aria"].as_array().unwrap().contains(&title.into()));
+                    match key {
+                        "environment" => {
+                            for row in &model.sections.environment {
+                                assert_cell(section, "Name", &row.name);
+                                assert_cell(section, "Description", &row.description);
+                                assert_cell(section, "Option", row.option.as_deref().unwrap_or(""));
+                            }
+                        }
+                        "exit_codes" => {
+                            for row in &model.sections.exit_codes {
+                                assert_cell(section, "Code", row.code);
+                                assert_cell(section, "Meaning", &row.meaning);
+                            }
+                        }
+                        "error_codes" => {
+                            for row in &model.sections.error_codes {
+                                assert_cell(section, "Code", &row.code);
+                                assert_cell(section, "Meaning", &row.meaning);
+                                assert_cell(
+                                    section,
+                                    "Exit code",
+                                    row.exit_code
+                                        .map_or_else(String::new, |value| value.to_string()),
+                                );
+                            }
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+        }
+    }
+
+    let cases = models();
     let output = run_vm(false, true);
-    assert_eq!(output.len(), models().len() * 4);
+    assert_rendered(&output, &cases);
     let single_paths = [
         "templates/html/default/single-script.js",
         "templates/html/cli-doc/single-script.js",
@@ -46,38 +112,11 @@ fn javascript_sections_render() {
         "templates/html/fancytree-nav/docli-app.js",
     ];
     let single_output = run_vm_request(serde_json::json!({
-        "models": models(),
+        "models": cases,
         "reserve": false,
         "paths": single_paths
     }));
-    assert_eq!(single_output.len(), models().len() * 4);
-    for result in output
-        .into_iter()
-        .take(4)
-        .chain(single_output.into_iter().take(4))
-    {
-        let sections = result["sections"].as_array().expect("section panels");
-        for (key, label, title, value) in [
-            ("environment", "Name", "Environment", "DEMO_CONFIG"),
-            ("exit_codes", "Code", "Exit codes", "7"),
-            ("error_codes", "Code", "Error codes", "DEMO.FAIL"),
-        ] {
-            let section = sections
-                .iter()
-                .find(|section| section["section"] == key)
-                .unwrap_or_else(|| panic!("{} omitted {key}", result["path"]));
-            assert!(section["labels"]
-                .as_array()
-                .unwrap()
-                .contains(&label.into()));
-            assert!(section["aria"].as_array().unwrap().contains(&title.into()));
-            assert!(
-                section["text"].as_str().unwrap().contains(value),
-                "{} omitted {value} from {key}",
-                result["path"]
-            );
-        }
-    }
+    assert_rendered(&single_output, &models());
 }
 
 #[test]
@@ -86,7 +125,7 @@ fn javascript_see_also_panel() {
     let temp = tempfile::tempdir().unwrap();
     let input = temp.path().join("model.json");
     let output = temp.path().join("html");
-    let json = r##"{"name":"demo","sections":{"environment":[{"name":"DEMO_CONFIG"}],"exit_codes":[{"code":7,"meaning":"partial"}],"error_codes":[{"code":"DEMO.FAIL","meaning":"failure","exit_code":2}]},"subcommands":[{"name":"run"}],"see_also":[{"cli":"demo","command":["run"]},{"cli":"demo"},{"href":"https://example.test/guide","label":"</script><img src=x onerror=alert(1)>"},{"cli":"other","command":["install"]}]}"##;
+    let json = r##"{"name":"demo","sections":{"environment":[{"name":"DEMO_CONFIG"}],"exit_codes":[{"code":7,"meaning":"partial"}],"error_codes":[{"code":"DEMO.FAIL","meaning":"failure","exit_code":2}]},"subcommands":[{"name":"run"}],"see_also":[{"cli":"demo","command":["run"]},{"cli":"demo"},{"href":"https://example.test/guide","label":"</script><img src=x onerror=alert(1)>"},{"cli":"other","command":["install"]},{"href":"https://example.test/no-label"}]}"##;
     std::fs::write(&input, json).unwrap();
     let generated = generate(GenerateRequest {
         html_file: None,
@@ -157,7 +196,8 @@ fn javascript_see_also_panel() {
                 {"text":"demo run", "href":"#demo-run"},
                 {"text":"demo", "href":"#demo"},
                 {"text":"</script><img src=x onerror=alert(1)>", "href":"https://example.test/guide"},
-                {"text":"other install", "href":null}
+                {"text":"other install", "href":null},
+                {"text":"https://example.test/no-label", "href":"https://example.test/no-label"}
             ]),
             "{}",
             result["path"]

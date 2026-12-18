@@ -3,7 +3,7 @@ const surface = Object.freeze({
   document: ["getElementById", "createElement", "querySelectorAll"],
   element: ["querySelector", "append", "before", "replaceChildren", "remove", "dataset", "hidden", "className", "type", "value", "id", "setAttribute", "getAttribute", "textContent", "classList", "addEventListener"],
   selectors: [":scope > .children", ":scope > .docli-caret", "#tree .docli-cmd", "#tree li.node"],
-  dataset: ["anchor", "section", "label"], attributes: ["aria-label"],
+  dataset: ["anchor", "section", "label"], attributes: ["aria-current", "aria-expanded", "aria-label", "href"],
   classList: ["add", "toggle"], window: ["addEventListener"], events: ["click", "input", "hashchange"],
   jquery: ["fn.fancytree", "ui.fancytree.getTree", "getNodeByKey", "getRootNode", "visit", "key", "parent", "isRootNode", "show", "hide", "setExpanded", "setActive", "makeVisible"]
 });
@@ -20,7 +20,7 @@ function create(model, search) {
     before(node) { if(this.parent){ unwrap(node).parent=this.parent; this.parent.children.splice(this.parent.children.findIndex(x=>unwrap(x)===this),0,node); } }
     replaceChildren(...nodes) { for(const child of this.children)unwrap(child).parent=null; this.children=[]; this.append(...nodes); }
     remove() { if(this.parent){ const i=this.parent.children.findIndex(x=>unwrap(x)===this); if(i>=0)this.parent.children.splice(i,1); this.parent=null; } }
-    setAttribute(name,value) { this.attrs[name]=String(value); }
+    setAttribute(name,value) { if(!surface.attributes.includes(name))throw Error("unsupported attribute: "+name); this.attrs[name]=String(value); }
     getAttribute(name) { return this.attrs[name] ?? null; }
     addEventListener(type,fn) { on(this.token,type,fn); }
     querySelector(selector) { if(!surface.selectors.slice(0,2).includes(selector))throw Error("unsupported selector: "+selector); const cls=selector.split(".").pop(); return this.children.find(x=>x.className.split(/\s+/).includes(cls)) || null; }
@@ -43,6 +43,6 @@ function create(model, search) {
   function activate(anchor) { if(fancyTree) { if(!fancyTree.getNodeByKey(anchor)) throw Error("missing fancy node"); fancyActivate({}, {node: fancyTree.getNodeByKey(anchor)}); } else { const button=document.querySelectorAll("#tree .docli-cmd").find(x=>x.dataset.anchor===anchor); if(!button)throw Error("missing button"); dispatch(unwrap(button).token,"click"); } }
   function drain(){let count=0; while(queue.length){if(++count>100)throw Error("hashchange loop");queue.shift()();}}
   function anchors(){if(fancyTree){const result=[];fancyTree.getRootNode().visit(n=>result.push(n.key));return result;}return document.querySelectorAll("#tree .docli-cmd").map(e=>e.dataset.anchor);}
-  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate,detailText(){return all(detail).map(node=>node.textContent).join(" ");}, sections(){return all(detail).filter(node=>node.dataset.section !== undefined).map(node=>({section:node.dataset.section, text:all(node).map(item=>item.textContent).join(" "), labels:all(node).filter(item=>item.dataset.label !== undefined).map(item=>item.dataset.label), aria:all(node).map(item=>item.getAttribute("aria-label")).filter(Boolean)}));}, seeAlso(){return all(detail).filter(node=>node.dataset.section==="see_also").flatMap(card=>all(card).filter(node=>unwrap(node).tag==="li").map(row=>{const nodes=all(row);const link=nodes.find(node=>unwrap(node).tag==="a");return {text:nodes.map(node=>node.textContent).filter(Boolean).join(" "),href:link?link.getAttribute("href"):null};}));}, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
+  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate,detailText(){return all(detail).map(node=>node.textContent).join(" ");}, sections(){return all(detail).filter(node=>node.dataset.section !== undefined).map(node=>({section:node.dataset.section, text:all(node).map(item=>item.textContent).join(" "), labels:all(node).filter(item=>item.dataset.label !== undefined).map(item=>item.dataset.label), cells:all(node).filter(item=>item.dataset.label !== undefined).map(item=>({label:item.dataset.label,text:item.textContent})), aria:all(node).map(item=>item.getAttribute("aria-label")).filter(Boolean)}));}, seeAlso(){return all(detail).filter(node=>node.dataset.section==="see_also").flatMap(card=>all(card).filter(node=>unwrap(node).tag==="li").map(row=>{const nodes=all(row);const link=nodes.find(node=>unwrap(node).tag==="a");return {text:nodes.map(node=>node.textContent).filter(Boolean).join(" "),href:link?link.getAttribute("href"):null};}));}, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
 }
 module.exports={surface,create};

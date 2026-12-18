@@ -233,6 +233,71 @@ fn sections_semantic_invalid_names_key() {
 }
 
 #[test]
+fn generate_rejects_malformed_see_also_and_invalid_links() {
+    for (label, model, expected_path, expected_kind) in [
+        (
+            "root shape",
+            r#"{"name":"demo","see_also":"wrong"}"#,
+            serde_json::json!(["demo"]),
+            "invalid_shape",
+        ),
+        (
+            "nested shape",
+            r#"{"name":"demo","subcommands":[{"name":"run","see_also":{}}]}"#,
+            serde_json::json!(["demo", "run"]),
+            "invalid_shape",
+        ),
+        (
+            "root link",
+            r#"{"name":"demo","see_also":[{"href":"ftp://example.test/guide"}]}"#,
+            serde_json::json!(["demo"]),
+            "invalid_link",
+        ),
+        (
+            "nested link",
+            r#"{"name":"demo","subcommands":[{"name":"run","see_also":[{}]}]}"#,
+            serde_json::json!(["demo", "run"]),
+            "invalid_link",
+        ),
+    ] {
+        let dir = unique_dir();
+        let input = dir.join("model.json");
+        let html = dir.join("must-not-be-created");
+        fs::write(&input, model).expect("write model");
+        let output = run(
+            &mut docli_bin(),
+            &[
+                "generate",
+                "--input",
+                input.to_str().expect("input path"),
+                "--html",
+                html.to_str().expect("output path"),
+                "--json",
+            ],
+        );
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], expected_path, "{label}");
+        assert_eq!(error["details"]["kind"], expected_kind, "{label}");
+        assert!(
+            error["details"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("see_also"),
+            "{label}: {}",
+            error["details"]["message"]
+        );
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!html.exists(), "{label} validation wrote output");
+    }
+}
+
+#[test]
 fn reserved_shape_invalid_root_and_nested_json_and_human() {
     let dir = unique_dir();
     for (label, json, path) in [
