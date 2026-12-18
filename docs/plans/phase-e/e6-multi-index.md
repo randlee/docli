@@ -1,7 +1,7 @@
 ---
 id: e.6
 title: Multi-CLI index and show
-status: planned
+status: complete
 branch: feature/phase-e-e6-multi-index
 worktree: ../docli-worktrees/feature/phase-e-e6-multi-index
 target: integrate/phase-e

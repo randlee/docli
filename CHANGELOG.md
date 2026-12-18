@@ -1,9 +1,9 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.2.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.3.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.2.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.3.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
@@ -11,6 +11,8 @@ Release and channel checklists for maintainers are in
 [README.sc-publish.md](README.sc-publish.md).
 
 ## [Unreleased]
+
+## [0.3.0] — 2026-12-17
 
 - Resolve `see_also` links across models in the same generation. Unresolved
   links are reported, and `--strict-links` rejects them before writing.

@@ -1,7 +1,7 @@
 ---
 id: e.9b
 title: CLI switcher navigation
-status: planned
+status: complete
 branch: feature/phase-e-e9b-cli-switcher
 worktree: ../docli-worktrees/feature/phase-e-e9b-cli-switcher
 target: integrate/phase-e

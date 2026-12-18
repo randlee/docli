@@ -1,7 +1,7 @@
 ---
 id: e.2
 title: Renderer as an optional default-on cargo feature
-status: planned
+status: complete
 branch: feature/phase-e-e2-render-feature
 worktree: ../docli-worktrees/feature/phase-e-e2-render-feature
 target: integrate/phase-e

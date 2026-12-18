@@ -1,7 +1,7 @@
 ---
 id: e.10
 title: Phase-end QA and close
-status: planned
+status: in progress
 branch: feature/phase-e-e10-phase-close
 worktree: ../docli-worktrees/feature/phase-e-e10-phase-close
 target: integrate/phase-e

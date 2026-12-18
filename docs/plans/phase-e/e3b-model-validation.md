@@ -1,7 +1,7 @@
 ---
 id: e.3b
 title: Sections validation and errors
-status: planned
+status: complete
 branch: feature/phase-e-e3b-model-validation
 worktree: ../docli-worktrees/feature/phase-e-e3b-model-validation
 target: integrate/phase-e

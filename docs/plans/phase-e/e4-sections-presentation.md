@@ -1,7 +1,7 @@
 ---
 id: e.4
 title: Sections presentation and search
-status: planned
+status: complete
 branch: feature/phase-e-e4-sections-presentation
 worktree: ../docli-worktrees/feature/phase-e-e4-sections-presentation
 target: integrate/phase-e

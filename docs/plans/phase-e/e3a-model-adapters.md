@@ -1,7 +1,7 @@
 ---
 id: e.3a
 title: Sections types and adapters
-status: planned
+status: complete
 branch: feature/phase-e-e3a-model-adapters
 worktree: ../docli-worktrees/feature/phase-e-e3a-model-adapters
 target: integrate/phase-e

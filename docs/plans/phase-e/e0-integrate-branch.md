@@ -1,7 +1,7 @@
 ---
 id: e.0
 title: integrate/phase-e branch bootstrap
-status: planned
+status: complete
 branch: integrate/phase-e
 worktree: ../docli-worktrees/integrate/phase-e
 target: develop
