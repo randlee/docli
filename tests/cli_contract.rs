@@ -439,6 +439,7 @@ fn ops_generate_writes_index_html_in_tmp() {
     let tmp = dir.join("tmp");
 
     let envelope = generate(GenerateRequest {
+        strict_links: false,
         html_file: None,
         up_href: None,
         up_label: None,

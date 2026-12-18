@@ -1,82 +1,120 @@
-[
-  {
-    "name": "Demo",
-    "subcommands": [
-      {
-        "name": "Run Once",
-        "subcommands": [
+{
+  "models": [
+    {
+      "name": "Demo",
+      "subcommands": [
+        {
+          "name": "Run Once",
+          "subcommands": [
+            {
+              "name": "x"
+            }
+          ]
+        },
+        {
+          "name": "run-once"
+        },
+        {
+          "name": "é!"
+        },
+        {
+          "name": "!!!"
+        },
+        {
+          "name": "run-once-2"
+        }
+      ],
+      "sections": {
+        "environment": [
           {
-            "name": "x"
+            "name": "DEMO_CONFIG",
+            "description": "runtime input",
+            "option": "--config"
+          }
+        ],
+        "exit_codes": [
+          {
+            "code": 7,
+            "meaning": "partial"
+          }
+        ],
+        "error_codes": [
+          {
+            "code": "DEMO.FAIL",
+            "meaning": "bad input",
+            "exit_code": 2
           }
         ]
       },
-      {
-        "name": "run-once"
-      },
-      {
-        "name": "é!"
-      },
-      {
-        "name": "!!!"
-      },
-      {
-        "name": "run-once-2"
-      }
-    ],
-    "sections": {
-      "environment": [
+      "see_also": [
         {
-          "name": "DEMO_CONFIG",
-          "description": "runtime input",
-          "option": "--config"
+          "cli": "docli",
+          "command": [
+            "data"
+          ],
+          "label": "Docli data"
+        },
+        {
+          "cli": "detail",
+          "command": [
+            "run"
+          ],
+          "label": "Detail run"
         }
-      ],
-      "exit_codes": [
+      ]
+    },
+    {
+      "name": "!!!",
+      "subcommands": [
         {
-          "code": 7,
-          "meaning": "partial"
+          "name": "é"
+        },
+        {
+          "name": ""
+        },
+        {
+          "name": "é"
         }
-      ],
-      "error_codes": [
+      ]
+    },
+    {
+      "name": "docli",
+      "subcommands": [
         {
-          "code": "DEMO.FAIL",
-          "meaning": "bad input",
-          "exit_code": 2
+          "name": "data"
+        },
+        {
+          "name": "search"
+        }
+      ]
+    },
+    {
+      "name": "detail",
+      "subcommands": [
+        {
+          "name": "run"
         }
       ]
     }
-  },
-  {
-    "name": "!!!",
-    "subcommands": [
-      {
-        "name": "é"
-      },
-      {
-        "name": ""
-      },
-      {
-        "name": "é"
-      }
-    ]
-  },
-  {
-    "name": "docli",
-    "subcommands": [
-      {
-        "name": "data"
-      },
-      {
-        "name": "search"
-      }
-    ]
-  },
-  {
-    "name": "detail",
-    "subcommands": [
-      {
-        "name": "run"
-      }
-    ]
-  }
-]
+  ],
+  "cross_links": [
+    {
+      "source": "Demo",
+      "index": 0,
+      "target": "docli",
+      "command": [
+        "data"
+      ],
+      "href": "docli.html#docli-data-2"
+    },
+    {
+      "source": "Demo",
+      "index": 1,
+      "target": "detail",
+      "command": [
+        "run"
+      ],
+      "href": "detail.html#detail-run"
+    }
+  ]
+}

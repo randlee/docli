@@ -138,6 +138,11 @@ or `--no-up-link` to hide it. Relative references and `http`, `https`, and
 `mailto` URLs are accepted. Multi-input pages link to the index by default;
 with `--no-index` they link to `../` with the label `Documentation`.
 
+Cross-CLI `see_also` targets resolve against the exact names of models in the
+same generation. Unresolved targets remain text and appear in JSON
+`data.unresolved_links`; human output reports them on stderr. Pass
+`--strict-links` to reject unresolved targets before writing any files.
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
@@ -145,9 +150,9 @@ export file under the system temp directory is removed when `generate` finishes.
 `--dotnet-project` is mutually exclusive with any `--input`.
 
 `CliModel.see_also` accepts local command targets (`cli` plus an optional
-`command` path) and external HTTP(S) `href` values. Local references resolve
-only when `cli` is the current root name; other-CLI and missing targets remain
-plain text until cross-CLI resolution is added. An item may set `label`; by
+`command` path) and external HTTP(S) `href` values. Internal references resolve
+against the exact CLI names in the current input set; missing targets remain
+plain text and are reported as described above. An item may set `label`; by
 default HTML and Markdown use its command path or URL. `resolved_href` is a
 render-only field embedded in `#docli-data`, not valid input model data.
 

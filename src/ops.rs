@@ -19,7 +19,8 @@ use crate::schema::{CliModel, ModelIssue};
 use crate::templates::{
     install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
     EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
-    RenderError, ResolvedLink, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap, UpLink,
+    RenderError, ResolvedLink, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
+    UnresolvedLink, UpLink,
 };
 
 /// Example `generate` argv included in `templates show`.
@@ -90,6 +91,8 @@ pub struct GenerateRequest {
     pub index_title: Option<String>,
     /// Omit the index for multiple inputs.
     pub no_index: bool,
+    /// Fail before writing when an internal link cannot be resolved.
+    pub strict_links: bool,
 }
 
 /// One model page written by a multi-input generation.
@@ -126,6 +129,9 @@ pub struct GenerateResponse {
     /// Index page for multi-input generation, or null when omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<Option<PageOutput>>,
+    /// Internal targets that could not be resolved; omitted when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_links: Vec<UnresolvedLink>,
 }
 
 /// Request for [`show`].
@@ -630,10 +636,20 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         multi_input: multi,
         links: BTreeMap::new(),
     };
+    let mut unresolved_links = Vec::new();
+    let contexts: Vec<_> = models
+        .iter()
+        .map(|(_, model, _)| resolve_see_also(model, &models, multi, &mut unresolved_links))
+        .collect();
+    if req.strict_links && !unresolved_links.is_empty() {
+        return Err(ErrorBody::unresolved_links(
+            serde_json::to_value(&unresolved_links).expect("links serialize"),
+        ));
+    }
     let mut rendered = Vec::new();
-    for (_, model, _) in &models {
+    for ((_, model, _), links) in models.iter().zip(contexts) {
         let mut page_context = context.clone();
-        page_context.links = resolve_see_also(model, multi);
+        page_context.links = links;
         rendered.push(render_generate_html(
             model,
             req.template.as_ref(),
@@ -753,6 +769,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         outputs,
         pages: multi.then_some(pages),
         index: multi.then_some(index_page),
+        unresolved_links,
     })
 }
 
@@ -868,13 +885,19 @@ fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
     Ok(model)
 }
 
-fn resolve_see_also(model: &CliModel, reserve: bool) -> BTreeMap<Vec<String>, Vec<ResolvedLink>> {
+fn resolve_see_also(
+    model: &CliModel,
+    models: &[(String, CliModel, String)],
+    reserve: bool,
+    unresolved_links: &mut Vec<UnresolvedLink>,
+) -> BTreeMap<Vec<String>, Vec<ResolvedLink>> {
     fn visit(
         model: &CliModel,
         root: &str,
         path: &mut Vec<String>,
-        anchors: &BTreeMap<Vec<String>, String>,
+        targets: &BTreeMap<String, (String, BTreeMap<Vec<String>, String>)>,
         resolved: &mut BTreeMap<Vec<String>, Vec<ResolvedLink>>,
+        unresolved_links: &mut Vec<UnresolvedLink>,
     ) {
         path.push(model.name.clone());
         if !model.see_also.is_empty() {
@@ -882,32 +905,67 @@ fn resolve_see_also(model: &CliModel, reserve: bool) -> BTreeMap<Vec<String>, Ve
                 .see_also
                 .iter()
                 .map(|item| {
-                    let href = if let Some(href) = item.href.as_ref() {
-                        Some(href.clone())
+                    if let Some(href) = &item.href {
+                        return ResolvedLink {
+                            href: Some(href.clone()),
+                            unresolved: None,
+                        };
+                    }
+                    let target_cli = item.cli.as_deref().unwrap_or(root);
+                    let href = targets.get(target_cli).and_then(|(file, anchors)| {
+                        let mut target_path = vec![target_cli.to_owned()];
+                        target_path.extend(item.command.iter().cloned());
+                        anchors.get(&target_path).map(|anchor| {
+                            if target_cli == root {
+                                format!("#{anchor}")
+                            } else {
+                                format!("{file}#{anchor}")
+                            }
+                        })
+                    });
+                    let unresolved = if href.is_none() {
+                        Some(UnresolvedLink {
+                            from: path.join(" "),
+                            cli: item.cli.clone(),
+                            command: item.command.clone(),
+                        })
                     } else {
-                        let target_cli = item.cli.as_deref().unwrap_or(root);
-                        if target_cli != root {
-                            None
-                        } else {
-                            let mut target_path = vec![target_cli.to_owned()];
-                            target_path.extend(item.command.iter().cloned());
-                            anchors.get(&target_path).map(|anchor| format!("#{anchor}"))
-                        }
+                        None
                     };
-                    ResolvedLink { href }
+                    if let Some(item) = &unresolved {
+                        unresolved_links.push(item.clone());
+                    }
+                    ResolvedLink { href, unresolved }
                 })
                 .collect();
             resolved.insert(path.clone(), links);
         }
         for child in &model.subcommands {
-            visit(child, root, path, anchors, resolved);
+            visit(child, root, path, targets, resolved, unresolved_links);
         }
         path.pop();
     }
-
-    let anchors = crate::search::command_anchors_by_path(model, reserve);
+    let targets = models
+        .iter()
+        .map(|(_, model, slug)| {
+            (
+                model.name.clone(),
+                (
+                    format!("{slug}.html"),
+                    crate::search::command_anchors_by_path(model, reserve),
+                ),
+            )
+        })
+        .collect();
     let mut resolved = BTreeMap::new();
-    visit(model, &model.name, &mut Vec::new(), &anchors, &mut resolved);
+    visit(
+        model,
+        &model.name,
+        &mut Vec::new(),
+        &targets,
+        &mut resolved,
+        unresolved_links,
+    );
     resolved
 }
 

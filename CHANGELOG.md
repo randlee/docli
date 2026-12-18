@@ -12,6 +12,9 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- Resolve `see_also` links across models in the same generation. Unresolved
+  links are reported, and `--strict-links` rejects them before writing.
+
 - The clap adapter retains user arguments whose ids are `help` or `version`
   when they are not help/version actions, and omits hidden arguments.
 

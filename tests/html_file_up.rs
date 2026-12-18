@@ -177,6 +177,7 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
         assert_eq!(data(&run(t.path(), &args))["error"]["code"], "DOCLI.USAGE");
     }
     let req = GenerateRequest {
+        strict_links: false,
         inputs: vec![InputSource::File(a.clone())],
         html_dir: Some(t.path().join("dir")),
         html_file: Some(t.path().join("out/a.html")),

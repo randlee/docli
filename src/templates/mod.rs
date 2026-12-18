@@ -746,8 +746,21 @@ pub struct RenderContext {
 /// Render-only target for one `see_also` entry.
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedLink {
-    /// Local anchor or external URL; `None` means unresolved in this layer.
+    /// Local or cross-page anchor or external URL; `None` means unresolved.
     pub href: Option<String>,
+    /// Unresolved target details, when no target can be found.
+    pub unresolved: Option<UnresolvedLink>,
+}
+
+/// An internal link target that could not be found.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct UnresolvedLink {
+    /// Space-joined source command path.
+    pub from: String,
+    /// Explicit target CLI, when supplied.
+    pub cli: Option<String>,
+    /// Target command path.
+    pub command: Vec<String>,
 }
 
 /// Header navigation target supplied by the generate operation.
@@ -1230,6 +1243,7 @@ mod tests {
         )
         .unwrap();
         let generated = generate(GenerateRequest {
+            strict_links: false,
             html_file: None,
             up_href: None,
             up_label: None,

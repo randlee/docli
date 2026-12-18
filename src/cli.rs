@@ -70,6 +70,9 @@ pub enum Command {
         /// Omit the index page for multiple models.
         #[arg(long)]
         no_index: bool,
+        /// Reject unresolved internal links before writing output.
+        #[arg(long)]
+        strict_links: bool,
         /// Output path for the Markdown reference.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -143,6 +146,7 @@ pub fn run_with_name(app_name: &'static str) {
             index_name,
             index_title,
             no_index,
+            strict_links,
         } => {
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
@@ -187,8 +191,47 @@ pub fn run_with_name(app_name: &'static str) {
                 index_name,
                 index_title,
                 no_index,
+                strict_links,
             };
             let envelope = generate(request);
+            if !cli.json {
+                let links = envelope
+                    .data
+                    .as_ref()
+                    .map(|data| {
+                        serde_json::to_value(&data.unresolved_links).expect("links serialize")
+                    })
+                    .or_else(|| {
+                        envelope
+                            .error
+                            .as_ref()
+                            .and_then(|error| error.details.get("unresolved_links").cloned())
+                    });
+                if let Some(links) = links.and_then(|value| value.as_array().cloned()) {
+                    for link in links {
+                        let cli = link["cli"].as_str().unwrap_or("(current)");
+                        let command = link["command"]
+                            .as_array()
+                            .map(|parts| {
+                                parts
+                                    .iter()
+                                    .filter_map(|part| part.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            })
+                            .unwrap_or_default();
+                        let target = if command.is_empty() {
+                            cli.to_owned()
+                        } else {
+                            format!("{cli} {command}")
+                        };
+                        eprintln!(
+                            "unresolved link: {} -> {target}",
+                            link["from"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+            }
             finish(cli.json, envelope, |data| print_artifacts(&data.outputs));
         }
         Command::Show {
