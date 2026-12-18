@@ -4,8 +4,9 @@
 //! `clap::CommandFactory::command()` and map it onto the framework-agnostic
 //! model. Auto-injected `--help`/`--version` plumbing is excluded.
 
-use crate::schema::{ArgumentSpec, CliModel, OptionSpec};
+use crate::schema::{ArgumentSpec, CliModel, EnvVar, OptionSpec, Sections};
 use clap::{Arg, Command};
+use std::collections::HashSet;
 
 /// Build a [`CliModel`] from a [`clap::Command`] (typically
 /// `Cli::command()` from a `#[derive(Parser)]` type). The command does not
@@ -19,7 +20,7 @@ use clap::{Arg, Command};
 pub fn from_clap(command: &Command) -> CliModel {
     let mut built = command.clone();
     built.build();
-    let mut model = from_clap_path(&built);
+    let mut model = from_clap_path(&built, &HashSet::new());
 
     if built.is_multicall_set() {
         let root_bin_name = built.get_bin_name().unwrap_or_default().to_string();
@@ -29,9 +30,15 @@ pub fn from_clap(command: &Command) -> CliModel {
     model
 }
 
-fn from_clap_path(command: &Command) -> CliModel {
+fn from_clap_path(
+    command: &Command,
+    inherited_global_envs: &HashSet<(String, String)>,
+) -> CliModel {
     let mut options = Vec::new();
     let mut arguments = Vec::new();
+    let mut environment = Vec::new();
+    let mut environment_names = HashSet::new();
+    let mut declared_global_envs = HashSet::new();
 
     for arg in command.get_arguments().filter(|arg| !is_auto_injected(arg)) {
         let long = arg.get_long().map(|l| format!("--{l}"));
@@ -67,6 +74,33 @@ fn from_clap_path(command: &Command) -> CliModel {
         };
         let required = arg.is_required_set();
         let num_args = arg.get_num_args();
+
+        if let Some(name) = arg
+            .get_env()
+            .filter(|_| !arg.is_hide_set() && !arg.is_hide_env_set())
+        {
+            let name = name.to_string_lossy().into_owned();
+            let inherited_key = (arg.get_id().as_str().to_string(), name.clone());
+            if arg.is_global_set() {
+                // Record declarations independently of row de-duplication so
+                // a same-name local argument cannot leak the global to children.
+                declared_global_envs.insert(inherited_key.clone());
+            }
+            if (!arg.is_global_set() || !inherited_global_envs.contains(&inherited_key))
+                && environment_names.insert(name.clone())
+            {
+                let option = long
+                    .clone()
+                    .or_else(|| short.clone())
+                    .unwrap_or_else(|| arg.get_id().as_str().to_string());
+                environment.push(EnvVar {
+                    name: name.clone(),
+                    description: help.clone(),
+                    option: Some(option),
+                    extra: serde_json::Map::new(),
+                });
+            }
+        }
 
         // A clap arg with neither long nor short form is positional.
         if long.is_none() && short.is_none() {
@@ -107,9 +141,14 @@ fn from_clap_path(command: &Command) -> CliModel {
         // has help-subcommand support enabled. An app-defined `help` command
         // must disable that support and is therefore retained.
         .filter(|c| c.get_name() != "help" || command.is_disable_help_subcommand_set())
-        .map(from_clap_path)
+        .map(|subcommand| {
+            let mut inherited = inherited_global_envs.clone();
+            inherited.extend(declared_global_envs.iter().cloned());
+            from_clap_path(subcommand, &inherited)
+        })
         .collect();
     subcommands.sort_by(|a, b| a.name.cmp(&b.name));
+    environment.sort_by(|a, b| a.name.cmp(&b.name));
 
     CliModel {
         name: command.get_name().to_string(),
@@ -130,6 +169,10 @@ fn from_clap_path(command: &Command) -> CliModel {
         options,
         arguments,
         subcommands,
+        sections: Sections {
+            environment,
+            ..Sections::default()
+        },
         extra: serde_json::Map::new(),
     }
 }

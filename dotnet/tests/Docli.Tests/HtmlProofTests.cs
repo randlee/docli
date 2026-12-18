@@ -6,6 +6,37 @@ namespace Docli.Tests;
 
 public sealed class HtmlProofTests
 {
+    [Fact]
+    public void Partial_dotnet_sections_output_is_accepted_by_docli_generate()
+    {
+        var directory = Directory.CreateTempSubdirectory("docli-e3a-partial-sections-");
+        try
+        {
+            var model = CliModelJson.Deserialize(
+                """{"name":"partial-dotnet","sections":{"environment":[{"name":"DOTNET_CONFIG"}]}}""");
+            var json = CliModelJson.Serialize(model);
+            var jsonPath = Path.Combine(directory.FullName, "partial.json");
+            var htmlDir = Path.Combine(directory.FullName, "html");
+            File.WriteAllText(jsonPath, json);
+
+            var result = RustDocli.Generate(
+                RepoRoot.Find(),
+                jsonPath,
+                htmlDir,
+                null,
+                TimeSpan.FromSeconds(150));
+
+            Assert.True(
+                result.ExitCode == 0,
+                $"docli generate exited {result.ExitCode}. stdout: {result.Stdout} stderr: {result.Stderr}");
+            Assert.True(File.Exists(Path.Combine(htmlDir, "index.html")));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact(Timeout = 180_000)]
     public async Task Sample_json_generates_html_and_markdown()
     {

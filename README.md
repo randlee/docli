@@ -203,6 +203,10 @@ Field reference:
 - **option**: `name`, `long`, `short`, `help`, `long_help`, `value_name`,
   `required`, `default_value`, `choices`, `min_values`, `max_values`.
 - **argument**: `name`, `help`, `required`, `default_value`, `choices`.
+- **sections**: `environment` (`name`, `description`, `option`), `exit_codes`
+  (`code`, `meaning`), and `error_codes` (`code`, `meaning`, `exit_code`).
+  Every command emits all three arrays; unknown section and item keys are
+  preserved for forward compatibility.
 
 ## Language adapters
 
@@ -218,8 +222,9 @@ The `0.3` dependency line is available after the 0.3.0 release. A model written
 by library version X renders with any `docli` binary from the same `0.x` line
 or later. Starting in e.3b, old models with an incompatible `sections` shape
 or invalid section content are rejected with `DOCLI.INPUT_INVALID` naming
-`sections`; starting in e.8, the same rule applies to invalid `see_also`
-content and names `see_also`.
+`sections`; starting in e.8, old models with an incompatible `see_also` shape
+or invalid `see_also` content are rejected with `DOCLI.INPUT_INVALID` naming
+`see_also`.
 
 ### Rust (clap) — built in
 

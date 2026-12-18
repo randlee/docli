@@ -12,6 +12,9 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- Added `sections` to every model with environment variables, exit codes, and
+  error codes. The clap adapter derives environment variables, and Rust and
+  .NET emitters preserve unknown nested keys and serialize empty arrays.
 - Added the default-on `render` feature. Rust adapters can depend on
   `sc-docli` with `default-features = false` to use the model and clap adapter
   without renderer dependencies; the `docli` and `cargo-docli` binaries remain

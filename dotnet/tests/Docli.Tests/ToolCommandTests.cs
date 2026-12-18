@@ -25,6 +25,19 @@ public sealed class ToolCommandTests
     }
 
     [Fact(Timeout = 60_000)]
+    public async Task SectionsModelEmitsEmptyKeys()
+    {
+        var result = await RunTool("model");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = System.Text.Json.JsonDocument.Parse(result.Stdout);
+        var sections = document.RootElement.GetProperty("sections");
+        Assert.Empty(sections.GetProperty("environment").EnumerateArray());
+        Assert.Empty(sections.GetProperty("exit_codes").EnumerateArray());
+        Assert.Empty(sections.GetProperty("error_codes").EnumerateArray());
+    }
+
+    [Fact(Timeout = 60_000)]
     public async Task Output_flag_writes_a_file()
     {
         var directory = Directory.CreateTempSubdirectory("docli-d4-output-");

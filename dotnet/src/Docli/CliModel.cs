@@ -23,7 +23,8 @@ public sealed class CliModel
         string? usage = null,
         List<OptionSpec>? options = null,
         List<ArgumentSpec>? arguments = null,
-        List<CliModel>? subcommands = null)
+        List<CliModel>? subcommands = null,
+        Sections? sections = null)
     {
         if (name is null)
         {
@@ -39,6 +40,7 @@ public sealed class CliModel
         Options = options ?? [];
         Arguments = arguments ?? [];
         Subcommands = subcommands ?? [];
+        Sections = sections ?? new Sections();
     }
 
     [JsonPropertyName("name")]
@@ -67,6 +69,144 @@ public sealed class CliModel
 
     [JsonPropertyName("subcommands")]
     public List<CliModel> Subcommands { get; init; } = [];
+
+    [JsonPropertyName("sections")]
+    public Sections Sections { get; init; } = new();
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class Sections
+{
+    public Sections()
+    {
+    }
+
+    [JsonConstructor]
+    internal Sections(
+        List<EnvVar>? environment = null,
+        List<ExitCode>? exitCodes = null,
+        List<ErrorCodeSpec>? errorCodes = null)
+    {
+        Environment = environment ?? [];
+        ExitCodes = exitCodes ?? [];
+        ErrorCodes = errorCodes ?? [];
+    }
+
+    [JsonPropertyName("environment")]
+    public List<EnvVar> Environment { get; init; } = [];
+
+    [JsonPropertyName("exit_codes")]
+    public List<ExitCode> ExitCodes { get; init; } = [];
+
+    [JsonPropertyName("error_codes")]
+    public List<ErrorCodeSpec> ErrorCodes { get; init; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class EnvVar
+{
+    public EnvVar()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal EnvVar(string name, string? description = null, string? option = null)
+    {
+        if (name is null)
+        {
+            throw new JsonException("Missing required property 'name'.");
+        }
+
+        Name = name;
+        Description = description ?? "";
+        Option = option;
+    }
+
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    [JsonPropertyName("description")]
+    public string Description { get; init; } = "";
+
+    [JsonPropertyName("option")]
+    public string? Option { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ExitCode
+{
+    public ExitCode()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ExitCode(int? code, string meaning)
+    {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+    }
+
+    [JsonPropertyName("code")]
+    public required int? Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ErrorCodeSpec
+{
+    public ErrorCodeSpec()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ErrorCodeSpec(string code, string meaning, int? exitCode = null)
+    {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+        ExitCode = exitCode;
+    }
+
+    [JsonPropertyName("code")]
+    public required string Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonPropertyName("exit_code")]
+    public int? ExitCode { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();

@@ -1,0 +1,181 @@
+#![cfg(feature = "render")]
+
+use std::fs;
+
+use clap::{Arg, Command};
+use docli::{from_clap, CliModel};
+use serde_json::{json, Value};
+
+fn read_repo_file(path: &str) -> String {
+    fs::read_to_string(format!("{}/{}", env!("CARGO_MANIFEST_DIR"), path))
+        .unwrap_or_else(|error| panic!("read {path}: {error}"))
+}
+
+fn assert_empty_sections(value: &Value) {
+    assert_eq!(value["sections"]["environment"], json!([]));
+    assert_eq!(value["sections"]["exit_codes"], json!([]));
+    assert_eq!(value["sections"]["error_codes"], json!([]));
+    if let Some(subcommands) = value["subcommands"].as_array() {
+        for subcommand in subcommands {
+            assert_empty_sections(subcommand);
+        }
+    }
+}
+
+fn embedded_model(html: &str) -> Value {
+    let opening = "<script id=\"docli-data\" type=\"application/json\">";
+    let start = html.find(opening).expect("docli-data script") + opening.len();
+    let end = html[start..]
+        .find("</script>")
+        .map(|offset| start + offset)
+        .expect("docli-data closing tag");
+    serde_json::from_str(&html[start..end]).expect("embedded model JSON")
+}
+
+fn strip_embedded_json(html: &str) -> String {
+    let mut result = html.to_owned();
+    for id in ["docli-data", "docli-search"] {
+        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+        let start = result.find(&opening).expect("embedded JSON script") + opening.len();
+        let end = result[start..]
+            .find("</script>")
+            .map(|offset| start + offset)
+            .expect("embedded JSON closing tag");
+        result.replace_range(start..end, "");
+    }
+    result
+}
+
+#[test]
+fn pre_phase_e_model_loads_and_renders_unchanged() {
+    let legacy_json = read_repo_file("fixtures/compat/pre-phase-e.model.json");
+    assert_eq!(legacy_json, read_repo_file("fixtures/contract/model.json"));
+    let model: CliModel = serde_json::from_str(&legacy_json).expect("legacy model");
+    assert_eq!(model.sections, Default::default());
+
+    let rendered_html = docli::render::html::render(&model);
+    let contract_html = read_repo_file("fixtures/contract/index.html");
+    assert_eq!(
+        strip_embedded_json(&rendered_html),
+        strip_embedded_json(&contract_html)
+    );
+    assert_eq!(
+        docli::render::markdown::render(&model),
+        read_repo_file("fixtures/contract/manual.md")
+    );
+}
+
+#[test]
+fn phase_e_fields_default_and_serialize() {
+    let model: CliModel = serde_json::from_str(r#"{"name":"old"}"#).expect("old model");
+    assert_eq!(model.sections, Default::default());
+
+    let encoded = serde_json::to_value(&model).expect("serialize model");
+    assert_eq!(encoded["sections"]["environment"], json!([]));
+    assert_eq!(encoded["sections"]["exit_codes"], json!([]));
+    assert_eq!(encoded["sections"]["error_codes"], json!([]));
+}
+
+#[test]
+fn nullable_section_options_are_serialized_as_null() {
+    let source = json!({
+        "name": "demo",
+        "sections": {
+            "environment": [{"name": "DEMO_CONFIG"}],
+            "error_codes": [{"code": "DEMO.INVALID", "meaning": "invalid"}]
+        }
+    });
+    let model: CliModel = serde_json::from_value(source).expect("deserialize partial items");
+    let serialized = serde_json::to_value(&model).expect("serialize partial items");
+    let environment = &serialized["sections"]["environment"][0];
+    let error_code = &serialized["sections"]["error_codes"][0];
+
+    assert!(environment.as_object().unwrap().contains_key("option"));
+    assert!(environment["option"].is_null());
+    assert!(error_code.as_object().unwrap().contains_key("exit_code"));
+    assert!(error_code["exit_code"].is_null());
+}
+
+#[test]
+fn sections_unknown_keys_round_trip() {
+    let source = json!({
+        "name": "demo",
+        "sections": {
+            "vendor_sections": {"nested": true},
+            "environment": [{
+                "name": "DEMO_CONFIG", "vendor_environment": [1, 2]
+            }],
+            "exit_codes": [{
+                "code": 7, "meaning": "partial", "vendor_exit": "kept"
+            }],
+            "error_codes": [{
+                "code": "DEMO.INVALID", "meaning": "invalid", "exit_code": 2,
+                "vendor_error": {"kept": true}
+            }]
+        }
+    });
+    let model: CliModel = serde_json::from_value(source.clone()).expect("deserialize model");
+    let round_trip = serde_json::to_value(&model).expect("serialize model");
+
+    assert_eq!(
+        round_trip["sections"]["vendor_sections"],
+        source["sections"]["vendor_sections"]
+    );
+    let serialized_sections = &round_trip["sections"];
+    assert_eq!(
+        serialized_sections["environment"][0]["vendor_environment"],
+        source["sections"]["environment"][0]["vendor_environment"]
+    );
+    assert_eq!(
+        serialized_sections["exit_codes"][0]["vendor_exit"],
+        source["sections"]["exit_codes"][0]["vendor_exit"]
+    );
+    assert_eq!(
+        serialized_sections["error_codes"][0]["vendor_error"],
+        source["sections"]["error_codes"][0]["vendor_error"]
+    );
+    assert_eq!(model.sections.extra["vendor_sections"]["nested"], true);
+    assert_eq!(
+        model.sections.environment[0].extra["vendor_environment"],
+        json!([1, 2])
+    );
+    assert_eq!(model.sections.exit_codes[0].extra["vendor_exit"], "kept");
+    assert_eq!(
+        model.sections.error_codes[0].extra["vendor_error"]["kept"],
+        true
+    );
+}
+
+#[test]
+fn sections_empty_keys_emit() {
+    let minimal: CliModel =
+        serde_json::from_str(&read_repo_file("tests/fixtures/minimal-model.json"))
+            .expect("minimal model");
+    let minimal_json = serde_json::to_value(&minimal).expect("minimal JSON");
+    assert_empty_sections(&minimal_json);
+
+    let clap_model =
+        from_clap(&Command::new("demo").arg(Arg::new("config").long("config").env("DEMO_CONFIG")));
+    let clap_json = serde_json::to_value(&clap_model).expect("from_clap JSON");
+    assert_eq!(
+        clap_json["sections"]["environment"][0]["name"],
+        "DEMO_CONFIG"
+    );
+    assert_eq!(clap_json["sections"]["exit_codes"], json!([]));
+    assert_eq!(clap_json["sections"]["error_codes"], json!([]));
+
+    let dump = std::process::Command::new(env!("CARGO_BIN_EXE_dump-cli-model"))
+        .output()
+        .expect("run dump-cli-model");
+    assert!(
+        dump.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&dump.stderr)
+    );
+    assert_empty_sections(&serde_json::from_slice(&dump.stdout).expect("dump JSON"));
+
+    let fixture: CliModel = serde_json::from_str(&read_repo_file("fixtures/contract/model.json"))
+        .expect("contract model");
+    let html = docli::render::html::render(&fixture);
+    assert_empty_sections(&embedded_model(&html));
+}

@@ -38,7 +38,88 @@ pub struct CliModel {
     /// Nested subcommands.
     #[serde(default)]
     pub subcommands: Vec<CliModel>,
+    /// Fixed tables and environment variables associated with this command.
+    #[serde(default)]
+    pub sections: Sections,
     /// Unknown fields preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl CliModel {
+    /// Set the documented process exit codes for this command.
+    pub fn with_exit_codes(mut self, codes: Vec<ExitCode>) -> Self {
+        self.sections.exit_codes = codes;
+        self
+    }
+
+    /// Set the documented error codes for this command.
+    pub fn with_error_codes(mut self, codes: Vec<ErrorCodeSpec>) -> Self {
+        self.sections.error_codes = codes;
+        self
+    }
+}
+
+/// Fixed auxiliary tables for one command.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct Sections {
+    /// Environment variables read by this command.
+    #[serde(default)]
+    pub environment: Vec<EnvVar>,
+    /// Process exit codes returned by this command.
+    #[serde(default)]
+    pub exit_codes: Vec<ExitCode>,
+    /// Structured error codes returned by this command.
+    #[serde(default)]
+    pub error_codes: Vec<ErrorCodeSpec>,
+    /// Unknown section keys preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// An environment variable consumed by a command.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct EnvVar {
+    /// Environment variable name.
+    pub name: String,
+    /// What the variable configures.
+    #[serde(default)]
+    pub description: String,
+    /// The option or positional argument the variable supplies.
+    #[serde(default)]
+    pub option: Option<String>,
+    /// Unknown item keys preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A process exit code and its meaning.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct ExitCode {
+    /// Numeric process exit code.
+    pub code: i32,
+    /// Human-readable meaning.
+    pub meaning: String,
+    /// Unknown item keys preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A structured application error code and its meaning.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct ErrorCodeSpec {
+    /// Stable structured error code.
+    pub code: String,
+    /// Human-readable meaning.
+    pub meaning: String,
+    /// Associated process exit code, when specified.
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    /// Unknown item keys preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
