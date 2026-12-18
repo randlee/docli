@@ -22,7 +22,10 @@ pub mod templates;
 #[doc(inline)]
 pub use clap_model::from_clap;
 #[doc(inline)]
-pub use schema::{ArgumentSpec, CliModel, OptionSpec};
+pub use schema::{
+    validate_reserved_shapes, ArgumentSpec, CliModel, EnvVar, ErrorCodeSpec, ExitCode, ModelIssue,
+    ModelIssueKind, OptionSpec, Sections,
+};
 #[doc(inline)]
 pub use search::{matching_anchors, search_index, SearchEntry};
 

@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::render;
-use crate::schema::CliModel;
+use crate::schema::{CliModel, ModelIssue};
 use crate::templates::{
     install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
     EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
@@ -551,8 +551,10 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         if json.trim().is_empty() {
             return Err(ErrorBody::input_invalid(&label, None));
         }
-        let model: CliModel = serde_json::from_str(&json)
-            .map_err(|err| ErrorBody::input_invalid(&label, Some(&err.to_string())))?;
+        let model = validated_model_from_json(&json).map_err(|error| match error {
+            ModelJsonError::Serde(cause) => ErrorBody::input_invalid(&label, Some(&cause)),
+            ModelJsonError::Issue(issue) => ErrorBody::input_invalid_model_issue(&label, &issue),
+        })?;
         let slug = crate::search::slug(&model.name);
         if req.inputs.len() > 1 {
             if slug.is_empty() {
@@ -812,14 +814,36 @@ fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
             "export host stdout was empty",
         ));
     }
-    if let Err(err) = serde_json::from_str::<CliModel>(stdout) {
-        return Err(export_stdout_error(
+    match validated_model_from_json(stdout) {
+        Ok(_) => Ok(()),
+        Err(ModelJsonError::Serde(cause)) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project stdout is not CliModel JSON",
-            err.to_string(),
-        ));
+            cause,
+        )),
+        Err(ModelJsonError::Issue(issue)) => Err(ErrorBody::input_invalid_model_issue_with_action(
+            &issue,
+            format!(
+                "Fix the export project {} and rerun docli generate {DOTNET_PROJECT_FLAG}",
+                csproj.display()
+            ),
+        )),
     }
-    Ok(())
+}
+
+enum ModelJsonError {
+    Serde(String),
+    Issue(ModelIssue),
+}
+
+fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
+    crate::schema::validate_reserved_shapes(&value).map_err(ModelJsonError::Issue)?;
+    let model: CliModel =
+        serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
+    model.validate().map_err(ModelJsonError::Issue)?;
+    Ok(model)
 }
 
 fn export_stdout_error(csproj: &Path, message: &str, cause: impl Into<String>) -> ErrorBody {
@@ -1759,6 +1783,23 @@ mod tests {
     use crate::schema::CliModel;
     use crate::templates::EMBEDDED_PACK_RECOVERY;
 
+    #[test]
+    fn output_identity_distinguishes_existing_parents_and_missing_depths() {
+        let temp = tempfile::tempdir().unwrap();
+        let a = temp.path().join("a");
+        let b = temp.path().join("b");
+        std::fs::create_dir(&a).unwrap();
+        std::fs::create_dir(&b).unwrap();
+        assert!(!same_output_path(&a.join("missing"), &b.join("missing")).unwrap());
+        assert!(!same_output_path(&a.join("missing"), &a.join("missing/child")).unwrap());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("loop-b", temp.path().join("loop-a")).unwrap();
+            std::os::unix::fs::symlink("loop-a", temp.path().join("loop-b")).unwrap();
+            assert!(same_output_path(&temp.path().join("loop-a"), &a.join("out")).is_err());
+        }
+    }
+
     fn demo_model() -> CliModel {
         serde_json::from_str(r#"{"name":"demo"}"#).expect("model")
     }
@@ -1886,6 +1927,23 @@ mod tests {
         assert_eq!(utf8.message, "docli-dotnet project stdout was not UTF-8");
 
         reject_export_stdout(csproj, r#"{"name":"sample"}"#).expect("model json");
+
+        let invalid_shape = reject_export_stdout(csproj, r#"{"name":"sample","sections":null}"#)
+            .expect_err("invalid reserved shape");
+        assert_eq!(invalid_shape.code, ErrorCode::InputInvalid);
+        assert_eq!(invalid_shape.details["kind"], "invalid_shape");
+        assert!(invalid_shape.suggested_action.contains("sample.csproj"));
+        assert!(!invalid_shape
+            .suggested_action
+            .contains("docli-dotnet-project-"));
+
+        let invalid_semantics = reject_export_stdout(
+            csproj,
+            r#"{"name":"sample","sections":{"environment":[{"name":""}]}}"#,
+        )
+        .expect_err("invalid reserved semantics");
+        assert_eq!(invalid_semantics.details["kind"], "empty_field");
+        assert!(invalid_semantics.suggested_action.contains("sample.csproj"));
     }
 
     #[test]

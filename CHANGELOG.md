@@ -12,6 +12,9 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- The clap adapter retains user arguments whose ids are `help` or `version`
+  when they are not help/version actions, and omits hidden arguments.
+
 - Single-input generation supports an exact `--html-file` path and `show`
   can inspect that file. `--up-href`, `--up-label`, and `--no-up-link`
   configure the header link; multi-input pages link to their index by default.
@@ -21,6 +24,13 @@ Release and channel checklists for maintainers are in
   and `outputs`. `show` reads the index and hashes its pages. `GenerateRequest.input` becomes `inputs`,
   and .NET projects are represented by `InputSource::DotnetProject`.
 
+- Rendered Environment, Exit codes, and Error codes tables in all four HTML
+  packs and Markdown, with section-aware mobile labels, escaped cells, and
+  searchable reserved values. The built-in `docli` model now derives its error
+  and exit code tables from the versioned contract declarations.
+- Added `sections` to every model with environment variables, exit codes, and
+  error codes. The clap adapter derives environment variables, and Rust and
+  .NET emitters preserve unknown nested keys and serialize empty arrays.
 - Added the default-on `render` feature. Rust adapters can depend on
   `sc-docli` with `default-features = false` to use the model and clap adapter
   without renderer dependencies; the `docli` and `cargo-docli` binaries remain

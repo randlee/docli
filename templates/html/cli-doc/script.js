@@ -110,6 +110,45 @@
     return card;
   }
 
+  function appendReservedSections(node, target) {
+    const sections = node.sections || {};
+    const definitions = [
+      { key: "environment", title: "Environment", columns: [["Name", "name"], ["Description", "description"], ["Option", "option"]] },
+      { key: "exit_codes", title: "Exit codes", columns: [["Code", "code"], ["Meaning", "meaning"]] },
+      { key: "error_codes", title: "Error codes", columns: [["Code", "code"], ["Meaning", "meaning"], ["Exit code", "exit_code"]] },
+    ];
+
+    definitions.forEach((definition) => {
+      const items = sections[definition.key] || [];
+      if (!Array.isArray(items) || items.length === 0) return;
+      const card = el("section");
+      card.className = "card docli-reserved-section";
+      card.dataset.section = definition.key;
+      card.append(el("h3", definition.title));
+      const table = el("table");
+      table.className = "docli-section-table";
+      table.setAttribute("aria-label", definition.title);
+      const head = el("thead");
+      const header = el("tr");
+      definition.columns.forEach(([label]) => header.append(el("th", label)));
+      head.append(header);
+      table.append(head);
+      const body = el("tbody");
+      items.forEach((item) => {
+        const row = el("tr");
+        definition.columns.forEach(([label, field]) => {
+          const cell = el("td", item[field] == null ? "" : String(item[field]));
+          cell.dataset.label = label;
+          row.append(cell);
+        });
+        body.append(row);
+      });
+      table.append(body);
+      card.append(table);
+      target.append(card);
+    });
+  }
+
   function show(node, notice) {
     if (!notice && location.hash.slice(1) !== node.anchor) {
       location.hash = node.anchor;
@@ -144,6 +183,7 @@
       });
       detailEl.append(sec);
     }
+    appendReservedSections(node, detailEl);
     if (node.epilogue) {
       const notes = el("section");
       notes.className = "card";

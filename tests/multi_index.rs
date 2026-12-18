@@ -253,7 +253,7 @@ fn index_escapes_untrusted_model_text_and_embedded_json() {
 }
 
 #[test]
-fn single_input_bytes_match_e5_for_all_packs() {
+fn single_input_bytes_match_track_a_for_all_packs() {
     let tmp = tempfile::tempdir().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = root.join("fixtures/contract/model.json");
@@ -272,8 +272,12 @@ fn single_input_bytes_match_e5_for_all_packs() {
         ]);
         assert!(result.status.success());
         let actual = fs::read(output.join("index.html")).unwrap();
-        let e5 = fs::read(root.join("fixtures/e5-single").join(format!("{pack}.html"))).unwrap();
-        assert_eq!(actual, e5, "single-input output changed for {pack}");
+        let track_a = fs::read(
+            root.join("fixtures/join-single")
+                .join(format!("{pack}.html")),
+        )
+        .unwrap();
+        assert_eq!(actual, track_a, "single-input output changed for {pack}");
     }
 }
 

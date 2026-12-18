@@ -3,6 +3,7 @@ const surface = Object.freeze({
   document: ["getElementById", "createElement", "querySelectorAll"],
   element: ["querySelector", "append", "before", "replaceChildren", "remove", "dataset", "hidden", "className", "type", "value", "id", "setAttribute", "getAttribute", "textContent", "classList", "addEventListener"],
   selectors: [":scope > .children", ":scope > .docli-caret", "#tree .docli-cmd", "#tree li.node"],
+  dataset: ["anchor", "section", "label"], attributes: ["aria-label"],
   classList: ["add", "toggle"], window: ["addEventListener"], events: ["click", "input", "hashchange"],
   jquery: ["fn.fancytree", "ui.fancytree.getTree", "getNodeByKey", "getRootNode", "visit", "key", "parent", "isRootNode", "show", "hide", "setExpanded", "setActive", "makeVisible"]
 });
@@ -14,7 +15,7 @@ function create(model, search) {
   const raw = new WeakMap();
   function unwrap(node) { return raw.get(node) || node; }
   class Element {
-    constructor(tag) { this.tag=tag; this.children=[]; this.parent=null; this.dataset={}; this.hidden=false; this.className=""; this.type=""; this.value=""; this.id=""; this.textContent=""; this.attrs={}; this.token=String(++seq); const self=this; this.classList=strict({ add(name) { const set=new Set(self.className.split(/\s+/).filter(Boolean)); set.add(name); self.className=[...set].join(" "); }, toggle(name,force) { const set=new Set(self.className.split(/\s+/).filter(Boolean)); const enabled=force===undefined ? !set.has(name) : !!force; if(enabled)set.add(name);else set.delete(name); self.className=[...set].join(" "); return enabled; } }); }
+    constructor(tag) { this.tag=tag; this.children=[]; this.parent=null; this.dataset=strict({anchor:undefined, section:undefined, label:undefined}, surface.dataset); this.hidden=false; this.className=""; this.type=""; this.value=""; this.id=""; this.textContent=""; this.attrs={}; this.token=String(++seq); const self=this; this.classList=strict({ add(name) { const set=new Set(self.className.split(/\s+/).filter(Boolean)); set.add(name); self.className=[...set].join(" "); }, toggle(name,force) { const set=new Set(self.className.split(/\s+/).filter(Boolean)); const enabled=force===undefined ? !set.has(name) : !!force; if(enabled)set.add(name);else set.delete(name); self.className=[...set].join(" "); return enabled; } }); }
     append(...nodes) { for(const node of nodes){ unwrap(node).parent=this; this.children.push(node); } }
     before(node) { if(this.parent){ unwrap(node).parent=this.parent; this.parent.children.splice(this.parent.children.findIndex(x=>unwrap(x)===this),0,node); } }
     replaceChildren(...nodes) { for(const child of this.children)unwrap(child).parent=null; this.children=[]; this.append(...nodes); }
@@ -42,6 +43,6 @@ function create(model, search) {
   function activate(anchor) { if(fancyTree) { if(!fancyTree.getNodeByKey(anchor)) throw Error("missing fancy node"); fancyActivate({}, {node: fancyTree.getNodeByKey(anchor)}); } else { const button=document.querySelectorAll("#tree .docli-cmd").find(x=>x.dataset.anchor===anchor); if(!button)throw Error("missing button"); dispatch(unwrap(button).token,"click"); } }
   function drain(){let count=0; while(queue.length){if(++count>100)throw Error("hashchange loop");queue.shift()();}}
   function anchors(){if(fancyTree){const result=[];fancyTree.getRootNode().visit(n=>result.push(n.key));return result;}return document.querySelectorAll("#tree .docli-cmd").map(e=>e.dataset.anchor);}
-  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate,detailText(){return all(detail).map(node=>node.textContent).join(" ");}, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
+  return {document,window,location,jQuery:strictJQuery,drain,anchors,activate,detailText(){return all(detail).map(node=>node.textContent).join(" ");}, sections(){return all(detail).filter(node=>node.dataset.section !== undefined).map(node=>({section:node.dataset.section, text:all(node).map(item=>item.textContent).join(" "), labels:all(node).filter(item=>item.dataset.label !== undefined).map(item=>item.dataset.label), aria:all(node).map(item=>item.getAttribute("aria-label")).filter(Boolean)}));}, dispatch(element,type){dispatch(unwrap(element).token,type);}, surface};
 }
 module.exports={surface,create};

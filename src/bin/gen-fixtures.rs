@@ -57,7 +57,8 @@ mod docli_gen_fixtures {
 
     #[test]
     fn dump_model() {
-        let model = docli::from_clap(&super::Cli::command());
+        let mut model = docli::from_clap(&super::Cli::command());
+        docli::contract::enrich_docli_model(&mut model);
         let json = serde_json::to_string_pretty(&model).expect("serialize CliModel");
         let out = std::env::var("DOCLI_GEN_OUT").expect("DOCLI_GEN_OUT");
         std::fs::write(out, format!("{json}\n")).expect("write fixture JSON");
@@ -82,7 +83,8 @@ mod docli_gen_fixtures {
 
     #[test]
     fn dump_model() {
-        let model = docli::from_clap(&super::Cli::command());
+        let mut model = docli::from_clap(&super::Cli::command());
+        docli::contract::enrich_docli_model(&mut model);
         let json = serde_json::to_string_pretty(&model).expect("serialize CliModel");
         let out = std::env::var("DOCLI_GEN_OUT").expect("DOCLI_GEN_OUT");
         std::fs::write(out, format!("{json}\n")).expect("write fixture JSON");
@@ -361,6 +363,39 @@ mod tests {
             manifest["dependencies"]["docli"]["path"].as_str(),
             Some("/workspace/docli")
         );
+    }
+
+    #[test]
+    fn fixture_dump_paths_use_shared_docli_enrichment() {
+        for (_, target) in TARGETS {
+            assert!(
+                target
+                    .inject_snippet
+                    .contains("docli::contract::enrich_docli_model(&mut model);"),
+                "{} does not enrich its captured model",
+                target.fixture_file
+            );
+        }
+
+        let mut model: docli::CliModel = serde_json::from_str(r#"{"name":"docli"}"#).unwrap();
+        docli::contract::enrich_docli_model(&mut model);
+        assert_eq!(
+            model.sections.error_codes.len(),
+            docli::contract::ErrorCode::ALL.len()
+        );
+        assert_eq!(
+            model.sections.exit_codes.len(),
+            docli::contract::EXIT_CODES.len()
+        );
+        for (model_code, contract_code) in model
+            .sections
+            .error_codes
+            .iter()
+            .zip(docli::contract::ErrorCode::ALL)
+        {
+            assert_eq!(model_code.code, contract_code.as_str());
+            assert_eq!(model_code.exit_code, Some(contract_code.exit_code()));
+        }
     }
 
     #[test]

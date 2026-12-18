@@ -67,6 +67,15 @@ Templates receive (MiniJinja — Phase B **b.7**):
 stay compatible with `search_index` / `matching_anchors` tests unless the pack
 declares a different search mode in manifest (advanced; default packs must not).
 
+Commands can include `sections.environment`, `sections.exit_codes`, and
+`sections.error_codes`. Render nonempty sections after arguments/options, in
+that order, and omit empty sections. Section tables use their own
+`.docli-section-table` class. On screens at or below 760px, stack each row and
+label cells from their `data-label` value so labels match each section's actual
+headers; keep desktop and print tables in native table layout. Use DOM text
+content for model values. Markdown renderers must escape pipes, markup, and
+formatting characters inside table cells.
+
 ## Validate a pack
 
 ```bash

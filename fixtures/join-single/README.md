@@ -1,0 +1,1 @@
+Rendered from track A commit 7573007a0953bc1bc2079799f290b5dc33159777 using fixtures/contract/model.json and each named pack. first-cli.html changes only the model name to First CLI. These lock the intended single-page sections and content after the join.

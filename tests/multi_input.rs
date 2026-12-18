@@ -89,7 +89,7 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     let bytes = fs::read(single.join("index.html")).unwrap();
     assert_eq!(
         bytes.as_slice(),
-        include_bytes!("../fixtures/e5-single/first-cli.html")
+        include_bytes!("../fixtures/join-single/first-cli.html")
     );
     let expected = json!({"version":"1", "ok":true, "data":{"operation":"generate", "input":a, "model_name":"First CLI", "html_dir":single, "preview_dir":null, "outputs":[{"kind":"html", "path":single.join("index.html"), "bytes":bytes.len(), "sha256":hash(&bytes)}]}, "error":null});
     let actual: Value = serde_json::from_slice(&result.stdout).unwrap();
@@ -354,5 +354,45 @@ fn single_input_accepts_names_reserved_or_empty_in_multi_input() {
         assert!(out.join("index.html").exists());
         assert!(value["data"].get("pages").is_none());
         assert!(value["data"].get("index").is_none());
+    }
+}
+
+#[test]
+fn multi_input_invalid_second_input_writes_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let first = temp.path().join("first.json");
+    let second = temp.path().join("second.json");
+    let out = temp.path().join("out");
+    model(&first, "valid");
+    for (invalid, kind) in [
+        (
+            serde_json::json!({"name":"invalid","sections":{"environment":[{"name":"DUP"},{"name":"DUP"}]}}),
+            "duplicate_name",
+        ),
+        (
+            serde_json::json!({"name":"invalid","sections":"bad shape"}),
+            "invalid_shape",
+        ),
+    ] {
+        fs::write(&second, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        let result = run(&[
+            "generate",
+            "--input",
+            first.to_str().unwrap(),
+            "--input",
+            second.to_str().unwrap(),
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ]);
+        assert_eq!(result.status.code(), Some(2));
+        let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(value["error"]["code"], "DOCLI.INPUT_INVALID");
+        assert_eq!(value["error"]["details"]["kind"], kind);
+        assert_eq!(
+            value["error"]["details"]["command_path"],
+            serde_json::json!(["invalid"])
+        );
+        assert!(!out.exists());
     }
 }

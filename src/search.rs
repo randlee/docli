@@ -202,6 +202,24 @@ fn terms_for(command: &CliModel) -> Vec<String> {
     for argument in &command.arguments {
         push_term(&mut terms, &argument.name);
     }
+    for environment in &command.sections.environment {
+        push_term(&mut terms, &environment.name);
+        push_term(&mut terms, &environment.description);
+        if let Some(option) = &environment.option {
+            push_term(&mut terms, option);
+        }
+    }
+    for code in &command.sections.exit_codes {
+        push_term(&mut terms, &code.code.to_string());
+        push_term(&mut terms, &code.meaning);
+    }
+    for code in &command.sections.error_codes {
+        push_term(&mut terms, &code.code);
+        push_term(&mut terms, &code.meaning);
+        if let Some(exit_code) = code.exit_code {
+            push_term(&mut terms, &exit_code.to_string());
+        }
+    }
     terms
 }
 
@@ -285,6 +303,32 @@ mod search_index {
         let hits = matching_anchors(&index, "--path");
         assert!(hits.contains("demo"));
         assert!(!hits.contains("demo-run"));
+    }
+
+    #[test]
+    fn reserved_section_names_and_codes_are_searchable() {
+        let model = model(
+            r#"{
+                "name":"demo",
+                "sections":{
+                    "environment":[{"name":"CUSTOM_CONFIG","description":"config path","option":"--config"}],
+                    "exit_codes":[{"code":7,"meaning":"partial result"}],
+                    "error_codes":[{"code":"CUSTOM.INVALID","meaning":"invalid input","exit_code":2}]
+                }
+            }"#,
+        );
+        let index = search_index(&model);
+        for query in [
+            "CUSTOM_CONFIG",
+            "CUSTOM.INVALID",
+            "partial result",
+            "config path",
+        ] {
+            assert!(
+                matching_anchors(&index, query).contains("demo"),
+                "query {query:?} did not match docli"
+            );
+        }
     }
 
     #[test]

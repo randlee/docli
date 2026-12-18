@@ -7,6 +7,8 @@ use std::fmt::{Display, Formatter};
 
 use serde::{Deserialize, Serialize};
 
+use crate::schema::{CliModel, ErrorCodeSpec, ExitCode};
+
 /// Process exit code for a successful command.
 pub const EXIT_SUCCESS: i32 = 0;
 /// Process exit code for validation failures (`DOCLI.USAGE`, `DOCLI.INPUT_INVALID`, `DOCLI.TEMPLATE_INVALID`).
@@ -17,6 +19,15 @@ pub const EXIT_NOT_FOUND: i32 = 3;
 pub const EXIT_DEPENDENCY: i32 = 4;
 /// Process exit code for unexpected failures (`DOCLI.INTERNAL`).
 pub const EXIT_INTERNAL: i32 = 1;
+
+/// Stable process exit codes and their meanings in generated CLI documentation.
+pub const EXIT_CODES: &[(i32, &str)] = &[
+    (0, "success"),
+    (1, "unexpected internal failure"),
+    (2, "invalid command, flags, or model"),
+    (3, "requested path was not found"),
+    (4, "I/O dependency failed"),
+];
 
 /// Requirements document linked from template-pack errors.
 const REQUIREMENTS_DOCS: &str =
@@ -79,49 +90,82 @@ pub enum ErrorKind {
     Internal,
 }
 
-/// Stable machine-readable error code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ErrorCode {
-    /// Unknown command or invalid flags.
-    #[serde(rename = "DOCLI.USAGE")]
-    Usage,
-    /// Model JSON is missing, empty, or does not match known field types.
-    ///
-    /// Also empty or non-`CliModel` stdout from `docli generate --dotnet-project`,
-    /// including a `docli-dotnet project` exit 2 whose stderr reports an empty
-    /// or invalid JSON export.
-    #[serde(rename = "DOCLI.INPUT_INVALID")]
-    InputInvalid,
-    /// `--input` path does not exist.
-    #[serde(rename = "DOCLI.INPUT_NOT_FOUND")]
-    InputNotFound,
-    /// `show` asked for an artifact that is not on disk.
-    #[serde(rename = "DOCLI.OUTPUT_NOT_FOUND")]
-    OutputNotFound,
-    /// Reading or writing a file failed, or a `docli-dotnet` / `dotnet` subprocess failed.
-    #[serde(rename = "DOCLI.IO")]
-    Io,
-    /// A template pack manifest or template failed to compile.
-    #[serde(rename = "DOCLI.TEMPLATE_INVALID")]
-    TemplateInvalid,
-    /// `--template` names a pack id that is not bundled or installed.
-    #[serde(rename = "DOCLI.TEMPLATE_NOT_FOUND")]
-    TemplateNotFound,
-    /// An unexpected failure.
-    #[serde(rename = "DOCLI.INTERNAL")]
-    Internal,
+macro_rules! declare_error_codes {
+    ($( $variant:ident, $wire:literal, $meaning:literal, $kind:ident, $exit:ident; )+) => {
+        /// Stable machine-readable error code.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum ErrorCode { $(#[serde(rename = $wire)] $variant,)+ }
+
+        impl ErrorCode {
+            /// All contract codes in declaration order.
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
+            /// Stable serialized code string.
+            pub const fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $wire,)+ }
+            }
+
+            /// Human-readable meaning included in generated CLI documentation.
+            pub const fn meaning(self) -> &'static str {
+                match self { $(Self::$variant => $meaning,)+ }
+            }
+
+            /// Error category used by the versioned error envelope.
+            pub const fn kind(self) -> ErrorKind {
+                match self { $(Self::$variant => ErrorKind::$kind,)+ }
+            }
+
+            /// Process exit code for this error code.
+            pub fn exit_code(self) -> i32 {
+                let declared = match self { $(Self::$variant => $exit,)+ };
+                EXIT_CODES.iter()
+                    .find_map(|(code, _)| (*code == declared).then_some(*code))
+                    .expect("every error code must use a declared process exit code")
+            }
+        }
+    };
 }
 
-impl ErrorCode {
-    /// Process exit code for this error code.
-    pub fn exit_code(self) -> i32 {
-        match self {
-            Self::Usage | Self::InputInvalid | Self::TemplateInvalid => EXIT_VALIDATION,
-            Self::InputNotFound | Self::OutputNotFound | Self::TemplateNotFound => EXIT_NOT_FOUND,
-            Self::Io => EXIT_DEPENDENCY,
-            Self::Internal => EXIT_INTERNAL,
-        }
+declare_error_codes! {
+    Usage, "DOCLI.USAGE", "unknown command or invalid flags", Validation, EXIT_VALIDATION;
+    InputInvalid, "DOCLI.INPUT_INVALID", "model JSON is missing, empty, or invalid", Validation, EXIT_VALIDATION;
+    InputNotFound, "DOCLI.INPUT_NOT_FOUND", "the --input path does not exist", NotFound, EXIT_NOT_FOUND;
+    OutputNotFound, "DOCLI.OUTPUT_NOT_FOUND", "a requested output artifact does not exist", NotFound, EXIT_NOT_FOUND;
+    Io, "DOCLI.IO", "reading or writing a file or external dependency failed", Dependency, EXIT_DEPENDENCY;
+    TemplateInvalid, "DOCLI.TEMPLATE_INVALID", "a template pack manifest or template is invalid", Validation, EXIT_VALIDATION;
+    TemplateNotFound, "DOCLI.TEMPLATE_NOT_FOUND", "the requested template pack is not installed", NotFound, EXIT_NOT_FOUND;
+    Internal, "DOCLI.INTERNAL", "an unexpected internal failure occurred", Internal, EXIT_INTERNAL;
+}
+
+/// Populate the built-in `docli` model from the executable contract tables.
+/// Other command models are left untouched, including during consumer fixtures.
+pub fn enrich_docli_model(model: &mut CliModel) {
+    if model.name != "docli" {
+        return;
     }
+    model.sections.exit_codes = EXIT_CODES
+        .iter()
+        .map(|(code, meaning)| ExitCode {
+            code: *code,
+            meaning: (*meaning).to_owned(),
+            extra: serde_json::Map::new(),
+        })
+        .collect();
+    model.sections.error_codes = ErrorCode::ALL
+        .iter()
+        .map(|code| ErrorCodeSpec {
+            code: code.as_str().to_owned(),
+            meaning: code.meaning().to_owned(),
+            exit_code: Some(code.exit_code()),
+            extra: serde_json::Map::new(),
+        })
+        .collect();
+}
+
+/// Enrich and pretty-serialize a CLI model using the dump binary's JSON path.
+pub fn serialize_docli_model(mut model: CliModel) -> Result<String, serde_json::Error> {
+    enrich_docli_model(&mut model);
+    serde_json::to_string_pretty(&model)
 }
 
 /// Failure object carried in [`Envelope::error`].
@@ -152,6 +196,13 @@ impl Display for ErrorBody {
         {
             write!(f, "\n{cause}")?;
         }
+        if let Some(message) = self
+            .details
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+        {
+            write!(f, "\n{message}")?;
+        }
         if let Some(docs) = &self.docs {
             write!(f, "\n{docs}")?;
         }
@@ -161,16 +212,7 @@ impl Display for ErrorBody {
 
 impl ErrorBody {
     fn code_name(&self) -> &'static str {
-        match self.code {
-            ErrorCode::Usage => "DOCLI.USAGE",
-            ErrorCode::InputInvalid => "DOCLI.INPUT_INVALID",
-            ErrorCode::InputNotFound => "DOCLI.INPUT_NOT_FOUND",
-            ErrorCode::OutputNotFound => "DOCLI.OUTPUT_NOT_FOUND",
-            ErrorCode::Io => "DOCLI.IO",
-            ErrorCode::TemplateInvalid => "DOCLI.TEMPLATE_INVALID",
-            ErrorCode::TemplateNotFound => "DOCLI.TEMPLATE_NOT_FOUND",
-            ErrorCode::Internal => "DOCLI.INTERNAL",
-        }
+        self.code.as_str()
     }
 
     /// Usage failure. `details.cause` mirrors `suggested_action` for JSON consumers.
@@ -202,6 +244,30 @@ impl ErrorBody {
             message: "model JSON is missing, empty, or does not match known field types".to_owned(),
             details,
             suggested_action,
+            docs: None,
+        }
+    }
+
+    /// Invalid model reserved fields, with a typed validation issue.
+    pub fn input_invalid_model_issue(input: &str, issue: &crate::schema::ModelIssue) -> Self {
+        Self::input_invalid_model_issue_with_action(issue, format!("Fix the model at {input}"))
+    }
+
+    /// Invalid reserved fields with a caller-specific recovery action.
+    pub fn input_invalid_model_issue_with_action(
+        issue: &crate::schema::ModelIssue,
+        suggested_action: impl Into<String>,
+    ) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::InputInvalid,
+            message: "model contains invalid reserved fields".to_owned(),
+            details: serde_json::json!({
+                "command_path": issue.command_path,
+                "kind": issue.kind,
+                "message": issue.message,
+            }),
+            suggested_action: suggested_action.into(),
             docs: None,
         }
     }
