@@ -1,19 +1,21 @@
 "use strict";
 const fs=require("fs"),vm=require("vm"),stub=require("./dom-stub.js");
 const request=JSON.parse(fs.readFileSync(0,"utf8"));
-const paths=["templates/html/default/script.js","templates/html/cli-doc/script.js","templates/html/quarto-docs/script.js","templates/html/fancytree-nav/docli-app.js"];
+const paths=request.paths||["templates/html/default/script.js","templates/html/cli-doc/script.js","templates/html/quarto-docs/script.js","templates/html/fancytree-nav/docli-app.js"];
 const output=[];
 for(const model of request.models){
  for(const path of paths){
   const env=stub.create(model,[]); const context=vm.createContext({document:env.document,window:env.window,location:env.location,jQuery:env.jQuery,__docliReserveAnchors: request.reserve !== false});
   vm.runInContext(fs.readFileSync(path,"utf8"),context,{filename:path}); env.drain();
+  if(request.targetHash){env.location.hash=request.targetHash;env.drain();}
   const sections=env.sections();
-  if (model.sections && model.sections.environment.length) {
-    const section=sections.find(item=>item.section==="environment");
-    if(!section || !section.text.includes("DEMO_CONFIG") || !section.labels.includes("Name") || !section.aria.includes("Environment")) throw Error("reserved section DOM was not rendered");
+  if(model.sections){
+   for(const [key,value,label,title] of [["environment","DEMO_CONFIG","Name","Environment"],["exit_codes","7","Code","Exit codes"],["error_codes","DEMO.FAIL","Code","Error codes"]]){
+    if(model.sections[key]&&model.sections[key].length){const section=sections.find(item=>item.section===key);if(!section||!section.text.includes(value)||!section.labels.includes(label)||!section.aria.includes(title))throw Error("reserved section DOM was not rendered: "+key+" in "+path);}
+   }
   }
-  const anchors=env.anchors(); const hashes=[]; for(const anchor of anchors) { env.activate(anchor); env.drain(); hashes.push(env.location.hash); }
-  output.push({path,anchors,hashes});
+  const anchors=env.anchors(); const hashes=[]; if(request.targetHash){hashes.push(env.location.hash);}else{for(const anchor of anchors) { env.activate(anchor); env.drain(); hashes.push(env.location.hash); }}
+  output.push({path,anchors,hashes,sections,seeAlso:env.seeAlso()});
  }
 }
 if(request.selfTest){const env=stub.create({name:"a"},[]); for(const fn of [()=>env.document.nonexistent,()=>env.document.querySelectorAll("unsupported"),()=>env.document.createElement("div").nonexistent(),()=>{env.document.extra=1;},()=>env.window.extra,()=>env.location.extra,()=>env.document.createElement("div").classList.extra,()=>env.document.createElement("div").querySelector("unsupported"),()=>env.document.createElement("div").addEventListener("unsupported",()=>{}),()=>env.document.createElement("div").children,()=>env.document.createElement("div").parent,()=>env.document.createElement("div").attrs,()=>env.jQuery.extra,()=>env.jQuery.fn.extra,()=>env.jQuery.ui.extra,()=>env.jQuery.ui.fancytree.extra,()=>env.window.toString,()=>env.document.createElement("div").constructor,()=>env.document.createElement("div").classList.toString,()=>env.jQuery.fn.toString,()=>env.document.createElement("div").dataset.extra]) {let threw=false;try{fn();}catch{threw=true;}if(!threw)throw Error("unsupported API accepted");} if(!stub.surface.element.includes("append") || !stub.surface.dataset.includes("section") || !stub.surface.dataset.includes("label") || !stub.surface.attributes.includes("aria-label"))throw Error("surface list missing section operations");

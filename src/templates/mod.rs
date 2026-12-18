@@ -44,7 +44,7 @@ use minijinja::value::{Serde, Value};
 use minijinja::{context, Environment, UndefinedBehavior};
 use serde::{Deserialize, Serialize};
 
-use crate::schema::CliModel;
+use crate::schema::{CliModel, SeeAlso};
 
 const DEFAULT_PACK_ID: &str = "default";
 const CLI_DOC_PACK_ID: &str = "cli-doc";
@@ -739,6 +739,15 @@ pub struct RenderContext {
     pub(crate) anchor_ids: bool,
     /// Whether multiple models are being rendered.
     pub(crate) multi_input: bool,
+    /// Resolved links keyed by the source command path, in `see_also` order.
+    pub(crate) links: BTreeMap<Vec<String>, Vec<ResolvedLink>>,
+}
+
+/// Render-only target for one `see_also` entry.
+#[derive(Debug, Clone, Default)]
+pub struct ResolvedLink {
+    /// Local anchor or external URL; `None` means unresolved in this layer.
+    pub href: Option<String>,
 }
 
 /// Header navigation target supplied by the generate operation.
@@ -762,8 +771,100 @@ impl Default for RenderContext {
             }),
             anchor_ids: false,
             multi_input: false,
+            links: BTreeMap::new(),
         }
     }
+}
+
+#[derive(Serialize)]
+struct ProjectedCliModel<'a> {
+    name: &'a str,
+    version: &'a Option<String>,
+    description: &'a str,
+    long_description: &'a str,
+    epilogue: &'a str,
+    usage: &'a str,
+    options: &'a [crate::schema::OptionSpec],
+    arguments: &'a [crate::schema::ArgumentSpec],
+    subcommands: Vec<ProjectedCliModel<'a>>,
+    sections: &'a crate::schema::Sections,
+    see_also: Vec<ProjectedSeeAlso<'a>>,
+    #[serde(flatten)]
+    extra: BTreeMap<&'a str, &'a serde_json::Value>,
+}
+
+#[derive(Serialize)]
+struct ProjectedSeeAlso<'a> {
+    cli: &'a Option<String>,
+    command: &'a [String],
+    href: &'a Option<String>,
+    label: &'a Option<String>,
+    resolved_href: Option<&'a str>,
+    #[serde(flatten)]
+    extra: BTreeMap<&'a str, &'a serde_json::Value>,
+}
+
+fn project_model<'a>(model: &'a CliModel, context: &'a RenderContext) -> ProjectedCliModel<'a> {
+    fn project_at<'a>(
+        model: &'a CliModel,
+        path: &mut Vec<String>,
+        links: &'a BTreeMap<Vec<String>, Vec<ResolvedLink>>,
+    ) -> ProjectedCliModel<'a> {
+        path.push(model.name.clone());
+        let resolved = links.get(path);
+        let see_also = model
+            .see_also
+            .iter()
+            .enumerate()
+            .map(|(index, item)| project_link(item, resolved.and_then(|items| items.get(index))))
+            .collect();
+        let subcommands = model
+            .subcommands
+            .iter()
+            .map(|child| project_at(child, path, links))
+            .collect();
+        let extra = model
+            .extra
+            .iter()
+            .map(|(key, value)| (key.as_str(), value))
+            .collect();
+        path.pop();
+        ProjectedCliModel {
+            name: &model.name,
+            version: &model.version,
+            description: &model.description,
+            long_description: &model.long_description,
+            epilogue: &model.epilogue,
+            usage: &model.usage,
+            options: &model.options,
+            arguments: &model.arguments,
+            subcommands,
+            sections: &model.sections,
+            see_also,
+            extra,
+        }
+    }
+
+    fn project_link<'a>(
+        item: &'a SeeAlso,
+        resolved: Option<&'a ResolvedLink>,
+    ) -> ProjectedSeeAlso<'a> {
+        ProjectedSeeAlso {
+            cli: &item.cli,
+            command: &item.command,
+            href: &item.href,
+            label: &item.label,
+            resolved_href: resolved.and_then(|link| link.href.as_deref()),
+            extra: item
+                .extra
+                .iter()
+                .filter(|(key, _)| key.as_str() != "resolved_href")
+                .map(|(key, value)| (key.as_str(), value))
+                .collect(),
+        }
+    }
+
+    project_at(model, &mut Vec::new(), &context.links)
 }
 
 /// One page in a generated index.
@@ -858,7 +959,7 @@ pub fn render_pack(
         .map_err(|err| RenderError::from_pack(pack, err.to_string()))?
         .render(context! {
             model => Serde(model),
-            model_json => Value::from_safe_string(page::embed_json(model)),
+            model_json => Value::from_safe_string(page::embed_json(&project_model(model, context))),
             search_json => Value::from_safe_string(page::embed_json(&crate::search::search_index_with_reserved(model, context.anchor_ids))),
             theme => Serde(theme.as_ref()),
             title => model.name.as_str(),
@@ -1083,6 +1184,87 @@ mod tests {
         assert!(bundled_html.contains("a&amp;b&lt;c&gt;d&quot;e&#39;f/g"));
         assert!(!bundled_html.contains("&#x27;"));
         assert!(!bundled_html.contains("&#x2f;"));
+    }
+
+    #[test]
+    fn render_projection_drops_reserved_extra() {
+        use crate::ops::{generate, GenerateRequest, InputSource};
+
+        let mut direct: CliModel = serde_json::from_str(
+            r##"{"name":"demo","subcommands":[{"name":"a","subcommands":[{"name":"b"}]},{"name":"a-b"}],"see_also":[{"cli":"demo","command":["a","b"],"vendor":"kept"}]}"##,
+        )
+        .expect("direct model");
+        direct.see_also[0].extra.insert(
+            "resolved_href".into(),
+            serde_json::Value::String("#must-not-leak".into()),
+        );
+        let direct_html = crate::render::html::render(&direct);
+        let direct_json = embedded_model(&direct_html);
+        let direct_link = &direct_json["see_also"][0];
+        assert_eq!(direct_link["resolved_href"], serde_json::Value::Null);
+        assert_eq!(direct_link["vendor"], "kept");
+        let embedded = embedded_json_source(&direct_html);
+        assert_eq!(embedded.matches("\"resolved_href\"").count(), 1);
+        let see_also = embedded.find("\"see_also\"").unwrap();
+        let cli = embedded[see_also..].find("\"cli\"").unwrap() + see_also;
+        let command = embedded[see_also..].find("\"command\"").unwrap() + see_also;
+        let href = embedded[see_also..].find("\"href\"").unwrap() + see_also;
+        let label = embedded[see_also..].find("\"label\"").unwrap() + see_also;
+        let resolved = embedded[see_also..].find("\"resolved_href\"").unwrap() + see_also;
+        let vendor = embedded[see_also..].find("\"vendor\"").unwrap() + see_also;
+        assert!(
+            cli < command
+                && command < href
+                && href < label
+                && label < resolved
+                && resolved < vendor
+        );
+        assert!(!embedded.contains("#must-not-leak"));
+
+        let temp = tempfile::tempdir().unwrap();
+        let input = temp.path().join("model.json");
+        let html_dir = temp.path().join("html");
+        std::fs::write(
+            &input,
+            r##"{"name":"demo","subcommands":[{"name":"a","subcommands":[{"name":"b"}]},{"name":"a-b"}],"see_also":[{"cli":"demo","command":["a","b"]},{"command":["a-b"]},{"cli":"demo"},{"href":"https://example.test/guide"}]}"##,
+        )
+        .unwrap();
+        let generated = generate(GenerateRequest {
+            html_file: None,
+            up_href: None,
+            up_label: None,
+            no_up_link: false,
+            inputs: vec![InputSource::File(input)],
+            html_dir: Some(html_dir.clone()),
+            preview: false,
+            template: None,
+            theme: None,
+            markdown: None,
+            index_name: None,
+            index_title: None,
+            no_index: false,
+        });
+        assert!(generated.ok);
+        let html = std::fs::read_to_string(html_dir.join("index.html")).unwrap();
+        let json = embedded_model(&html);
+        assert_eq!(json["see_also"][0]["resolved_href"], "#demo-a-b");
+        assert_eq!(json["see_also"][1]["resolved_href"], "#demo-a-b-2");
+        assert_eq!(json["see_also"][2]["resolved_href"], "#demo");
+        assert_eq!(
+            json["see_also"][3]["resolved_href"],
+            "https://example.test/guide"
+        );
+    }
+
+    fn embedded_model(html: &str) -> serde_json::Value {
+        serde_json::from_str(&embedded_json_source(html)).expect("embedded model JSON")
+    }
+
+    fn embedded_json_source(html: &str) -> String {
+        let opening = "<script id=\"docli-data\" type=\"application/json\">";
+        let start = html.find(opening).expect("docli-data script") + opening.len();
+        let end = start + html[start..].find("</script>").expect("closing script");
+        html[start..end].to_owned()
     }
 
     #[test]

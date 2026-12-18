@@ -285,6 +285,54 @@ fn reserved_shape_invalid_root_and_nested_json_and_human() {
 }
 
 #[test]
+fn see_also_reserved_resolved_href_rejected() {
+    let dir = unique_dir();
+    for (label, json, path) in [
+        (
+            "root",
+            r##"{"name":"demo","see_also":[{"cli":"demo","command":["run"],"resolved_href":"#run"}]}"##,
+            serde_json::json!(["demo"]),
+        ),
+        (
+            "nested",
+            r##"{"name":"demo","subcommands":[{"name":"run","see_also":[{"href":"https://example.test","resolved_href":"#run"}]}]}"##,
+            serde_json::json!(["demo", "run"]),
+        ),
+    ] {
+        let input = dir.join(format!("{label}.json"));
+        let html = dir.join(format!("{label}-out"));
+        fs::write(&input, json).unwrap();
+        let output = run(
+            &mut docli_bin(),
+            &[
+                "generate",
+                "--input",
+                input.to_str().unwrap(),
+                "--html",
+                html.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], path, "{label}");
+        assert_eq!(error["details"]["kind"], "invalid_shape", "{label}");
+        assert_eq!(error["details"].as_object().unwrap().len(), 3, "{label}");
+        let message = error["details"]["message"].as_str().unwrap();
+        assert!(message.contains("see_also"), "{label}: {message}");
+        assert!(message.contains("resolved_href"), "{label}: {message}");
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!html.exists(), "{label} invalid input wrote output");
+    }
+}
+
+#[test]
 fn serde_cause_preserves_original_source_locations_and_duplicate_keys() {
     let dir = unique_dir();
     for (label, json, expected) in [
@@ -954,6 +1002,72 @@ fn docli_input_invalid_dotnet_project_stdout_json() {
     assert!(action.contains(csproj.to_str().unwrap()), "{action}");
     assert!(action.contains("--dotnet-project"), "{action}");
     assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+}
+
+#[test]
+fn dotnet_project_rejects_reserved_see_also_shape_and_semantics_before_writes() {
+    for (label, json, expected_path, expected_kind) in [
+        (
+            "shape",
+            r#"{"name":"sample","subcommands":[{"name":"run","see_also":null}]}"#,
+            serde_json::json!(["sample", "run"]),
+            "invalid_shape",
+        ),
+        (
+            "semantic",
+            r#"{"name":"sample","see_also":[{"href":"javascript:alert(1)"}]}"#,
+            serde_json::json!(["sample"]),
+            "invalid_link",
+        ),
+    ] {
+        let dir = unique_dir();
+        install_fake_docli_dotnet(&dir);
+        let csproj = dir.join("export-host.csproj");
+        let output_dir = dir.join("generated");
+        let mut command = docli_bin();
+        let mut paths = vec![dir.clone()];
+        if let Some(existing) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        command.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+        command.env("DOCLI_FAKE_STDOUT", json);
+        let output = run(
+            &mut command,
+            &[
+                "generate",
+                "--dotnet-project",
+                csproj.to_str().expect("csproj path"),
+                "--html",
+                output_dir.to_str().expect("output path"),
+                "--json",
+            ],
+        );
+
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], expected_path, "{label}");
+        assert_eq!(error["details"]["kind"], expected_kind, "{label}");
+        assert!(
+            error["details"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("see_also"),
+            "{label}: {}",
+            error["details"]["message"]
+        );
+        assert!(error["suggested_action"]
+            .as_str()
+            .unwrap()
+            .contains("--dotnet-project"));
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!output_dir.exists(), "{label} validation wrote output");
+    }
 }
 
 #[cfg(unix)]

@@ -39,6 +39,28 @@ public sealed class ProjectCommandTests
         Assert.Empty(sections.GetProperty("environment").EnumerateArray());
         Assert.Empty(sections.GetProperty("exit_codes").EnumerateArray());
         Assert.Empty(sections.GetProperty("error_codes").EnumerateArray());
+        Assert.Empty(document.RootElement.GetProperty("see_also").EnumerateArray());
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task SeeAlsoRoundTrips_through_project_emitter()
+    {
+        const string exported = """
+            {"name":"demo","see_also":[{"cli":"demo","command":["run"],"label":"Run","vendor_link":{"keep":true}}]}
+            """;
+        using var host = new ExportHost(
+            "seealso",
+            $"Console.Write({System.Text.Json.JsonSerializer.Serialize(exported)});\n");
+        var result = await RunTool("project", "--project", host.Csproj);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Stderr);
+        var model = CliModelJson.Deserialize(result.Stdout);
+        Assert.Single(model.SeeAlso);
+        Assert.Equal("demo", model.SeeAlso[0].Cli);
+        Assert.Equal(new[] { "run" }, model.SeeAlso[0].Command);
+        Assert.Equal("Run", model.SeeAlso[0].Label);
+        Assert.True(model.SeeAlso[0].Extra["vendor_link"].GetProperty("keep").GetBoolean());
     }
 
     [Fact(Timeout = 180_000)]

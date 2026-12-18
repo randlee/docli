@@ -1,0 +1,10 @@
+{
+  "name": "compat",
+  "see_also": [
+    {
+      "cli": "compat",
+      "command": ["run"],
+      "resolved_href": "#attacker-controlled"
+    }
+  ]
+}

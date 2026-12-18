@@ -610,6 +610,7 @@ fn structs_expose_input_model_fields() {
         arguments: vec![argument.clone()],
         subcommands: vec![],
         sections: Default::default(),
+        see_also: Vec::new(),
         extra: serde_json::Map::new(),
     };
 

@@ -232,7 +232,8 @@
         "environment": [],
         "exit_codes": [],
         "error_codes": []
-      }
+      },
+      "see_also": []
     },
     {
       "name": "show",
@@ -314,7 +315,8 @@
         "environment": [],
         "exit_codes": [],
         "error_codes": []
-      }
+      },
+      "see_also": []
     },
     {
       "name": "templates",
@@ -368,7 +370,8 @@
             "environment": [],
             "exit_codes": [],
             "error_codes": []
-          }
+          },
+          "see_also": []
         },
         {
           "name": "show",
@@ -406,7 +409,8 @@
             "environment": [],
             "exit_codes": [],
             "error_codes": []
-          }
+          },
+          "see_also": []
         },
         {
           "name": "validate",
@@ -444,14 +448,16 @@
             "environment": [],
             "exit_codes": [],
             "error_codes": []
-          }
+          },
+          "see_also": []
         }
       ],
       "sections": {
         "environment": [],
         "exit_codes": [],
         "error_codes": []
-      }
+      },
+      "see_also": []
     }
   ],
   "sections": {
@@ -520,5 +526,6 @@
         "exit_code": 1
       }
     ]
-  }
+  },
+  "see_also": []
 }

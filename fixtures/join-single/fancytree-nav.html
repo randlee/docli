@@ -427,7 +427,7 @@ code { font-size: 0.88em; }
     <article id="detail" class="quarto-body" aria-live="polite"></article>
   </main>
 </div>
-<script id="docli-data" type="application/json">{"name":"demo","version":"1.0.0","description":"A tiny example CLI","long_description":"A slightly longer description of the demo tool that spans a sentence.","epilogue":"See the full docs for more detail.","usage":"demo [OPTIONS] <COMMAND>","options":[{"name":"verbose","long":"--verbose","short":"-v","help":"Increase verbosity","long_help":"","value_name":null,"required":false,"default_value":null,"choices":[],"min_values":null,"max_values":null},{"name":"output","long":"--output","short":"-o","help":"Write output to PATH","long_help":"","value_name":"PATH","required":false,"default_value":null,"choices":["json","yaml"],"min_values":null,"max_values":null}],"arguments":[{"name":"config","help":"Path to the config file","required":false,"default_value":null,"choices":[]}],"subcommands":[{"name":"run","version":null,"description":"Run the thing","long_description":"","epilogue":"","usage":"demo run [OPTIONS]","options":[{"name":"dry-run","long":"--dry-run","short":null,"help":"Do not execute","long_help":"","value_name":null,"required":false,"default_value":"false","choices":[],"min_values":null,"max_values":null}],"arguments":[],"subcommands":[{"name":"once","version":null,"description":"Run exactly once","long_description":"","epilogue":"","usage":"demo run once","options":[],"arguments":[],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}},{"name":"check","version":null,"description":"Check the config","long_description":"","epilogue":"","usage":"demo check <CONFIG>","options":[],"arguments":[{"name":"config","help":"Config to check","required":true,"default_value":null,"choices":[]}],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]}}</script>
+<script id="docli-data" type="application/json">{"name":"demo","version":"1.0.0","description":"A tiny example CLI","long_description":"A slightly longer description of the demo tool that spans a sentence.","epilogue":"See the full docs for more detail.","usage":"demo [OPTIONS] <COMMAND>","options":[{"name":"verbose","long":"--verbose","short":"-v","help":"Increase verbosity","long_help":"","value_name":null,"required":false,"default_value":null,"choices":[],"min_values":null,"max_values":null},{"name":"output","long":"--output","short":"-o","help":"Write output to PATH","long_help":"","value_name":"PATH","required":false,"default_value":null,"choices":["json","yaml"],"min_values":null,"max_values":null}],"arguments":[{"name":"config","help":"Path to the config file","required":false,"default_value":null,"choices":[]}],"subcommands":[{"name":"run","version":null,"description":"Run the thing","long_description":"","epilogue":"","usage":"demo run [OPTIONS]","options":[{"name":"dry-run","long":"--dry-run","short":null,"help":"Do not execute","long_help":"","value_name":null,"required":false,"default_value":"false","choices":[],"min_values":null,"max_values":null}],"arguments":[],"subcommands":[{"name":"once","version":null,"description":"Run exactly once","long_description":"","epilogue":"","usage":"demo run once","options":[],"arguments":[],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]},"see_also":[]}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]},"see_also":[]},{"name":"check","version":null,"description":"Check the config","long_description":"","epilogue":"","usage":"demo check <CONFIG>","options":[],"arguments":[{"name":"config","help":"Config to check","required":true,"default_value":null,"choices":[]}],"subcommands":[],"sections":{"environment":[],"exit_codes":[],"error_codes":[]},"see_also":[]}],"sections":{"environment":[],"exit_codes":[],"error_codes":[]},"see_also":[]}</script>
 <script id="docli-search" type="application/json">[{"anchor":"demo","ancestors":[],"terms":["demo","verbose","--verbose","-v","output","--output","-o","config"]},{"anchor":"demo-run","ancestors":["demo"],"terms":["run","dry-run","--dry-run"]},{"anchor":"demo-run-once","ancestors":["demo","demo-run"],"terms":["once"]},{"anchor":"demo-check","ancestors":["demo"],"terms":["check","config"]}]</script>
 <script>
 /*! jQuery v3.7.1 | (c) OpenJS Foundation and other contributors | jquery.org/license */
@@ -572,6 +572,30 @@ code { font-size: 0.88em; }
     });
   }
 
+  function appendSeeAlso(node, target) {
+    const links = Array.isArray(node.see_also) ? node.see_also : [];
+    if (links.length === 0) return;
+    const card = el("section");
+    card.className = "card docli-see-also";
+    card.dataset.section = "see_also";
+    card.append(el("h3", "See also"));
+    const list = el("ul");
+    links.forEach((item) => {
+      const label = item.label || item.href || [item.cli || data.name, ...(Array.isArray(item.command) ? item.command : [])].join(" ");
+      const row = el("li");
+      if (typeof item.resolved_href === "string" && item.resolved_href.length > 0) {
+        const link = el("a", label);
+        link.setAttribute("href", item.resolved_href);
+        row.append(link);
+      } else {
+        row.append(el("span", label));
+      }
+      list.append(row);
+    });
+    card.append(list);
+    target.append(card);
+  }
+
   function show(node, notice) {
     if (!notice && location.hash.slice(1) !== node.anchor) {
       location.hash = node.anchor;
@@ -643,6 +667,7 @@ code { font-size: 0.88em; }
       detailEl.append(sec);
     }
     appendReservedSections(node, detailEl);
+    appendSeeAlso(node, detailEl);
     if (node.epilogue) {
       const notes = el("section");
       notes.className = "card";
@@ -769,6 +794,7 @@ code { font-size: 0.88em; }
       return;
     }
 
+    treeHost.replaceChildren();
     jQuery(treeHost).fancytree({
       source: [toFancySource(data, true)],
       tabindex: "0",

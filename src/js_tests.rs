@@ -8,8 +8,10 @@ fn models() -> Vec<CliModel> {
     serde_json::from_str(include_str!("../tests/js/parity-cases.json")).unwrap()
 }
 fn run_vm(self_test: bool, reserve: bool) -> Vec<serde_json::Value> {
-    let models = models();
-    let request = serde_json::json!({"models":models,"selfTest":self_test,"reserve":reserve});
+    let request = serde_json::json!({"models":models(),"selfTest":self_test,"reserve":reserve});
+    run_vm_request(request)
+}
+fn run_vm_request(request: serde_json::Value) -> Vec<serde_json::Value> {
     let mut child = Command::new("node")
         .arg("tests/js/parity.js")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -31,6 +33,136 @@ fn run_vm(self_test: bool, reserve: bool) -> Vec<serde_json::Value> {
         String::from_utf8_lossy(&result.stderr)
     );
     serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn javascript_sections_render() {
+    let output = run_vm(false, true);
+    assert_eq!(output.len(), models().len() * 4);
+    let single_paths = [
+        "templates/html/default/single-script.js",
+        "templates/html/cli-doc/single-script.js",
+        "templates/html/quarto-docs/single-script.js",
+        "templates/html/fancytree-nav/docli-app.js",
+    ];
+    let single_output = run_vm_request(serde_json::json!({
+        "models": models(),
+        "reserve": false,
+        "paths": single_paths
+    }));
+    assert_eq!(single_output.len(), models().len() * 4);
+    for result in output
+        .into_iter()
+        .take(4)
+        .chain(single_output.into_iter().take(4))
+    {
+        let sections = result["sections"].as_array().expect("section panels");
+        for (key, label, title, value) in [
+            ("environment", "Name", "Environment", "DEMO_CONFIG"),
+            ("exit_codes", "Code", "Exit codes", "7"),
+            ("error_codes", "Code", "Error codes", "DEMO.FAIL"),
+        ] {
+            let section = sections
+                .iter()
+                .find(|section| section["section"] == key)
+                .unwrap_or_else(|| panic!("{} omitted {key}", result["path"]));
+            assert!(section["labels"]
+                .as_array()
+                .unwrap()
+                .contains(&label.into()));
+            assert!(section["aria"].as_array().unwrap().contains(&title.into()));
+            assert!(
+                section["text"].as_str().unwrap().contains(value),
+                "{} omitted {value} from {key}",
+                result["path"]
+            );
+        }
+    }
+}
+
+#[test]
+fn javascript_see_also_panel() {
+    use crate::ops::{generate, GenerateRequest, InputSource};
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("model.json");
+    let output = temp.path().join("html");
+    let json = r##"{"name":"demo","sections":{"environment":[{"name":"DEMO_CONFIG"}],"exit_codes":[{"code":7,"meaning":"partial"}],"error_codes":[{"code":"DEMO.FAIL","meaning":"failure","exit_code":2}]},"subcommands":[{"name":"run"}],"see_also":[{"cli":"demo","command":["run"]},{"cli":"demo"},{"href":"https://example.test/guide","label":"</script><img src=x onerror=alert(1)>"},{"cli":"other","command":["install"]}]}"##;
+    std::fs::write(&input, json).unwrap();
+    let generated = generate(GenerateRequest {
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
+        inputs: vec![InputSource::File(input)],
+        html_dir: Some(output.clone()),
+        preview: false,
+        template: None,
+        theme: None,
+        markdown: None,
+        index_name: None,
+        index_title: None,
+        no_index: false,
+    });
+    assert!(generated.ok);
+    let html = std::fs::read_to_string(output.join("index.html")).unwrap();
+    let opening = "<script id=\"docli-data\" type=\"application/json\">";
+    let start = html.find(opening).unwrap() + opening.len();
+    let end = start + html[start..].find("</script>").unwrap();
+    let embedded_source = &html[start..end];
+    assert!(!embedded_source.contains("</script>"));
+    assert!(embedded_source.contains("<\\/script>"));
+    let projected: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
+    assert_eq!(
+        projected["see_also"][2]["label"],
+        "</script><img src=x onerror=alert(1)>"
+    );
+    assert_eq!(
+        projected["see_also"][0]["command"],
+        serde_json::json!(["run"])
+    );
+    assert_eq!(projected["see_also"][0]["resolved_href"], "#demo-run");
+    let rendered = run_vm_request(serde_json::json!({
+        "models": [projected.clone()],
+        "reserve": false,
+        "targetHash": "#demo"
+    }));
+    let single_paths = [
+        "templates/html/default/single-script.js",
+        "templates/html/cli-doc/single-script.js",
+        "templates/html/quarto-docs/single-script.js",
+        "templates/html/fancytree-nav/docli-app.js",
+    ];
+    let single_rendered = run_vm_request(serde_json::json!({
+        "models": [projected],
+        "reserve": false,
+        "targetHash": "#demo",
+        "paths": single_paths
+    }));
+    assert_eq!(rendered.len(), 4);
+    assert_eq!(single_rendered.len(), 4);
+    for result in rendered.into_iter().chain(single_rendered) {
+        assert_eq!(result["hashes"], serde_json::json!(["#demo"]));
+        let sections = result["sections"].as_array().unwrap();
+        let order: Vec<_> = sections
+            .iter()
+            .map(|section| section["section"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            order,
+            ["environment", "exit_codes", "error_codes", "see_also"]
+        );
+        assert_eq!(
+            result["seeAlso"],
+            serde_json::json!([
+                {"text":"demo run", "href":"#demo-run"},
+                {"text":"demo", "href":"#demo"},
+                {"text":"</script><img src=x onerror=alert(1)>", "href":"https://example.test/guide"},
+                {"text":"other install", "href":null}
+            ]),
+            "{}",
+            result["path"]
+        );
+    }
 }
 #[test]
 fn javascript_anchor_parity() {

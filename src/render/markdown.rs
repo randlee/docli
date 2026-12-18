@@ -9,7 +9,7 @@ pub fn render(model: &CliModel) -> String {
         out.push_str(&format!("Version {version}\n\n"));
     }
     out.push_str("Generated from the CLI command tree. Do not hand-edit.\n\n");
-    render_command(model, 0, &model.name, &mut out);
+    render_command(model, 0, &model.name, &model.name, &mut out);
     // End with a single newline (no blank line at EOF) for stable fixtures and git diff --check.
     if out.ends_with("\n\n") {
         out.pop();
@@ -17,7 +17,13 @@ pub fn render(model: &CliModel) -> String {
     out
 }
 
-fn render_command(command: &CliModel, depth: usize, full_name: &str, out: &mut String) {
+fn render_command(
+    command: &CliModel,
+    depth: usize,
+    full_name: &str,
+    root_name: &str,
+    out: &mut String,
+) {
     let level = (depth + 2).min(6);
     out.push_str(&format!("{} `{full_name}`\n\n", "#".repeat(level)));
 
@@ -99,13 +105,45 @@ fn render_command(command: &CliModel, depth: usize, full_name: &str, out: &mut S
 
     render_sections(command, depth, out);
 
+    if !command.see_also.is_empty() {
+        let heading = "#".repeat((depth + 3).min(6));
+        out.push_str(&format!("{heading} See also\n\n"));
+        for item in &command.see_also {
+            let owned_label = std::iter::once(item.cli.as_deref().unwrap_or(root_name))
+                .chain(item.command.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let label = item
+                .label
+                .as_deref()
+                .or(item.href.as_deref())
+                .unwrap_or(&owned_label);
+            if let Some(href) = item.href.as_deref() {
+                out.push_str(&format!(
+                    "- [{}]({})\n",
+                    markdown_cell(label),
+                    markdown_url(href),
+                ));
+            } else {
+                out.push_str(&format!("- {}\n", markdown_cell(label)));
+            }
+        }
+        out.push('\n');
+    }
+
     if !command.epilogue.is_empty() {
         out.push_str(&command.epilogue);
         out.push_str("\n\n");
     }
 
     for sub in &command.subcommands {
-        render_command(sub, depth + 1, &format!("{full_name} {}", sub.name), out);
+        render_command(
+            sub,
+            depth + 1,
+            &format!("{full_name} {}", sub.name),
+            root_name,
+            out,
+        );
     }
 }
 
@@ -170,4 +208,33 @@ fn markdown_cell(value: &str) -> String {
         }
     }
     escaped
+}
+
+fn markdown_url(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('(', "\\(")
+        .replace(')', "\\)")
+        .replace('<', "\\<")
+        .replace('>', "\\>")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render;
+    use crate::schema::CliModel;
+
+    #[test]
+    fn see_also_uses_text_for_local_and_escaped_links_for_external_targets() {
+        let model: CliModel = serde_json::from_str(
+            r##"{"name":"demo","see_also":[{"cli":"demo","command":["run"]},{"href":"https://example.test/a(b)","label":"<Guide>"}]}"##,
+        )
+        .expect("model");
+        let markdown = render(&model);
+        assert!(markdown.contains(
+            "### See also\n\n- demo run\n- [&lt;Guide&gt;](https://example.test/a\\(b\\))\n"
+        ));
+        assert!(!markdown.contains("[demo run]"));
+        assert!(!markdown.contains("<Guide>"));
+    }
 }

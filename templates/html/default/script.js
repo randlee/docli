@@ -129,6 +129,30 @@
     });
   }
 
+  function appendSeeAlso(node, target) {
+    const links = Array.isArray(node.see_also) ? node.see_also : [];
+    if (links.length === 0) return;
+    const card = el("section");
+    card.className = "card docli-see-also";
+    card.dataset.section = "see_also";
+    card.append(el("h3", "See also"));
+    const list = el("ul");
+    links.forEach((item) => {
+      const label = item.label || item.href || [item.cli || data.name, ...(Array.isArray(item.command) ? item.command : [])].join(" ");
+      const row = el("li");
+      if (typeof item.resolved_href === "string" && item.resolved_href.length > 0) {
+        const link = el("a", label);
+        link.setAttribute("href", item.resolved_href);
+        row.append(link);
+      } else {
+        row.append(el("span", label));
+      }
+      list.append(row);
+    });
+    card.append(list);
+    target.append(card);
+  }
+
   function show(node, notice) {
     if (!notice && location.hash.slice(1) !== node.anchor) {
       location.hash = node.anchor;
@@ -200,6 +224,7 @@
       detailEl.append(sec);
     }
     appendReservedSections(node, detailEl);
+    appendSeeAlso(node, detailEl);
     if (node.epilogue) {
       const notes = el("section");
       notes.className = "card";

@@ -89,6 +89,31 @@ public sealed class CliModelJsonTests
     }
 
     [Fact]
+    public void SeeAlsoRoundTrips()
+    {
+        const string json = """
+            {"name":"demo","see_also":[{"cli":"demo","command":["run"],"href":null,"label":"Run","vendor_link":{"keep":true}}],"subcommands":[{"name":"run","see_also":[{"href":"https://example.test/guide"}]}]}
+            """;
+        var model = CliModelJson.Deserialize(json);
+        var serialized = CliModelJson.Serialize(model);
+        var roundTrip = CliModelJson.Deserialize(serialized);
+        Assert.Single(roundTrip.SeeAlso);
+        Assert.Equal("demo", roundTrip.SeeAlso[0].Cli);
+        Assert.Equal(new[] { "run" }, roundTrip.SeeAlso[0].Command);
+        Assert.Null(roundTrip.SeeAlso[0].Href);
+        Assert.Equal("Run", roundTrip.SeeAlso[0].Label);
+        Assert.True(roundTrip.SeeAlso[0].Extra["vendor_link"].GetProperty("keep").GetBoolean());
+        Assert.Equal("https://example.test/guide", roundTrip.Subcommands[0].SeeAlso[0].Href);
+
+        using var modelOutput = new StringWriter();
+        using var modelError = new StringWriter();
+        Assert.Equal(0, Docli.Tool.ModelCommand.Write(model, modelOutput, modelError, null));
+        Assert.Equal(serialized + Environment.NewLine, modelOutput.ToString());
+        Assert.Empty(modelError.ToString());
+
+    }
+
+    [Fact]
     public void Missing_name_is_rejected()
     {
         Assert.Throws<JsonException>(() =>
@@ -107,7 +132,18 @@ public sealed class CliModelJsonTests
     [InlineData("{\"name\":\"demo\",\"sections\":null}")]
     [InlineData("{\"name\":\"demo\",\"subcommands\":[{\"name\":\"run\",\"sections\":null}]}")]
     [InlineData("{\"name\":\"demo\",\"see_also\":null}")]
+    [InlineData("{\"name\":\"demo\",\"subcommands\":[{\"name\":\"run\",\"see_also\":null}]}")]
     public void Explicit_null_reserved_collections_are_rejected(string json)
+    {
+        Assert.Throws<JsonException>(() => CliModelJson.Deserialize(json));
+    }
+
+    [Theory]
+    [InlineData("{\"name\":\"demo\",\"see_also\":[null]}")]
+    [InlineData("{\"name\":\"demo\",\"see_also\":[{\"command\":null}]}")]
+    [InlineData("{\"name\":\"demo\",\"see_also\":[{\"command\":[1]}]}")]
+    [InlineData("{\"name\":\"demo\",\"see_also\":[{\"resolved_href\":\"#demo\"}]}")]
+    public void Invalid_see_also_shapes_are_rejected(string json)
     {
         Assert.Throws<JsonException>(() => CliModelJson.Deserialize(json));
     }
@@ -137,6 +173,7 @@ public sealed class CliModelJsonTests
         Assert.Empty(omitted.Sections.Environment);
         Assert.Empty(omitted.Sections.ExitCodes);
         Assert.Empty(omitted.Sections.ErrorCodes);
+        Assert.Empty(omitted.SeeAlso);
 
         var partial = CliModelJson.Deserialize(
             """{"name":"demo","options":[{"name":"verbose"}],"arguments":[{"name":"file"}]}""");

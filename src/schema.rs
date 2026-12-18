@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A validation failure in reserved model sections.
+/// A validation failure in reserved model fields.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ModelIssue {
     /// Root-to-command names identifying the invalid command.
@@ -89,6 +89,62 @@ fn validate_reserved_shapes_at(
                     ));
                 };
                 validate_reserved_item_shape(path, field, item_shape, item, index)?;
+            }
+        }
+    }
+
+    if let Some(links) = object.get("see_also") {
+        let Some(links) = links.as_array() else {
+            return Err(model_issue(
+                path,
+                ModelIssueKind::InvalidShape,
+                "see_also must be an array",
+            ));
+        };
+        for (index, value) in links.iter().enumerate() {
+            let Some(item) = value.as_object() else {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::InvalidShape,
+                    format!("see_also[{index}] must be an object"),
+                ));
+            };
+            let prefix = format!("see_also[{index}]");
+            if item.contains_key("resolved_href") {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::InvalidShape,
+                    format!(
+                        "{prefix}.resolved_href is reserved and cannot be supplied in see_also"
+                    ),
+                ));
+            }
+            for field in ["cli", "href", "label"] {
+                if let Some(value) = item.get(field) {
+                    if !value.is_null() && !value.is_string() {
+                        return Err(model_issue(
+                            path,
+                            ModelIssueKind::InvalidShape,
+                            format!("{prefix}.{field} must be a string or null"),
+                        ));
+                    }
+                }
+            }
+            if let Some(command) = item.get("command") {
+                let Some(command) = command.as_array() else {
+                    return Err(model_issue(
+                        path,
+                        ModelIssueKind::InvalidShape,
+                        format!("{prefix}.command must be an array of strings"),
+                    ));
+                };
+                if command.iter().any(|part| !part.is_string()) {
+                    return Err(model_issue(
+                        path,
+                        ModelIssueKind::InvalidShape,
+                        format!("{prefix}.command must be an array of strings"),
+                    ));
+                }
             }
         }
     }
@@ -230,13 +286,16 @@ pub struct CliModel {
     /// Fixed tables and environment variables associated with this command.
     #[serde(default)]
     pub sections: Sections,
+    /// Links to related commands and external documentation.
+    #[serde(default)]
+    pub see_also: Vec<SeeAlso>,
     /// Unknown fields preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl CliModel {
-    /// Validate the new sections and their entries for semantic errors.
+    /// Validate reserved sections and see-also links for semantic errors.
     pub fn validate(&self) -> Result<(), ModelIssue> {
         let mut path = vec![self.name.clone()];
         self.validate_at(&mut path)
@@ -304,6 +363,21 @@ impl CliModel {
             }
         }
 
+        for item in &self.see_also {
+            let has_local_target = item.cli.is_some() || !item.command.is_empty();
+            let invalid = match item.href.as_deref() {
+                Some(href) => has_local_target || !is_http_url(href),
+                None => !has_local_target,
+            };
+            if invalid {
+                return Err(model_issue(
+                    path,
+                    ModelIssueKind::InvalidLink,
+                    "see_also entries need either an http(s) href or a local cli/command target, but not both",
+                ));
+            }
+        }
+
         for subcommand in &self.subcommands {
             path.push(subcommand.name.clone());
             subcommand.validate_at(path)?;
@@ -325,6 +399,24 @@ impl CliModel {
     }
 }
 
+fn is_http_url(href: &str) -> bool {
+    if href
+        .chars()
+        .any(|ch| ch.is_ascii_control() || ch.is_whitespace())
+    {
+        return false;
+    }
+    let lower = href.to_ascii_lowercase();
+    let Some(rest) = lower
+        .strip_prefix("http://")
+        .or_else(|| lower.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    !authority.is_empty() && !authority.starts_with(':')
+}
+
 /// Fixed auxiliary tables for one command.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -339,6 +431,27 @@ pub struct Sections {
     #[serde(default)]
     pub error_codes: Vec<ErrorCodeSpec>,
     /// Unknown section keys preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A reference to another command or an external documentation URL.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct SeeAlso {
+    /// CLI root name, when a local command path is supplied.
+    #[serde(default)]
+    pub cli: Option<String>,
+    /// Command names below the CLI root. Empty and omitted both select the root.
+    #[serde(default)]
+    pub command: Vec<String>,
+    /// External HTTP(S) URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+    /// Display label; defaults to the target path or URL.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// Unknown fields preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -476,13 +589,23 @@ mod validation_tests {
             json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":null}]}}),
             json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":"2"}]}}),
             json!({"name":"app","sections":{"error_codes":[{"code":"E","meaning":"bad","exit_code":3000000000_i64}]}}),
+            json!({"name":"app","see_also":null}),
+            json!({"name":"app","see_also":{}}),
+            json!({"name":"app","see_also":[null]}),
+            json!({"name":"app","see_also":[{"resolved_href":"#app"}]}),
+            json!({"name":"app","see_also":[{"command":[1]}]}),
+            json!({"name":"app","see_also":[{"href":1}]}),
         ];
 
         for value in invalid_values {
             let issue = validate_reserved_shapes(&value).expect_err("reserved shape is invalid");
             assert_eq!(issue.command_path, ["app"]);
             assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
-            assert!(issue.message.contains("sections"), "{}", issue.message);
+            assert!(
+                issue.message.contains("sections") || issue.message.contains("see_also"),
+                "{}",
+                issue.message
+            );
         }
     }
 
@@ -541,7 +664,43 @@ mod validation_tests {
             let issue = model.validate().expect_err("section semantics are invalid");
             assert_eq!(issue.command_path, ["app"]);
             assert_eq!(issue.kind, expected_kind);
-            assert!(issue.message.contains("sections"), "{}", issue.message);
+            assert!(
+                issue.message.contains("sections") || issue.message.contains("see_also"),
+                "{}",
+                issue.message
+            );
+        }
+    }
+
+    #[test]
+    fn see_also_semantic_invalid_names_key() {
+        let invalid = [
+            json!({"name":"app","see_also":[{}]}),
+            json!({"name":"app","see_also":[{"href":"javascript:alert(1)"}]}),
+            json!({"name":"app","see_also":[{"href":"https://example.test","cli":"app"}]}),
+            json!({"name":"app","see_also":[{"href":"https://example.test","command":["run"]}]}),
+            json!({"name":"app","see_also":[{"href":"https:///missing-host"}]}),
+        ];
+        for value in invalid {
+            validate_reserved_shapes(&value).expect("link shape is valid");
+            let model: CliModel = serde_json::from_value(value).expect("typed model");
+            let issue = model.validate().expect_err("link semantics are invalid");
+            assert_eq!(issue.command_path, ["app"]);
+            assert_eq!(issue.kind, ModelIssueKind::InvalidLink);
+            assert!(issue.message.contains("see_also"), "{}", issue.message);
+        }
+
+        for value in [
+            json!({"name":"app","see_also":[{"href":"https://example.test/guide"}]}),
+            json!({"name":"app","see_also":[{"cli":"app","command":["run"]}]}),
+            json!({"name":"app","see_also":[{"cli":"app"}]}),
+            json!({"name":"app","see_also":[{"command":["run"]}]}),
+        ] {
+            validate_reserved_shapes(&value).expect("link shape is valid");
+            serde_json::from_value::<CliModel>(value)
+                .expect("typed model")
+                .validate()
+                .expect("link semantics are valid");
         }
     }
 }
