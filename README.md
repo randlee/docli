@@ -138,6 +138,11 @@ or `--no-up-link` to hide it. Relative references and `http`, `https`, and
 `mailto` URLs are accepted. Multi-input pages link to the index by default;
 with `--no-index` they link to `../` with the label `Documentation`.
 
+Cross-CLI `see_also` targets resolve against the exact names of models in the
+same generation. Unresolved targets remain text and appear in JSON
+`data.unresolved_links`; human output reports them on stderr. Pass
+`--strict-links` to reject unresolved targets before writing any files.
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary

@@ -174,6 +174,19 @@
           "max_values": 0
         },
         {
+          "name": "strict_links",
+          "long": "--strict-links",
+          "short": null,
+          "help": "Reject unresolved internal links before writing output",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
           "name": "template",
           "long": "--template",
           "short": null,

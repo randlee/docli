@@ -128,6 +128,7 @@ fn javascript_see_also_panel() {
     let json = r##"{"name":"demo","sections":{"environment":[{"name":"DEMO_CONFIG"}],"exit_codes":[{"code":7,"meaning":"partial"}],"error_codes":[{"code":"DEMO.FAIL","meaning":"failure","exit_code":2}]},"subcommands":[{"name":"run"}],"see_also":[{"cli":"demo","command":["run"]},{"cli":"demo"},{"href":"https://example.test/guide","label":"</script><img src=x onerror=alert(1)>"},{"cli":"other","command":["install"]},{"href":"https://example.test/no-label"}]}"##;
     std::fs::write(&input, json).unwrap();
     let generated = generate(GenerateRequest {
+        strict_links: false,
         html_file: None,
         up_href: None,
         up_label: None,
@@ -203,7 +204,84 @@ fn javascript_see_also_panel() {
             result["path"]
         );
     }
+    assert_cross_links();
 }
+
+fn assert_cross_links() {
+    use crate::ops::{generate, GenerateRequest, InputSource};
+    use crate::templates::TemplateRef;
+    let temp = tempfile::tempdir().unwrap();
+    let a = temp.path().join("a.json");
+    let b = temp.path().join("b.json");
+    let alpha: CliModel=serde_json::from_str(r#"{"name":"Alpha","subcommands":[{"name":"export","see_also":[{"cli":"Beta Tool","command":["run-once"]},{"cli":"Beta Tool"}]}]}"#).unwrap();
+    let beta: CliModel = serde_json::from_str(
+        r#"{"name":"Beta Tool","subcommands":[{"name":"Run Once"},{"name":"run-once"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(&a, serde_json::to_vec(&alpha).unwrap()).unwrap();
+    std::fs::write(&b, serde_json::to_vec(&beta).unwrap()).unwrap();
+    let anchors = crate::search::command_anchors_by_path(&beta, true);
+    let filename = format!("{}.html", crate::search::slug(&beta.name));
+    let expected = format!(
+        "{filename}#{}",
+        anchors[&vec![beta.name.clone(), "run-once".into()]]
+    );
+    let root_href = format!("{filename}#{}", anchors[&vec![beta.name.clone()]]);
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let out = temp.path().join(pack);
+        let template = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("templates/html")
+            .join(pack);
+        let result = generate(GenerateRequest {
+            strict_links: true,
+            inputs: vec![InputSource::File(a.clone()), InputSource::File(b.clone())],
+            html_dir: Some(out.clone()),
+            html_file: None,
+            up_href: None,
+            up_label: None,
+            no_up_link: false,
+            preview: false,
+            template: Some(TemplateRef::dir(template)),
+            theme: None,
+            markdown: None,
+            index_name: None,
+            index_title: None,
+            no_index: false,
+        });
+        assert!(result.ok, "{pack}");
+        let html = std::fs::read_to_string(out.join("alpha.html")).unwrap();
+        let marker = "<script id=\"docli-data\" type=\"application/json\">";
+        let start = html.find(marker).unwrap() + marker.len();
+        let end = start + html[start..].find("</script>").unwrap();
+        let value: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
+        assert_eq!(
+            value["subcommands"][0]["see_also"][0]["resolved_href"],
+            expected
+        );
+        assert_eq!(
+            value["subcommands"][0]["see_also"][1]["resolved_href"],
+            root_href
+        );
+        let target = std::fs::read_to_string(out.join(&filename)).unwrap();
+        assert!(target.contains(&format!(
+            "id=\"{}\"",
+            anchors[&vec![beta.name.clone(), "run-once".into()]]
+        )));
+        let rendered = run_vm_request(
+            serde_json::json!({"models":[value],"reserve":true,"targetHash":"#alpha-export"}),
+        );
+        for page in rendered {
+            assert_eq!(page["seeAlso"][0]["href"], expected);
+            assert_eq!(page["seeAlso"][1]["href"], root_href);
+        }
+    }
+}
+
+#[test]
+fn cross_links_match_search_helpers() {
+    assert_cross_links();
+}
+
 #[test]
 fn javascript_anchor_parity() {
     let output = run_vm(false, true);
@@ -225,6 +303,7 @@ fn javascript_anchor_parity() {
             std::fs::write(&second, br#"{"name":"other-fixture"}"#).unwrap();
             let out = temp.path().join("out");
             let result = generate(GenerateRequest {
+                strict_links: false,
                 html_file: None,
                 up_href: None,
                 up_label: None,
@@ -318,6 +397,7 @@ fn index_anchors_match_search_helpers() {
     }
     let out = temp.path().join("out");
     let response = generate(GenerateRequest {
+        strict_links: false,
         html_file: None,
         up_href: None,
         up_label: None,
@@ -409,6 +489,7 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             inputs.push(InputSource::File(second.clone()));
         }
         let result = generate(GenerateRequest {
+            strict_links: false,
             html_file: None,
             up_href: None,
             up_label: None,

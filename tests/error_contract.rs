@@ -1316,3 +1316,55 @@ fn docli_show_index_reports_missing_pages_and_rejects_invalid_manifest() {
         assert!(!error["details"]["cause"].as_str().unwrap().is_empty());
     }
 }
+
+#[test]
+fn strict_links_report_unresolved_targets_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("model.json");
+    let output_dir = dir.path().join("out");
+    fs::write(
+        &input,
+        r#"{"name":"alpha","see_also":[{"cli":"beta","command":["run"]}]}"#,
+    )
+    .unwrap();
+    let args = [
+        "generate",
+        "--input",
+        input.to_str().unwrap(),
+        "--html",
+        output_dir.to_str().unwrap(),
+    ];
+    let mut strict = args.to_vec();
+    strict.extend(["--strict-links", "--json"]);
+    let output = run(&mut docli_bin(), &strict);
+    let error = assert_failure(
+        output.status.code(),
+        &parse_envelope(&output.stdout),
+        2,
+        "validation",
+        "DOCLI.INPUT_INVALID",
+    );
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"unresolved_links":[{"from":"alpha","cli":"beta","command":["run"]}]})
+    );
+    assert!(output.stderr.is_empty());
+    assert!(!output_dir.exists());
+    let nonstrict = run(&mut docli_bin(), &args);
+    assert_eq!(nonstrict.status.code(), Some(0));
+    let nonstrict_stderr = String::from_utf8(nonstrict.stderr).unwrap();
+    fs::remove_dir_all(&output_dir).unwrap();
+    let mut strict_human = args.to_vec();
+    strict_human.push("--strict-links");
+    let strict = run(&mut docli_bin(), &strict_human);
+    assert_eq!(strict.status.code(), Some(2));
+    let strict_stderr = String::from_utf8(strict.stderr).unwrap();
+    assert_eq!(
+        strict_stderr
+            .lines()
+            .filter(|line| line.starts_with("unresolved link:"))
+            .collect::<Vec<_>>(),
+        nonstrict_stderr.lines().collect::<Vec<_>>()
+    );
+    assert!(!output_dir.exists());
+}

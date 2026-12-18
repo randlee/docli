@@ -248,6 +248,18 @@ impl ErrorBody {
         }
     }
 
+    /// Strict link resolution failed before output was written.
+    pub fn unresolved_links(links: serde_json::Value) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::InputInvalid,
+            message: "model contains unresolved links".into(),
+            details: serde_json::json!({"unresolved_links": links}),
+            suggested_action: "Correct the link targets or omit --strict-links".into(),
+            docs: None,
+        }
+    }
+
     /// Invalid model reserved fields, with a typed validation issue.
     pub fn input_invalid_model_issue(input: &str, issue: &crate::schema::ModelIssue) -> Self {
         Self::input_invalid_model_issue_with_action(issue, format!("Fix the model at {input}"))

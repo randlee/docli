@@ -44,7 +44,16 @@
           "exit_code": 2
         }
       ]
-    }
+    },
+    "see_also": [
+      {
+        "cli": "other-fixture",
+        "command": [
+          "run"
+        ],
+        "label": "Other CLI command"
+      }
+    ]
   },
   {
     "name": "!!!",
