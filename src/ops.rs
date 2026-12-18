@@ -91,6 +91,8 @@ pub struct GenerateRequest {
     pub index_title: Option<String>,
     /// Omit the index for multiple inputs.
     pub no_index: bool,
+    /// Render switcher navigation across the generated CLI pages.
+    pub cross_links: bool,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
 }
@@ -460,6 +462,12 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Provide an input source",
         ));
     }
+    if req.cross_links && req.inputs.len() == 1 {
+        return Err(usage_problem(
+            "--cross-links requires multiple inputs".into(),
+            "Provide at least two CLI models or remove --cross-links",
+        ));
+    }
     if req.inputs.len() == 1
         && (req.index_name.is_some() || req.index_title.is_some() || req.no_index)
     {
@@ -635,7 +643,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         anchor_ids: multi,
         multi_input: multi,
         links: BTreeMap::new(),
+        site: None,
     };
+    let switcher_pages = req.cross_links.then(|| {
+        models
+            .iter()
+            .map(|(_, model, slug)| {
+                serde_json::json!({"name": model.name, "file": format!("{slug}.html")})
+            })
+            .collect::<Vec<_>>()
+    });
     let mut unresolved_links = Vec::new();
     let contexts: Vec<_> = models
         .iter()
@@ -647,9 +664,20 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         ));
     }
     let mut rendered = Vec::new();
-    for ((_, model, _), links) in models.iter().zip(contexts) {
+    for (page_index, ((_, model, _), links)) in models.iter().zip(contexts).enumerate() {
         let mut page_context = context.clone();
         page_context.links = links;
+        page_context.site = switcher_pages.as_ref().map(|pages| {
+            serde_json::json!({
+                "pages": pages.iter().enumerate().map(|(index, page)| {
+                    serde_json::json!({
+                        "name": page["name"],
+                        "file": page["file"],
+                        "current": index == page_index,
+                    })
+                }).collect::<Vec<_>>()
+            })
+        });
         rendered.push(render_generate_html(
             model,
             req.template.as_ref(),

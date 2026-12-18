@@ -7,7 +7,7 @@
 <style>{{ style }}</style>
 </head>
 <body>
-<header>{% if up %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}<h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}<label class="search">Search <input id="search" type="search" autocomplete="off" placeholder="commands and options"></label></header>
+<header>{% if up %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}{% if site %}<nav class="docli-clis" aria-label="Other CLIs">{% for page in site.pages %}{% if page.current %}<span aria-current="page">{{ page.name|docli_escape }}</span>{% else %}<a href="{{ page.file|docli_escape }}">{{ page.name|docli_escape }}</a>{% endif %}{% endfor %}</nav>{% endif %}<h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}<label class="search">Search <input id="search" type="search" autocomplete="off" placeholder="commands and options"></label></header>
 <main>
 <aside class="pane"><h2>Commands</h2><nav id="tree">{{ tree }}</nav></aside>
 <article class="pane" id="detail" aria-live="polite"></article>

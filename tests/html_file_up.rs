@@ -191,6 +191,7 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
     };
     assert!(generate(req).error.is_some());
     let req = ShowRequest {

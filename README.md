@@ -138,6 +138,10 @@ or `--no-up-link` to hide it. Relative references and `http`, `https`, and
 `mailto` URLs are accepted. Multi-input pages link to the index by default;
 with `--no-index` they link to `../` with the label `Documentation`.
 
+For multiple inputs, pass `--cross-links` to add a header switcher linking the
+generated CLI pages. The switcher stays available with `--no-index` and
+`--no-up-link`; it is hidden unless requested and cannot be used with one input.
+
 Cross-CLI `see_also` targets resolve against the exact names of models in the
 same generation. Unresolved targets remain text and appear in JSON
 `data.unresolved_links`; human output reports them on stderr. Pass

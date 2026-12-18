@@ -31,6 +31,19 @@
       "usage": "Usage: docli generate [OPTIONS]",
       "options": [
         {
+          "name": "cross_links",
+          "long": "--cross-links",
+          "short": null,
+          "help": "Render a switcher across the generated CLI pages",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
           "name": "dotnet_project",
           "long": "--dotnet-project",
           "short": null,

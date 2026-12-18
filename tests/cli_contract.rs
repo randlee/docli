@@ -448,6 +448,7 @@ fn ops_generate_writes_index_html_in_tmp() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,

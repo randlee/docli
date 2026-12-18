@@ -70,6 +70,9 @@ pub enum Command {
         /// Omit the index page for multiple models.
         #[arg(long)]
         no_index: bool,
+        /// Render a switcher across the generated CLI pages.
+        #[arg(long)]
+        cross_links: bool,
         /// Reject unresolved internal links before writing output.
         #[arg(long)]
         strict_links: bool,
@@ -146,6 +149,7 @@ pub fn run_with_name(app_name: &'static str) {
             index_name,
             index_title,
             no_index,
+            cross_links,
             strict_links,
         } => {
             let template = match template.as_deref() {
@@ -191,6 +195,7 @@ pub fn run_with_name(app_name: &'static str) {
                 index_name,
                 index_title,
                 no_index,
+                cross_links,
                 strict_links,
             };
             let envelope = generate(request);
