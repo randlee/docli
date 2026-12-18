@@ -33,6 +33,20 @@ fn embedded_model(html: &str) -> Value {
     serde_json::from_str(&html[start..end]).expect("embedded model JSON")
 }
 
+fn strip_embedded_json(html: &str) -> String {
+    let mut result = html.to_owned();
+    for id in ["docli-data", "docli-search"] {
+        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+        let start = result.find(&opening).expect("embedded JSON script") + opening.len();
+        let end = result[start..]
+            .find("</script>")
+            .map(|offset| start + offset)
+            .expect("embedded JSON closing tag");
+        result.replace_range(start..end, "");
+    }
+    result
+}
+
 fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_kind: &str) {
     let dir = tempfile::tempdir().expect("tempdir");
     let input = dir.path().join("model.json");
@@ -102,8 +116,11 @@ fn pre_phase_e_model_loads_and_renders_unchanged() {
         .expect("legacy model has no invalid sections");
 
     let rendered_html = docli::render::html::render(&model);
-    assert_empty_sections(&embedded_model(&rendered_html));
-    assert!(rendered_html.contains("if (!Array.isArray(items) || items.length === 0) return;"));
+    let contract_html = read_repo_file("fixtures/contract/index.html");
+    assert_eq!(
+        strip_embedded_json(&rendered_html),
+        strip_embedded_json(&contract_html)
+    );
     assert_eq!(
         docli::render::markdown::render(&model),
         read_repo_file("fixtures/contract/manual.md")

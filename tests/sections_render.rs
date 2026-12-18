@@ -1,5 +1,6 @@
 #![cfg(feature = "render")]
 
+use std::fs;
 use std::path::PathBuf;
 
 use docli::render::markdown;
@@ -112,6 +113,18 @@ fn all_packs_embed_section_data_and_ordered_table_dom_logic() {
         assert!(docli::matching_anchors(&search, "DEMO_CONFIG").contains("demo"));
         assert!(docli::matching_anchors(&search, "DEMO.INVALID").contains("demo"));
     }
+}
+
+#[test]
+fn fancytree_bundle_ends_with_the_current_app_source() {
+    let app = fs::read(repo_path("templates/html/fancytree-nav/docli-app.js"))
+        .expect("read fancytree app source");
+    let bundle = fs::read(repo_path("templates/html/fancytree-nav/script.js"))
+        .expect("read fancytree bundle");
+    assert!(
+        bundle.ends_with(&app),
+        "fancytree script.js must end with docli-app.js byte-for-byte; rebuild it with build-script.sh"
+    );
 }
 
 #[test]
