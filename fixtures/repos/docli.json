@@ -1,6 +1,6 @@
 {
   "name": "docli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Language-agnostic CLI documentation generator",
   "long_description": "",
   "epilogue": "",

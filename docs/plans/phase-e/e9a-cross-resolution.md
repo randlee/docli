@@ -1,7 +1,7 @@
 ---
 id: e.9a
 title: Cross-CLI resolution and strict links
-status: planned
+status: complete
 branch: feature/phase-e-e9a-cross-resolution
 worktree: ../docli-worktrees/feature/phase-e-e9a-cross-resolution
 target: integrate/phase-e

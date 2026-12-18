@@ -1,7 +1,7 @@
 ---
 id: e.8
 title: See-also model and local links
-status: planned
+status: complete
 branch: feature/phase-e-e8-see-also
 worktree: ../docli-worktrees/feature/phase-e-e8-see-also
 target: integrate/phase-e

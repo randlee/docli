@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.2.0`.
+need a specific version, for example `cargo install sc-docli --version 0.3.0`.
 
 ### GitHub Releases (prebuilt binaries)
 

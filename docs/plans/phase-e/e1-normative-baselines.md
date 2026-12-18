@@ -1,7 +1,7 @@
 ---
 id: e.1
 title: Phase E normative baselines
-status: planned
+status: complete
 branch: feature/phase-e-e1-baselines
 worktree: ../docli-worktrees/feature/phase-e-e1-baselines
 target: integrate/phase-e

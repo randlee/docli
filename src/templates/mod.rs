@@ -730,13 +730,25 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SwitcherPage {
+    pub name: String,
+    pub file: String,
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SwitcherSite {
+    pub pages: Vec<SwitcherPage>,
+}
+
 /// Context reserved for page navigation in subsequent layers.
 #[derive(Debug, Clone)]
 pub struct RenderContext {
     /// Header navigation link, or `None` to suppress it.
     pub up: Option<UpLink>,
     /// Optional page-template `site.pages` switcher context.
-    pub(crate) site: Option<serde_json::Value>,
+    pub(crate) site: Option<SwitcherSite>,
     /// Emit static anchor ids for index links.
     pub(crate) anchor_ids: bool,
     /// Whether multiple models are being rendered.

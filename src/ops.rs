@@ -19,8 +19,8 @@ use crate::schema::{CliModel, ModelIssue};
 use crate::templates::{
     install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
     EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
-    RenderError, ResolvedLink, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap,
-    UnresolvedLink, UpLink,
+    RenderError, ResolvedLink, SwitcherPage, SwitcherSite, TemplateManifest, TemplateRef,
+    ThemeKeySpec, ThemeMap, UnresolvedLink, UpLink,
 };
 
 /// Example `generate` argv included in `templates show`.
@@ -645,14 +645,6 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         links: BTreeMap::new(),
         site: None,
     };
-    let switcher_pages = req.cross_links.then(|| {
-        models
-            .iter()
-            .map(|(_, model, slug)| {
-                serde_json::json!({"name": model.name, "file": format!("{slug}.html")})
-            })
-            .collect::<Vec<_>>()
-    });
     let mut unresolved_links = Vec::new();
     let contexts: Vec<_> = models
         .iter()
@@ -667,16 +659,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     for (page_index, ((_, model, _), links)) in models.iter().zip(contexts).enumerate() {
         let mut page_context = context.clone();
         page_context.links = links;
-        page_context.site = switcher_pages.as_ref().map(|pages| {
-            serde_json::json!({
-                "pages": pages.iter().enumerate().map(|(index, page)| {
-                    serde_json::json!({
-                        "name": page["name"],
-                        "file": page["file"],
-                        "current": index == page_index,
-                    })
-                }).collect::<Vec<_>>()
-            })
+        page_context.site = req.cross_links.then(|| SwitcherSite {
+            pages: models
+                .iter()
+                .enumerate()
+                .map(|(index, (_, model, slug))| SwitcherPage {
+                    name: model.name.clone(),
+                    file: format!("{slug}.html"),
+                    current: index == page_index,
+                })
+                .collect(),
         });
         rendered.push(render_generate_html(
             model,

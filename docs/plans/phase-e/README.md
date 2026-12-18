@@ -59,6 +59,8 @@ The sprint index names the closing layer for each issue.
 
 ## Sprint index
 
+Sprints e.0–e.9b and the join have landed on `integrate/phase-e`. e.10 is in progress; phase-end QA and the merge to `develop` remain open.
+
 | Sprint | Doc | Closes | Depends on |
 |--------|-----|--------|------------|
 | e.0 | [e0-integrate-branch.md](e0-integrate-branch.md) | Sync develop to integration | plan merged |

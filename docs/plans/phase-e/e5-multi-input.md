@@ -1,7 +1,7 @@
 ---
 id: e.5
 title: Multi-input generation
-status: planned
+status: complete
 branch: feature/phase-e-e5-multi-input
 worktree: ../docli-worktrees/feature/phase-e-e5-multi-input
 target: integrate/phase-e

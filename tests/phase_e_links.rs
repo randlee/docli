@@ -163,6 +163,40 @@ fn assert_internal_target(root: &Path, from_file: &Path, href: &str) {
     }
 }
 
+fn assert_switcher(root: &Path, name: &str, pack: &str) {
+    let page_path = root.join(format!("{name}.html"));
+    let page = fs::read_to_string(&page_path).unwrap();
+    let nav = switcher_markup(&page).unwrap_or_else(|| panic!("{pack}: missing switcher"));
+    let (current_name, other_name, other_file) = if name == "alpha-cli" {
+        (
+            "&lt;Alpha &amp; CLI&gt;",
+            "Beta &quot;Tool&quot;",
+            "beta-tool.html",
+        )
+    } else {
+        (
+            "Beta &quot;Tool&quot;",
+            "&lt;Alpha &amp; CLI&gt;",
+            "alpha-cli.html",
+        )
+    };
+    assert!(
+        nav.contains(&format!(
+            "<span aria-current=\"page\">{current_name}</span>"
+        )),
+        "{pack}: {nav}"
+    );
+    assert!(
+        nav.contains(&format!("<a href=\"{other_file}\">{other_name}</a>")),
+        "{pack}: {nav}"
+    );
+    let hrefs = href_values(nav);
+    assert_eq!(hrefs, [other_file], "{pack}: {nav}");
+    for href in hrefs {
+        assert_internal_target(root, &page_path, &href);
+    }
+}
+
 #[test]
 fn phase_e_two_input_site_links_resolve() {
     let temp = tempfile::tempdir().unwrap();
@@ -184,57 +218,36 @@ fn phase_e_two_input_site_links_resolve() {
         let index_path = out.join("index.html");
         let index = fs::read_to_string(&index_path).unwrap();
         assert!(index.contains("Alpha &amp; CLI") && index.contains("Beta &quot;Tool&quot;"));
-        for href in href_values(&index) {
+        let index_hrefs = href_values(&index);
+        assert!(!index_hrefs.is_empty(), "{pack}: index has no links");
+        for href in index_hrefs {
             assert_internal_target(&out, &index_path, &href);
         }
 
         for name in ["alpha-cli", "beta-tool"] {
             let page_path = out.join(format!("{name}.html"));
             let page = fs::read_to_string(&page_path).unwrap();
-            let nav = switcher_markup(&page).unwrap_or_else(|| panic!("{pack}: missing switcher"));
-            let first_file = "alpha-cli.html";
-            let second_file = "beta-tool.html";
-            let (current_name, other_name, other_file) = if name == "alpha-cli" {
-                (
-                    "&lt;Alpha &amp; CLI&gt;",
-                    "Beta &quot;Tool&quot;",
-                    second_file,
-                )
-            } else {
-                (
-                    "Beta &quot;Tool&quot;",
-                    "&lt;Alpha &amp; CLI&gt;",
-                    first_file,
-                )
-            };
-            assert!(
-                nav.contains(&format!(
-                    "<span aria-current=\"page\">{current_name}</span>"
-                )),
-                "{pack}: {nav}"
-            );
-            assert!(
-                nav.contains(&format!("<a href=\"{other_file}\">{other_name}</a>")),
-                "{pack}: {nav}"
-            );
-            for href in href_values(nav) {
-                assert_internal_target(&out, &page_path, &href);
-            }
+            assert_switcher(&out, name, pack);
 
             let projected = embedded_model(&page);
             let mut see_also = Vec::new();
             all_see_also_hrefs(&projected, &mut see_also);
-            assert!(!see_also.is_empty(), "{pack} {name}: no projected links");
+            let expected = if name == "alpha-cli" {
+                vec![
+                    "#alpha-cli-run-once-2",
+                    "beta-tool.html#beta-tool-run-once-2",
+                    "beta-tool.html#beta-tool",
+                    "https://example.test/guide",
+                ]
+            } else {
+                vec!["alpha-cli.html#alpha-cli-run-once-2"]
+            };
+            assert_eq!(
+                see_also, expected,
+                "{pack} {name}: incorrect projected links"
+            );
             for href in &see_also {
                 assert_internal_target(&out, &page_path, href);
-            }
-
-            if name == "alpha-cli" {
-                let target = see_also.iter().find(|href| href.ends_with("-2")).unwrap();
-                assert!(
-                    target.starts_with("#"),
-                    "expected collision-suffixed target: {target}"
-                );
             }
         }
     }
@@ -283,10 +296,9 @@ fn cross_links_switcher_flags_and_single_input_error() {
             .ok
         );
         assert!(!no_index.join("index.html").exists());
-        assert!(
-            switcher_markup(&fs::read_to_string(no_index.join("alpha-cli.html")).unwrap())
-                .is_some()
-        );
+        for name in ["alpha-cli", "beta-tool"] {
+            assert_switcher(&no_index, name, pack);
+        }
 
         let no_up = temp.path().join(format!("{pack}-no-up"));
         assert!(
@@ -300,12 +312,11 @@ fn cross_links_switcher_flags_and_single_input_error() {
             ))
             .ok
         );
-        let alpha_html = fs::read_to_string(no_up.join("alpha-cli.html")).unwrap();
-        assert!(switcher_markup(&alpha_html).is_some());
-        assert!(
-            !alpha_html.contains("class=\"crumb\""),
-            "{pack} kept up link"
-        );
+        for name in ["alpha-cli", "beta-tool"] {
+            assert_switcher(&no_up, name, pack);
+            let html = fs::read_to_string(no_up.join(format!("{name}.html"))).unwrap();
+            assert!(!html.contains("class=\"crumb\""), "{pack} kept up link");
+        }
 
         let single_output = temp.path().join(format!("{pack}-single-input"));
         let response = generate(request(
