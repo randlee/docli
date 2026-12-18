@@ -92,7 +92,8 @@ fn repo_fixtures_parse_as_cli_model() {
 fn docli_reference_fixture_matches_the_live_cli() {
     let fixture_path = workspace_root().join("fixtures/repos/docli.json");
     let fixture = load_model(&fixture_path);
-    let live = docli::from_clap(&docli::cli::Cli::command());
+    let mut live = docli::from_clap(&docli::cli::Cli::command());
+    docli::contract::enrich_docli_model(&mut live);
 
     assert_eq!(fixture, live, "{} is stale", fixture_path.display());
     assert_eq!(fixture.name, "docli");

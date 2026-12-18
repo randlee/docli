@@ -105,9 +105,20 @@ public sealed class CliModelJsonTests
 
     [Theory]
     [InlineData("{\"name\":\"demo\",\"sections\":null}")]
+    [InlineData("{\"name\":\"demo\",\"subcommands\":[{\"name\":\"run\",\"sections\":null}]}")]
     [InlineData("{\"name\":\"demo\",\"see_also\":null}")]
     public void Explicit_null_reserved_collections_are_rejected(string json)
     {
+        Assert.Throws<JsonException>(() => CliModelJson.Deserialize(json));
+    }
+
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("exit_codes")]
+    [InlineData("error_codes")]
+    public void Null_reserved_section_arrays_are_rejected(string section)
+    {
+        var json = $"{{\"name\":\"demo\",\"sections\":{{\"{section}\":null}}}}";
         Assert.Throws<JsonException>(() => CliModelJson.Deserialize(json));
     }
 

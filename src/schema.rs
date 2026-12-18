@@ -495,6 +495,14 @@ mod validation_tests {
     }
 
     #[test]
+    fn reserved_shape_walk_reports_empty_named_child_path() {
+        let value = json!({"name":"a","subcommands":[{"name":"","sections":null}]});
+        let issue = validate_reserved_shapes(&value).expect_err("child shape is invalid");
+        assert_eq!(issue.command_path, ["a", ""]);
+        assert_eq!(issue.kind, ModelIssueKind::InvalidShape);
+    }
+
+    #[test]
     fn section_semantic_matrix_rejects_empty_and_duplicate_values() {
         let invalid_values = [
             (

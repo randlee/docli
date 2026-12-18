@@ -33,6 +33,20 @@ fn embedded_model(html: &str) -> Value {
     serde_json::from_str(&html[start..end]).expect("embedded model JSON")
 }
 
+fn strip_embedded_json(html: &str) -> String {
+    let mut result = html.to_owned();
+    for id in ["docli-data", "docli-search"] {
+        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+        let start = result.find(&opening).expect("embedded JSON script") + opening.len();
+        let end = result[start..]
+            .find("</script>")
+            .map(|offset| start + offset)
+            .expect("embedded JSON closing tag");
+        result.replace_range(start..end, "");
+    }
+    result
+}
+
 fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_kind: &str) {
     let dir = tempfile::tempdir().expect("tempdir");
     let input = dir.path().join("model.json");
@@ -89,20 +103,6 @@ fn assert_valid_model_json(input_json: &str) {
     let envelope: Value = serde_json::from_slice(&output.stdout).expect("success envelope");
     assert_eq!(envelope["ok"], true);
     assert!(output_dir.join("index.html").is_file());
-}
-
-fn strip_embedded_json(html: &str) -> String {
-    let mut result = html.to_owned();
-    for id in ["docli-data", "docli-search"] {
-        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
-        let start = result.find(&opening).expect("embedded JSON script") + opening.len();
-        let end = result[start..]
-            .find("</script>")
-            .map(|offset| start + offset)
-            .expect("embedded JSON closing tag");
-        result.replace_range(start..end, "");
-    }
-    result
 }
 
 #[test]
@@ -288,12 +288,18 @@ fn sections_empty_keys_emit() {
     let minimal: CliModel =
         serde_json::from_str(&read_repo_file("tests/fixtures/minimal-model.json"))
             .expect("minimal model");
-    let minimal_json = serde_json::to_value(&minimal).expect("minimal JSON");
+    let minimal_json: Value = serde_json::from_str(
+        &docli::contract::serialize_docli_model(minimal.clone()).expect("serialize minimal"),
+    )
+    .expect("minimal JSON");
     assert_empty_sections(&minimal_json);
 
     let clap_model =
         from_clap(&Command::new("demo").arg(Arg::new("config").long("config").env("DEMO_CONFIG")));
-    let clap_json = serde_json::to_value(&clap_model).expect("from_clap JSON");
+    let clap_json: Value = serde_json::from_str(
+        &docli::contract::serialize_docli_model(clap_model).expect("serialize clap model"),
+    )
+    .expect("from_clap JSON");
     assert_eq!(
         clap_json["sections"]["environment"][0]["name"],
         "DEMO_CONFIG"
@@ -301,6 +307,17 @@ fn sections_empty_keys_emit() {
     assert_eq!(clap_json["sections"]["exit_codes"], json!([]));
     assert_eq!(clap_json["sections"]["error_codes"], json!([]));
 
+    let fixture: CliModel = serde_json::from_str(&read_repo_file("fixtures/contract/model.json"))
+        .expect("contract model");
+    let serialized_fixture = docli::contract::serialize_docli_model(fixture)
+        .expect("serialize explicit empty fixture model");
+    let fixture: CliModel = serde_json::from_str(&serialized_fixture).expect("parse fixture JSON");
+    let html = docli::render::html::render(&fixture);
+    assert_empty_sections(&embedded_model(&html));
+}
+
+#[test]
+fn dump_cli_model_lists_every_contract_code_and_exit_code() {
     let dump = std::process::Command::new(env!("CARGO_BIN_EXE_dump-cli-model"))
         .output()
         .expect("run dump-cli-model");
@@ -309,10 +326,32 @@ fn sections_empty_keys_emit() {
         "stderr: {}",
         String::from_utf8_lossy(&dump.stderr)
     );
-    assert_empty_sections(&serde_json::from_slice(&dump.stdout).expect("dump JSON"));
-
-    let fixture: CliModel = serde_json::from_str(&read_repo_file("fixtures/contract/model.json"))
-        .expect("contract model");
-    let html = docli::render::html::render(&fixture);
-    assert_empty_sections(&embedded_model(&html));
+    let model: Value = serde_json::from_slice(&dump.stdout).expect("dump JSON");
+    let error_codes = model["sections"]["error_codes"]
+        .as_array()
+        .expect("error codes");
+    assert_eq!(error_codes.len(), docli::contract::ErrorCode::ALL.len());
+    for (actual, expected) in error_codes.iter().zip(docli::contract::ErrorCode::ALL) {
+        assert_eq!(actual["code"], expected.as_str());
+        assert_eq!(actual["meaning"], expected.meaning());
+        assert_eq!(actual["exit_code"], expected.exit_code());
+        assert_eq!(
+            expected.kind(),
+            match expected.exit_code() {
+                docli::contract::EXIT_VALIDATION => docli::contract::ErrorKind::Validation,
+                docli::contract::EXIT_NOT_FOUND => docli::contract::ErrorKind::NotFound,
+                docli::contract::EXIT_DEPENDENCY => docli::contract::ErrorKind::Dependency,
+                docli::contract::EXIT_INTERNAL => docli::contract::ErrorKind::Internal,
+                other => panic!("unexpected contract exit code {other}"),
+            }
+        );
+    }
+    let exit_codes = model["sections"]["exit_codes"]
+        .as_array()
+        .expect("exit codes");
+    assert_eq!(exit_codes.len(), docli::contract::EXIT_CODES.len());
+    for (actual, (code, meaning)) in exit_codes.iter().zip(docli::contract::EXIT_CODES) {
+        assert_eq!(actual["code"], *code);
+        assert_eq!(actual["meaning"], *meaning);
+    }
 }

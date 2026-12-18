@@ -376,6 +376,16 @@ public static class CliModelJson
         {
             throw new JsonException("sections must be an object.");
         }
+        if (sections.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in new[] { "environment", "exit_codes", "error_codes" })
+            {
+                if (sections.TryGetProperty(field, out var items) && items.ValueKind != JsonValueKind.Array)
+                {
+                    throw new JsonException($"sections.{field} must be an array.");
+                }
+            }
+        }
         if (command.TryGetProperty("see_also", out var seeAlso) && seeAlso.ValueKind != JsonValueKind.Array)
         {
             throw new JsonException("see_also must be an array.");
