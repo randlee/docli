@@ -97,6 +97,8 @@ fn render_command(command: &CliModel, depth: usize, full_name: &str, out: &mut S
         out.push('\n');
     }
 
+    render_sections(command, depth, out);
+
     if !command.epilogue.is_empty() {
         out.push_str(&command.epilogue);
         out.push_str("\n\n");
@@ -105,4 +107,67 @@ fn render_command(command: &CliModel, depth: usize, full_name: &str, out: &mut S
     for sub in &command.subcommands {
         render_command(sub, depth + 1, &format!("{full_name} {}", sub.name), out);
     }
+}
+
+fn render_sections(command: &CliModel, depth: usize, out: &mut String) {
+    let heading = "#".repeat((depth + 3).min(6));
+    if !command.sections.environment.is_empty() {
+        out.push_str(&format!("{heading} Environment\n\n"));
+        out.push_str("| Name | Description | Option |\n| --- | --- | --- |\n");
+        for item in &command.sections.environment {
+            out.push_str(&format!(
+                "| {} | {} | {} |\n",
+                markdown_cell(&item.name),
+                markdown_cell(&item.description),
+                markdown_cell(item.option.as_deref().unwrap_or_default()),
+            ));
+        }
+        out.push('\n');
+    }
+    if !command.sections.exit_codes.is_empty() {
+        out.push_str(&format!("{heading} Exit codes\n\n"));
+        out.push_str("| Code | Meaning |\n| --- | --- |\n");
+        for item in &command.sections.exit_codes {
+            out.push_str(&format!(
+                "| {} | {} |\n",
+                item.code,
+                markdown_cell(&item.meaning),
+            ));
+        }
+        out.push('\n');
+    }
+    if !command.sections.error_codes.is_empty() {
+        out.push_str(&format!("{heading} Error codes\n\n"));
+        out.push_str("| Code | Meaning | Exit code |\n| --- | --- | --- |\n");
+        for item in &command.sections.error_codes {
+            out.push_str(&format!(
+                "| {} | {} | {} |\n",
+                markdown_cell(&item.code),
+                markdown_cell(&item.meaning),
+                item.exit_code
+                    .map(|code| code.to_string())
+                    .unwrap_or_default(),
+            ));
+        }
+        out.push('\n');
+    }
+}
+
+fn markdown_cell(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' | '|' | '*' | '_' | '[' | ']' | '!' | '`' => {
+                escaped.push('\\');
+                escaped.push(ch);
+            }
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '\r' => {}
+            '\n' => escaped.push(' '),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }

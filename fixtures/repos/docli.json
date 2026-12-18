@@ -339,7 +339,69 @@
   ],
   "sections": {
     "environment": [],
-    "exit_codes": [],
-    "error_codes": []
+    "exit_codes": [
+      {
+        "code": 0,
+        "meaning": "success"
+      },
+      {
+        "code": 1,
+        "meaning": "unexpected internal failure"
+      },
+      {
+        "code": 2,
+        "meaning": "invalid command, flags, or model"
+      },
+      {
+        "code": 3,
+        "meaning": "requested path was not found"
+      },
+      {
+        "code": 4,
+        "meaning": "I/O dependency failed"
+      }
+    ],
+    "error_codes": [
+      {
+        "code": "DOCLI.USAGE",
+        "meaning": "unknown command or invalid flags",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.INPUT_INVALID",
+        "meaning": "model JSON is missing, empty, or invalid",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.INPUT_NOT_FOUND",
+        "meaning": "the --input path does not exist",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.OUTPUT_NOT_FOUND",
+        "meaning": "a requested output artifact does not exist",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.IO",
+        "meaning": "reading or writing a file or external dependency failed",
+        "exit_code": 4
+      },
+      {
+        "code": "DOCLI.TEMPLATE_INVALID",
+        "meaning": "a template pack manifest or template is invalid",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.TEMPLATE_NOT_FOUND",
+        "meaning": "the requested template pack is not installed",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.INTERNAL",
+        "meaning": "an unexpected internal failure occurred",
+        "exit_code": 1
+      }
+    ]
   }
 }

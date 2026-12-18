@@ -208,6 +208,11 @@ Field reference:
   Every command emits all three arrays; unknown section and item keys are
   preserved for forward compatibility.
 
+The four included HTML packs and Markdown render nonempty sections in
+Environment, Exit codes, Error codes order after arguments and options. The
+built-in `docli` model lists its contract error and process exit codes in those
+sections; search indexes their names, codes, and meanings.
+
 ## Language adapters
 
 Rust adapters that only need `from_clap` and the model types can omit the
