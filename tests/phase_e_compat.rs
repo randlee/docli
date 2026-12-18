@@ -16,6 +16,7 @@ fn assert_empty_sections(value: &Value) {
     assert_eq!(value["sections"]["environment"], json!([]));
     assert_eq!(value["sections"]["exit_codes"], json!([]));
     assert_eq!(value["sections"]["error_codes"], json!([]));
+    assert_eq!(value["see_also"], json!([]));
     if let Some(subcommands) = value["subcommands"].as_array() {
         for subcommand in subcommands {
             assert_empty_sections(subcommand);
@@ -48,6 +49,15 @@ fn strip_embedded_json(html: &str) -> String {
 }
 
 fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_kind: &str) {
+    assert_invalid_model_json_key(input_json, expected_path, expected_kind, "sections");
+}
+
+fn assert_invalid_model_json_key(
+    input_json: &str,
+    expected_path: &[&str],
+    expected_kind: &str,
+    key: &str,
+) {
     let dir = tempfile::tempdir().expect("tempdir");
     let input = dir.path().join("model.json");
     let output_dir = dir.path().join("generated");
@@ -75,12 +85,44 @@ fn assert_invalid_model_json(input_json: &str, expected_path: &[&str], expected_
     assert!(envelope["error"]["details"]["message"]
         .as_str()
         .expect("issue message")
-        .contains("sections"));
+        .contains(key));
     assert!(
         !output_dir.exists(),
         "invalid model created output directory {}",
         output_dir.display()
     );
+}
+
+fn assert_reserved_href_rejected(input_json: &str, expected_path: &[&str]) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = dir.path().join("model.json");
+    let output_dir = dir.path().join("generated");
+    fs::write(&input, input_json).expect("write input model");
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_docli"))
+        .args([
+            "generate",
+            "--input",
+            input.to_str().expect("input path"),
+            "--html",
+            output_dir.to_str().expect("output path"),
+            "--json",
+        ])
+        .output()
+        .expect("run docli generate");
+    assert_eq!(output.status.code(), Some(2));
+    let envelope: Value = serde_json::from_slice(&output.stdout).expect("error envelope");
+    assert_eq!(envelope["error"]["code"], "DOCLI.INPUT_INVALID");
+    assert_eq!(
+        envelope["error"]["details"]["command_path"],
+        json!(expected_path)
+    );
+    assert_eq!(envelope["error"]["details"]["kind"], "invalid_shape");
+    let message = envelope["error"]["details"]["message"]
+        .as_str()
+        .expect("issue message");
+    assert!(message.contains("see_also"), "{message}");
+    assert!(message.contains("resolved_href"), "{message}");
+    assert!(!output_dir.exists(), "reserved field created output");
 }
 
 fn assert_valid_model_json(input_json: &str) {
@@ -149,6 +191,18 @@ fn pre_phase_e_reserved_key_conflict_is_invalid() {
         &["compat"],
         "invalid_shape",
     );
+    assert_invalid_model_json_key(
+        &read_repo_file("fixtures/compat/pre-phase-e-see-also-wrong-shape.model.json"),
+        &["compat"],
+        "invalid_shape",
+        "see_also",
+    );
+    assert_invalid_model_json_key(
+        &read_repo_file("fixtures/compat/pre-phase-e-see-also-nested-wrong-shape.model.json"),
+        &["compat", "run"],
+        "invalid_shape",
+        "see_also",
+    );
     assert_invalid_model_json(
         &read_repo_file("fixtures/compat/pre-phase-e-sections-semantic-invalid.model.json"),
         &["compat"],
@@ -159,6 +213,55 @@ fn pre_phase_e_reserved_key_conflict_is_invalid() {
         &["compat", "run"],
         "duplicate_name",
     );
+
+    assert_reserved_href_rejected(
+        &read_repo_file("fixtures/compat/pre-phase-e-see-also-resolved-href.model.json"),
+        &["compat"],
+    );
+    assert_reserved_href_rejected(
+        r##"{"name":"compat","subcommands":[{"name":"run","see_also":[{"href":"https://example.test","resolved_href":"#run"}]}]}"##,
+        &["compat", "run"],
+    );
+}
+
+#[test]
+fn see_also_semantic_invalid_names_key() {
+    for (json, path) in [
+        (
+            r#"{"name":"compat","see_also":[{"href":"javascript:alert(1)"}]}"#,
+            ["compat"].as_slice(),
+        ),
+        (
+            r#"{"name":"compat","subcommands":[{"name":"run","see_also":[{}]}]}"#,
+            ["compat", "run"].as_slice(),
+        ),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let input = dir.path().join("model.json");
+        let output_dir = dir.path().join("generated");
+        fs::write(&input, json).expect("write invalid link");
+        let output = ProcessCommand::new(env!("CARGO_BIN_EXE_docli"))
+            .args([
+                "generate",
+                "--input",
+                input.to_str().unwrap(),
+                "--html",
+                output_dir.to_str().unwrap(),
+                "--json",
+            ])
+            .output()
+            .expect("run docli generate");
+        assert_eq!(output.status.code(), Some(2));
+        let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(envelope["error"]["code"], "DOCLI.INPUT_INVALID");
+        assert_eq!(envelope["error"]["details"]["command_path"], json!(path));
+        assert_eq!(envelope["error"]["details"]["kind"], "invalid_link");
+        assert!(envelope["error"]["details"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("see_also"));
+        assert!(!output_dir.exists());
+    }
 }
 
 #[test]
@@ -206,11 +309,13 @@ fn sections_semantic_invalid_names_key() {
 fn phase_e_fields_default_and_serialize() {
     let model: CliModel = serde_json::from_str(r#"{"name":"old"}"#).expect("old model");
     assert_eq!(model.sections, Default::default());
+    assert!(model.see_also.is_empty());
 
     let encoded = serde_json::to_value(&model).expect("serialize model");
     assert_eq!(encoded["sections"]["environment"], json!([]));
     assert_eq!(encoded["sections"]["exit_codes"], json!([]));
     assert_eq!(encoded["sections"]["error_codes"], json!([]));
+    assert_eq!(encoded["see_also"], json!([]));
 }
 
 #[test]
@@ -284,6 +389,35 @@ fn sections_unknown_keys_round_trip() {
 }
 
 #[test]
+fn see_also_unknown_keys_round_trip() {
+    let source = json!({
+        "name": "demo",
+        "see_also": [{
+            "cli": "demo",
+            "command": ["run"],
+            "label": "Run",
+            "vendor_link": {"kept": true}
+        }]
+    });
+    let model: CliModel = serde_json::from_value(source.clone()).expect("deserialize see_also");
+    let encoded = serde_json::to_value(&model).expect("serialize model");
+    assert_eq!(
+        encoded["see_also"][0],
+        json!({
+            "cli": "demo",
+            "command": ["run"],
+            "href": null,
+            "label": "Run",
+            "vendor_link": {"kept": true}
+        })
+    );
+    for key in ["cli", "command", "href", "label", "vendor_link"] {
+        assert!(encoded["see_also"][0].get(key).is_some(), "missing {key}");
+    }
+    assert_eq!(model.see_also[0].extra["vendor_link"]["kept"], true);
+}
+
+#[test]
 fn sections_empty_keys_emit() {
     let minimal: CliModel =
         serde_json::from_str(&read_repo_file("tests/fixtures/minimal-model.json"))
@@ -306,6 +440,7 @@ fn sections_empty_keys_emit() {
     );
     assert_eq!(clap_json["sections"]["exit_codes"], json!([]));
     assert_eq!(clap_json["sections"]["error_codes"], json!([]));
+    assert_eq!(clap_json["see_also"], json!([]));
 
     let fixture: CliModel = serde_json::from_str(&read_repo_file("fixtures/contract/model.json"))
         .expect("contract model");
@@ -314,6 +449,7 @@ fn sections_empty_keys_emit() {
     let fixture: CliModel = serde_json::from_str(&serialized_fixture).expect("parse fixture JSON");
     let html = docli::render::html::render(&fixture);
     assert_empty_sections(&embedded_model(&html));
+    assert_eq!(embedded_model(&html)["see_also"], json!([]));
 }
 
 #[test]

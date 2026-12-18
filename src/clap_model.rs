@@ -176,6 +176,7 @@ fn from_clap_path(
             environment,
             ..Sections::default()
         },
+        see_also: Vec::new(),
         extra: serde_json::Map::new(),
     }
 }

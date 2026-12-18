@@ -5,6 +5,8 @@
 //! including ancestors, without a browser. The HTML renderer embeds the
 //! index as `#docli-search` and does not rebuild it from `#docli-data`.
 
+#[cfg(feature = "render")]
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,36 @@ pub(crate) fn search_index_with_reserved(model: &CliModel, reserve: bool) -> Vec
     };
     walk(model, &mut names, &mut ancestors, &mut index, &mut used);
     index
+}
+
+#[cfg(feature = "render")]
+pub(crate) fn command_anchors_by_path(
+    model: &CliModel,
+    reserve: bool,
+) -> BTreeMap<Vec<String>, String> {
+    fn visit(
+        command: &CliModel,
+        path: &mut Vec<String>,
+        used: &mut BTreeSet<String>,
+        anchors: &mut BTreeMap<Vec<String>, String>,
+    ) {
+        path.push(command.name.clone());
+        let anchor = unique_anchor(&anchor_for_path(path), used);
+        anchors.insert(path.clone(), anchor);
+        for child in &command.subcommands {
+            visit(child, path, used, anchors);
+        }
+        path.pop();
+    }
+
+    let mut used = if reserve {
+        reserved_anchors()
+    } else {
+        BTreeSet::new()
+    };
+    let mut anchors = BTreeMap::new();
+    visit(model, &mut Vec::new(), &mut used, &mut anchors);
+    anchors
 }
 
 /// Returns matching command anchors plus every ancestor anchor.

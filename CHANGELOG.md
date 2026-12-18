@@ -28,6 +28,9 @@ Release and channel checklists for maintainers are in
   packs and Markdown, with section-aware mobile labels, escaped cells, and
   searchable reserved values. The built-in `docli` model now derives its error
   and exit code tables from the versioned contract declarations.
+- Added typed `see_also` links for local command anchors and external HTTP(S)
+  URLs. HTML embeds resolved links only in its render projection; Markdown
+  renders external links and local targets as text.
 - Added `sections` to every model with environment variables, exit codes, and
   error codes. The clap adapter derives environment variables, and Rust and
   .NET emitters preserve unknown nested keys and serialize empty arrays.

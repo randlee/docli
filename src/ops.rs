@@ -19,7 +19,7 @@ use crate::schema::{CliModel, ModelIssue};
 use crate::templates::{
     install_root, render_index_pack, render_pack, resolve_pack, BundledPackId,
     EmbeddedDefaultError, IndexEntry, IndexSubcommand, PackId, PackResolveError, RenderContext,
-    RenderError, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap, UpLink,
+    RenderError, ResolvedLink, TemplateManifest, TemplateRef, ThemeKeySpec, ThemeMap, UpLink,
 };
 
 /// Example `generate` argv included in `templates show`.
@@ -541,18 +541,30 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     let mut slugs = BTreeMap::<String, String>::new();
     for source in &req.inputs {
         let (label, json) = if let InputSource::DotnetProject(project) = source {
-            let path = materialize_dotnet_project(project)?;
-            let result = read_input(&InputSource::File(path.clone()));
-            let _ = std::fs::remove_file(path);
-            result?
+            (
+                format!("--dotnet-project {}", project.display()),
+                dotnet_project_stdout(project)?,
+            )
         } else {
             read_input(source)?
         };
-        if json.trim().is_empty() {
-            return Err(ErrorBody::input_invalid(&label, None));
-        }
         let model = validated_model_from_json(&json).map_err(|error| match error {
-            ModelJsonError::Serde(cause) => ErrorBody::input_invalid(&label, Some(&cause)),
+            ModelJsonError::Empty => match source {
+                InputSource::DotnetProject(project) => export_stdout_error(
+                    project,
+                    "docli-dotnet project returned empty stdout",
+                    "export host stdout was empty",
+                ),
+                _ => ErrorBody::input_invalid(&label, None),
+            },
+            ModelJsonError::Serde(cause) => match source {
+                InputSource::DotnetProject(project) => export_stdout_error(
+                    project,
+                    "docli-dotnet project stdout is not CliModel JSON",
+                    cause,
+                ),
+                _ => ErrorBody::input_invalid(&label, Some(&cause)),
+            },
             ModelJsonError::Issue(issue) => ErrorBody::input_invalid_model_issue(&label, &issue),
         })?;
         let slug = crate::search::slug(&model.name);
@@ -616,14 +628,17 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         },
         anchor_ids: multi,
         multi_input: multi,
+        links: BTreeMap::new(),
     };
     let mut rendered = Vec::new();
     for (_, model, _) in &models {
+        let mut page_context = context.clone();
+        page_context.links = resolve_see_also(model, multi);
         rendered.push(render_generate_html(
             model,
             req.template.as_ref(),
             req.theme.as_ref(),
-            &context,
+            &page_context,
         )?);
     }
     let index_html = if multi && !req.no_index {
@@ -781,6 +796,16 @@ const DIAGNOSTIC_CHARS: usize = 1024;
 /// or invalid JSON export. Those codes are the section 9 codes; the messages
 /// name the export host or the subprocess.
 pub fn materialize_dotnet_project(csproj: &Path) -> Result<PathBuf, ErrorBody> {
+    let stdout = dotnet_project_stdout(csproj)?;
+    reject_export_stdout(csproj, &stdout)?;
+
+    let path = dotnet_project_temp_json();
+    std::fs::write(&path, stdout.as_bytes())
+        .map_err(|err| ErrorBody::io(err.to_string(), &path, None))?;
+    Ok(path)
+}
+
+fn dotnet_project_stdout(csproj: &Path) -> Result<String, ErrorBody> {
     let output = run_dotnet_project(csproj)?;
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
@@ -798,24 +823,17 @@ pub fn materialize_dotnet_project(csproj: &Path) -> Result<PathBuf, ErrorBody> {
             err.to_string(),
         )
     })?;
-    reject_export_stdout(csproj, &stdout)?;
-
-    let path = dotnet_project_temp_json();
-    std::fs::write(&path, stdout.as_bytes())
-        .map_err(|err| ErrorBody::io(err.to_string(), &path, None))?;
-    Ok(path)
+    Ok(stdout)
 }
 
 fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
-    if stdout.trim().is_empty() {
-        return Err(export_stdout_error(
+    match validated_model_from_json(stdout) {
+        Ok(_) => Ok(()),
+        Err(ModelJsonError::Empty) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project returned empty stdout",
             "export host stdout was empty",
-        ));
-    }
-    match validated_model_from_json(stdout) {
-        Ok(_) => Ok(()),
+        )),
         Err(ModelJsonError::Serde(cause)) => Err(export_stdout_error(
             csproj,
             "docli-dotnet project stdout is not CliModel JSON",
@@ -832,11 +850,15 @@ fn reject_export_stdout(csproj: &Path, stdout: &str) -> Result<(), ErrorBody> {
 }
 
 enum ModelJsonError {
+    Empty,
     Serde(String),
     Issue(ModelIssue),
 }
 
 fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
+    if json.trim().is_empty() {
+        return Err(ModelJsonError::Empty);
+    }
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
     crate::schema::validate_reserved_shapes(&value).map_err(ModelJsonError::Issue)?;
@@ -844,6 +866,49 @@ fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
         serde_json::from_str(json).map_err(|err| ModelJsonError::Serde(err.to_string()))?;
     model.validate().map_err(ModelJsonError::Issue)?;
     Ok(model)
+}
+
+fn resolve_see_also(model: &CliModel, reserve: bool) -> BTreeMap<Vec<String>, Vec<ResolvedLink>> {
+    fn visit(
+        model: &CliModel,
+        root: &str,
+        path: &mut Vec<String>,
+        anchors: &BTreeMap<Vec<String>, String>,
+        resolved: &mut BTreeMap<Vec<String>, Vec<ResolvedLink>>,
+    ) {
+        path.push(model.name.clone());
+        if !model.see_also.is_empty() {
+            let links = model
+                .see_also
+                .iter()
+                .map(|item| {
+                    let href = if let Some(href) = item.href.as_ref() {
+                        Some(href.clone())
+                    } else {
+                        let target_cli = item.cli.as_deref().unwrap_or(root);
+                        if target_cli != root {
+                            None
+                        } else {
+                            let mut target_path = vec![target_cli.to_owned()];
+                            target_path.extend(item.command.iter().cloned());
+                            anchors.get(&target_path).map(|anchor| format!("#{anchor}"))
+                        }
+                    };
+                    ResolvedLink { href }
+                })
+                .collect();
+            resolved.insert(path.clone(), links);
+        }
+        for child in &model.subcommands {
+            visit(child, root, path, anchors, resolved);
+        }
+        path.pop();
+    }
+
+    let anchors = crate::search::command_anchors_by_path(model, reserve);
+    let mut resolved = BTreeMap::new();
+    visit(model, &model.name, &mut Vec::new(), &anchors, &mut resolved);
+    resolved
 }
 
 fn export_stdout_error(csproj: &Path, message: &str, cause: impl Into<String>) -> ErrorBody {
@@ -1649,6 +1714,7 @@ fn render_generate_html(
     if template.is_none()
         && theme.is_none()
         && !context.anchor_ids
+        && context.links.is_empty()
         && context.up == RenderContext::default().up
     {
         return render::html::try_render(model).map_err(embedded_default_failure);

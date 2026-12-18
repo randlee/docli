@@ -76,6 +76,17 @@ headers; keep desktop and print tables in native table layout. Use DOM text
 content for model values. Markdown renderers must escape pipes, markup, and
 formatting characters inside table cells.
 
+Commands may also include a `see_also` array. Each item targets either a local
+`cli`/`command` path or an external HTTP(S) `href`, with an optional `label`.
+The `#docli-data` model is a render projection: it preserves the input fields
+and adds one `resolved_href` string or `null` to each item. The projection
+resolves same-CLI anchors and external URLs; other-CLI and missing local
+targets have `null` until cross-CLI resolution lands. `resolved_href` is
+reserved and must not appear in adapter or input model JSON. A library-built
+model that puts it in the extension data has that extra dropped in the render
+projection. `html::render` has no operation context, so projected links are
+`null` there.
+
 ## Validate a pack
 
 ```bash

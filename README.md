@@ -144,6 +144,13 @@ CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
 export file under the system temp directory is removed when `generate` finishes.
 `--dotnet-project` is mutually exclusive with any `--input`.
 
+`CliModel.see_also` accepts local command targets (`cli` plus an optional
+`command` path) and external HTTP(S) `href` values. Local references resolve
+only when `cli` is the current root name; other-CLI and missing targets remain
+plain text until cross-CLI resolution is added. An item may set `label`; by
+default HTML and Markdown use its command path or URL. `resolved_href` is a
+render-only field embedded in `#docli-data`, not valid input model data.
+
 ## HTML templates
 
 Bundled packs are `default` and `cli-doc`. Discover them with

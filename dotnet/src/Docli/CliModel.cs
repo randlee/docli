@@ -24,7 +24,8 @@ public sealed class CliModel
         List<OptionSpec>? options = null,
         List<ArgumentSpec>? arguments = null,
         List<CliModel>? subcommands = null,
-        Sections? sections = null)
+        Sections? sections = null,
+        List<SeeAlso>? seeAlso = null)
     {
         if (name is null)
         {
@@ -41,6 +42,7 @@ public sealed class CliModel
         Arguments = arguments ?? [];
         Subcommands = subcommands ?? [];
         Sections = sections ?? new Sections();
+        SeeAlso = seeAlso ?? [];
     }
 
     [JsonPropertyName("name")]
@@ -72,6 +74,38 @@ public sealed class CliModel
 
     [JsonPropertyName("sections")]
     public Sections Sections { get; init; } = new();
+
+    [JsonPropertyName("see_also")]
+    public List<SeeAlso> SeeAlso { get; init; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class SeeAlso
+{
+    public SeeAlso() { }
+
+    [JsonConstructor]
+    internal SeeAlso(string? cli = null, List<string>? command = null, string? href = null, string? label = null)
+    {
+        Cli = cli;
+        Command = command ?? [];
+        Href = href;
+        Label = label;
+    }
+
+    [JsonPropertyName("cli")]
+    public string? Cli { get; init; }
+
+    [JsonPropertyName("command")]
+    public List<string> Command { get; init; } = [];
+
+    [JsonPropertyName("href")]
+    public string? Href { get; init; }
+
+    [JsonPropertyName("label")]
+    public string? Label { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();
@@ -389,6 +423,36 @@ public static class CliModelJson
         if (command.TryGetProperty("see_also", out var seeAlso) && seeAlso.ValueKind != JsonValueKind.Array)
         {
             throw new JsonException("see_also must be an array.");
+        }
+        if (seeAlso.ValueKind == JsonValueKind.Array)
+        {
+            var index = 0;
+            foreach (var link in seeAlso.EnumerateArray())
+            {
+                if (link.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException($"see_also[{index}] must be an object.");
+                }
+                if (link.TryGetProperty("resolved_href", out _))
+                {
+                    throw new JsonException($"see_also[{index}].resolved_href is reserved.");
+                }
+                foreach (var field in new[] { "cli", "href", "label" })
+                {
+                    if (link.TryGetProperty(field, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
+                    {
+                        throw new JsonException($"see_also[{index}].{field} must be a string or null.");
+                    }
+                }
+                if (link.TryGetProperty("command", out var commandPath))
+                {
+                    if (commandPath.ValueKind != JsonValueKind.Array || commandPath.EnumerateArray().Any(part => part.ValueKind != JsonValueKind.String))
+                    {
+                        throw new JsonException($"see_also[{index}].command must be an array of strings.");
+                    }
+                }
+                index++;
+            }
         }
         if (command.TryGetProperty("subcommands", out var children) && children.ValueKind == JsonValueKind.Array)
         {

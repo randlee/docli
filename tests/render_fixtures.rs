@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use docli::CliModel;
+use serde_json::Value;
 
 fn fixture_path(name: &str) -> PathBuf {
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -48,6 +49,88 @@ fn assert_markdown_sections(model: &CliModel, path: &str, markdown: &str) {
     for sub in &model.subcommands {
         assert_markdown_sections(sub, &format!("{path} {}", sub.name), markdown);
     }
+}
+
+fn embedded_json(html: &str, id: &str) -> Value {
+    let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+    let start = html.find(&opening).expect("embedded JSON script") + opening.len();
+    let end = start + html[start..].find("</script>").expect("docli-data end");
+    serde_json::from_str(&html[start..end]).expect("embedded model JSON")
+}
+
+fn embedded_model(html: &str) -> Value {
+    embedded_json(html, "docli-data")
+}
+
+fn remove_see_also_fields(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("see_also");
+            for value in object.values_mut() {
+                remove_see_also_fields(value);
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(remove_see_also_fields),
+        _ => {}
+    }
+}
+
+fn strip_json_payload(html: &str, id: &str) -> String {
+    let mut output = html.to_owned();
+    let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+    let start = output.find(&opening).expect("JSON script") + opening.len();
+    let end = start + output[start..].find("</script>").expect("JSON script end");
+    output.replace_range(start..end, "");
+    output
+}
+
+fn strip_see_also_runtime(html: &str) -> String {
+    let mut output = html.to_owned();
+    let start = output
+        .find("  function appendSeeAlso(node, target) {")
+        .expect("see-also renderer");
+    let end = start
+        + output[start..]
+            .find("\n  function show(node, notice) {")
+            .expect("next renderer function");
+    output.replace_range(start..end, "");
+    output = output.replace(
+        "\n\n\n  function show(node, notice) {",
+        "\n\n  function show(node, notice) {",
+    );
+    assert_eq!(
+        output
+            .matches("    appendSeeAlso(node, detailEl);\n")
+            .count(),
+        1
+    );
+    output = output.replace("    appendSeeAlso(node, detailEl);\n", "");
+    output
+}
+
+/// The pre-e.8 snapshot is consumed by this compatibility test to catch unrelated
+/// output drift; retire it together with this test when the e.8 delta is no longer gated.
+#[test]
+fn contract_golden_diff_is_limited_to_see_also_projection_and_script() {
+    let before = read_fixture("index.pre-e8.html");
+    let after = read_fixture("index.html");
+    let mut before_model = embedded_model(&before);
+    let mut after_model = embedded_model(&after);
+    remove_see_also_fields(&mut before_model);
+    remove_see_also_fields(&mut after_model);
+    assert_eq!(
+        before_model, after_model,
+        "the e.8 projection changed model data"
+    );
+    assert_eq!(
+        embedded_json(&before, "docli-search"),
+        embedded_json(&after, "docli-search"),
+        "the e.8 change modified search data"
+    );
+
+    let before = strip_json_payload(&before, "docli-data");
+    let after = strip_json_payload(&after, "docli-data");
+    assert_eq!(before, strip_see_also_runtime(&after));
 }
 
 #[test]
