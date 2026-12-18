@@ -12,7 +12,7 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
-## [0.3.0] — 2026-12-17
+## [0.3.0] — 2026-12-18
 
 - Resolve `see_also` links across models in the same generation. Unresolved
   links are reported, and `--strict-links` rejects them before writing.
@@ -22,6 +22,9 @@ Release and channel checklists for maintainers are in
 
 - The clap adapter retains user arguments whose ids are `help` or `version`
   when they are not help/version actions, and omits hidden arguments.
+
+- Reject conflicting page, index, HTML, and Markdown output paths before
+  writing, including case-insensitive filename and filesystem alias collisions.
 
 - Single-input generation supports an exact `--html-file` path and `show`
   can inspect that file. `--up-href`, `--up-label`, and `--no-up-link`
