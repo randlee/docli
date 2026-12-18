@@ -1,7 +1,7 @@
 ---
 id: e.3a
 title: Sections types and adapters
-status: planned
+status: complete
 branch: feature/phase-e-e3a-model-adapters
 worktree: ../docli-worktrees/feature/phase-e-e3a-model-adapters
 target: integrate/phase-e
@@ -47,7 +47,7 @@ No field uses `skip_serializing_if` (ADR-006 b). Unknown keys inside `sections` 
 
 ### Adapters and compatibility
 
-- `from_clap`: enable clap's `env` feature. For each visible arg with `get_env()`, add `EnvVar { name, description: <arg help>, option: Some(<--long or -s or positional name>) }`, de-duplicated by name, on the command that defines the arg (globals: on the root only).
+- `from_clap`: enable clap's `env` feature. For each visible arg with `get_env()`, add `EnvVar { name, description: <arg help>, option: Some(<--long or -s or positional name>) }`, de-duplicated by name, on the command that defines the arg (globals: on the declaring command only, suppressed on descendants that inherit them).
 - A builder available without `render`: `fn with_exit_codes(self, codes: Vec<ExitCode>) -> Self` and `fn with_error_codes(self, codes: Vec<ErrorCodeSpec>) -> Self`.
 - .NET: `dotnet/src/Docli/CliModel.cs` gains the same types with the same snake_case names; serializer writes all keys. `FromCommand` leaves `environment` empty: deriving .NET environment bindings is not part of this phase. The `docli-dotnet model` and `docli-dotnet project` emitters both include the empty keys.
 

@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! Integration tests for every `DOCLI.*` error code (`REQ-DOCLI-CLI-003`, `REQ-DOCLI-CLI-008`).
 //!
 //! Agents and automation must receive one actionable version `"1"` envelope on `--json`.
@@ -179,6 +181,254 @@ fn docli_input_invalid_human() {
     );
     assert_exit(&output, 2);
     assert_human_actionable(&output.stderr, "DOCLI.INPUT_INVALID", &["expected"]);
+}
+
+#[test]
+fn sections_semantic_invalid_names_key() {
+    let dir = unique_dir();
+    let input = dir.join("invalid-sections.json");
+    let html = dir.join("must-not-be-created");
+    fs::write(
+        &input,
+        r#"{"name":"demo","sections":{"environment":[{"name":""}]}}"#,
+    )
+    .expect("write invalid model");
+    let args = [
+        "generate",
+        "--input",
+        input.to_str().unwrap(),
+        "--html",
+        html.to_str().unwrap(),
+    ];
+
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    let output = run(&mut docli_bin(), &json_args);
+    let error = assert_failure(
+        output.status.code(),
+        &parse_envelope(&output.stdout),
+        2,
+        "validation",
+        "DOCLI.INPUT_INVALID",
+    );
+    assert_eq!(
+        error["details"]["command_path"],
+        serde_json::json!(["demo"])
+    );
+    assert_eq!(error["details"]["kind"], "empty_field");
+    let issue_message = error["details"]["message"].as_str().expect("issue message");
+    assert!(issue_message.contains("sections.environment"));
+    assert_eq!(error["details"].as_object().unwrap().len(), 3);
+    assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+    assert!(!html.exists(), "invalid model wrote {}", html.display());
+
+    let output = run(&mut docli_bin(), &args);
+    assert_exit(&output, 2);
+    assert_human_actionable(
+        &output.stderr,
+        "DOCLI.INPUT_INVALID",
+        &["sections.environment", "must not be empty"],
+    );
+    assert!(!html.exists(), "invalid model wrote {}", html.display());
+}
+
+#[test]
+fn generate_rejects_malformed_see_also_and_invalid_links() {
+    for (label, model, expected_path, expected_kind) in [
+        (
+            "root shape",
+            r#"{"name":"demo","see_also":"wrong"}"#,
+            serde_json::json!(["demo"]),
+            "invalid_shape",
+        ),
+        (
+            "nested shape",
+            r#"{"name":"demo","subcommands":[{"name":"run","see_also":{}}]}"#,
+            serde_json::json!(["demo", "run"]),
+            "invalid_shape",
+        ),
+        (
+            "root link",
+            r#"{"name":"demo","see_also":[{"href":"ftp://example.test/guide"}]}"#,
+            serde_json::json!(["demo"]),
+            "invalid_link",
+        ),
+        (
+            "nested link",
+            r#"{"name":"demo","subcommands":[{"name":"run","see_also":[{}]}]}"#,
+            serde_json::json!(["demo", "run"]),
+            "invalid_link",
+        ),
+    ] {
+        let dir = unique_dir();
+        let input = dir.join("model.json");
+        let html = dir.join("must-not-be-created");
+        fs::write(&input, model).expect("write model");
+        let output = run(
+            &mut docli_bin(),
+            &[
+                "generate",
+                "--input",
+                input.to_str().expect("input path"),
+                "--html",
+                html.to_str().expect("output path"),
+                "--json",
+            ],
+        );
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], expected_path, "{label}");
+        assert_eq!(error["details"]["kind"], expected_kind, "{label}");
+        assert!(
+            error["details"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("see_also"),
+            "{label}: {}",
+            error["details"]["message"]
+        );
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!html.exists(), "{label} validation wrote output");
+    }
+}
+
+#[test]
+fn reserved_shape_invalid_root_and_nested_json_and_human() {
+    let dir = unique_dir();
+    for (label, json, path) in [
+        (
+            "root",
+            r#"{"name":"demo","sections":null}"#,
+            serde_json::json!(["demo"]),
+        ),
+        (
+            "nested",
+            r#"{"name":"demo","subcommands":[{"name":"run","sections":{"environment":{}}}]}"#,
+            serde_json::json!(["demo", "run"]),
+        ),
+    ] {
+        let input = dir.join(format!("{label}.json"));
+        let html = dir.join(format!("{label}-out"));
+        fs::write(&input, json).unwrap();
+        let base = [
+            "generate",
+            "--input",
+            input.to_str().unwrap(),
+            "--html",
+            html.to_str().unwrap(),
+        ];
+        let mut json_args = base.to_vec();
+        json_args.push("--json");
+        let output = run(&mut docli_bin(), &json_args);
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], path);
+        assert_eq!(error["details"]["kind"], "invalid_shape");
+        assert!(error["details"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("sections"));
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!html.exists());
+
+        let output = run(&mut docli_bin(), &base);
+        assert_exit(&output, 2);
+        assert_human_actionable(&output.stderr, "DOCLI.INPUT_INVALID", &["sections"]);
+        assert!(!html.exists());
+    }
+}
+
+#[test]
+fn see_also_reserved_resolved_href_rejected() {
+    let dir = unique_dir();
+    for (label, json, path) in [
+        (
+            "root",
+            r##"{"name":"demo","see_also":[{"cli":"demo","command":["run"],"resolved_href":"#run"}]}"##,
+            serde_json::json!(["demo"]),
+        ),
+        (
+            "nested",
+            r##"{"name":"demo","subcommands":[{"name":"run","see_also":[{"href":"https://example.test","resolved_href":"#run"}]}]}"##,
+            serde_json::json!(["demo", "run"]),
+        ),
+    ] {
+        let input = dir.join(format!("{label}.json"));
+        let html = dir.join(format!("{label}-out"));
+        fs::write(&input, json).unwrap();
+        let output = run(
+            &mut docli_bin(),
+            &[
+                "generate",
+                "--input",
+                input.to_str().unwrap(),
+                "--html",
+                html.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], path, "{label}");
+        assert_eq!(error["details"]["kind"], "invalid_shape", "{label}");
+        assert_eq!(error["details"].as_object().unwrap().len(), 3, "{label}");
+        let message = error["details"]["message"].as_str().unwrap();
+        assert!(message.contains("see_also"), "{label}: {message}");
+        assert!(message.contains("resolved_href"), "{label}: {message}");
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!html.exists(), "{label} invalid input wrote output");
+    }
+}
+
+#[test]
+fn serde_cause_preserves_original_source_locations_and_duplicate_keys() {
+    let dir = unique_dir();
+    for (label, json, expected) in [
+        (
+            "type",
+            r#"{"name": 1}"#,
+            "invalid type: integer `1`, expected a string at line 1 column 10",
+        ),
+        ("missing", "{}", "missing field `name` at line 1 column 2"),
+        (
+            "duplicate",
+            r#"{"name":"a","sections":{},"sections":{}}"#,
+            "duplicate field `sections` at line 1 column 36",
+        ),
+    ] {
+        let input = dir.join(format!("{label}.json"));
+        fs::write(&input, json).unwrap();
+        let output = run(
+            &mut docli_bin(),
+            &["generate", "--input", input.to_str().unwrap(), "--json"],
+        );
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["cause"], expected);
+    }
 }
 
 #[test]
@@ -820,46 +1070,69 @@ fn docli_input_invalid_dotnet_project_stdout_json() {
 }
 
 #[test]
-fn docli_io_dotnet_project_timeout_json() {
-    let dir = unique_dir();
-    install_fake_docli_dotnet(&dir);
-    let csproj = dir.join("export-host.csproj");
-    let banner = format!("HEADLINE {} error CS9999: hung", "x".repeat(1100));
-    let started = std::time::Instant::now();
-    let output = run_generate_dotnet_project(
-        &dir,
-        &[
-            ("DOCLI_DOTNET_PROJECT_TIMEOUT_SECS", "1"),
-            ("DOCLI_FAKE_SLEEP", "30"),
-            ("DOCLI_FAKE_STDERR", &banner),
-        ],
-        &csproj,
-    );
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(15),
-        "deadline did not fire; elapsed {:?}",
-        started.elapsed()
-    );
-    assert_exit(&output, 4);
-    let error = assert_failure(
-        output.status.code(),
-        &parse_envelope(&output.stdout),
-        4,
-        "dependency",
-        "DOCLI.IO",
-    );
-    assert_eq!(error["message"], "docli-dotnet project timed out after 1s");
-    let cause = error["details"]["cause"].as_str().expect("cause");
-    assert!(cause.contains("error CS9999"), "{cause}");
-    assert!(!cause.contains("HEADLINE"), "{cause}");
-    assert!(error["details"].get("outputs_written").is_none());
-    let action = error["suggested_action"].as_str().unwrap();
-    assert!(
-        action.contains("DOCLI_DOTNET_PROJECT_TIMEOUT_SECS"),
-        "{action}"
-    );
-    assert!(action.contains(csproj.to_str().unwrap()), "{action}");
-    assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+fn dotnet_project_rejects_reserved_see_also_shape_and_semantics_before_writes() {
+    for (label, json, expected_path, expected_kind) in [
+        (
+            "shape",
+            r#"{"name":"sample","subcommands":[{"name":"run","see_also":null}]}"#,
+            serde_json::json!(["sample", "run"]),
+            "invalid_shape",
+        ),
+        (
+            "semantic",
+            r#"{"name":"sample","see_also":[{"href":"javascript:alert(1)"}]}"#,
+            serde_json::json!(["sample"]),
+            "invalid_link",
+        ),
+    ] {
+        let dir = unique_dir();
+        install_fake_docli_dotnet(&dir);
+        let csproj = dir.join("export-host.csproj");
+        let output_dir = dir.join("generated");
+        let mut command = docli_bin();
+        let mut paths = vec![dir.clone()];
+        if let Some(existing) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        command.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+        command.env("DOCLI_FAKE_STDOUT", json);
+        let output = run(
+            &mut command,
+            &[
+                "generate",
+                "--dotnet-project",
+                csproj.to_str().expect("csproj path"),
+                "--html",
+                output_dir.to_str().expect("output path"),
+                "--json",
+            ],
+        );
+
+        assert_exit(&output, 2);
+        let error = assert_failure(
+            output.status.code(),
+            &parse_envelope(&output.stdout),
+            2,
+            "validation",
+            "DOCLI.INPUT_INVALID",
+        );
+        assert_eq!(error["details"]["command_path"], expected_path, "{label}");
+        assert_eq!(error["details"]["kind"], expected_kind, "{label}");
+        assert!(
+            error["details"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("see_also"),
+            "{label}: {}",
+            error["details"]["message"]
+        );
+        assert!(error["suggested_action"]
+            .as_str()
+            .unwrap()
+            .contains("--dotnet-project"));
+        assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+        assert!(!output_dir.exists(), "{label} validation wrote output");
+    }
 }
 
 #[cfg(unix)]
@@ -950,9 +1223,6 @@ fn install_fake_docli_dotnet(dir: &std::path::Path) {
              if [ -n \"${DOCLI_FAKE_STDOUT:-}\" ]; then\n\
                printf '%s' \"$DOCLI_FAKE_STDOUT\"\n\
              fi\n\
-             if [ -n \"${DOCLI_FAKE_SLEEP:-}\" ]; then\n\
-               sleep \"$DOCLI_FAKE_SLEEP\"\n\
-             fi\n\
              exit \"${DOCLI_FAKE_EXIT:-0}\"\n",
         )
         .expect("write fake docli-dotnet");
@@ -971,11 +1241,6 @@ fn install_fake_docli_dotnet(dir: &std::path::Path) {
              }\n\
              if let Ok(text) = std::env::var(\"DOCLI_FAKE_STDOUT\") {\n\
              print!(\"{text}\");\n\
-             }\n\
-             if let Ok(text) = std::env::var(\"DOCLI_FAKE_SLEEP\") {\n\
-             if let Ok(seconds) = text.parse::<u64>() {\n\
-             std::thread::sleep(std::time::Duration::from_secs(seconds));\n\
-             }\n\
              }\n\
              let code = std::env::var(\"DOCLI_FAKE_EXIT\")\n\
              .ok()\n\
@@ -999,4 +1264,107 @@ fn install_fake_docli_dotnet(dir: &std::path::Path) {
             String::from_utf8_lossy(&compiled.stderr)
         );
     }
+}
+
+#[test]
+fn docli_show_index_reports_missing_pages_and_rejects_invalid_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = dir.path().join("index.html");
+    fs::write(dir.path().join("present.html"), "present").unwrap();
+    fs::write(&index, r#"<script id="docli-site" type="application/json">{"pages":[{"file":"present.html"},{"file":"missing.html"}]}</script>"#).unwrap();
+    let output = run(
+        &mut docli_bin(),
+        &["show", "--html", dir.path().to_str().unwrap(), "--json"],
+    );
+    let envelope = parse_envelope(&output.stdout);
+    let error = assert_failure(
+        output.status.code(),
+        &envelope,
+        3,
+        "not_found",
+        "DOCLI.OUTPUT_NOT_FOUND",
+    );
+    let artifacts = error["details"]["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 3);
+    assert_eq!(artifacts[0]["exists"], true);
+    assert_eq!(artifacts[1]["exists"], true);
+    assert_eq!(artifacts[2]["exists"], false);
+    assert!(artifacts[2]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("missing.html"));
+    for payload in ["invalid json", r#"{"pages":[{"file":"../escape.html"}]}"#] {
+        fs::write(
+            &index,
+            format!("<script id=\"docli-site\">{payload}</script>"),
+        )
+        .unwrap();
+        let output = run(
+            &mut docli_bin(),
+            &["show", "--html", dir.path().to_str().unwrap(), "--json"],
+        );
+        let envelope = parse_envelope(&output.stdout);
+        let error = assert_failure(output.status.code(), &envelope, 4, "dependency", "DOCLI.IO");
+        assert!(error["message"]
+            .as_str()
+            .unwrap()
+            .contains("invalid site manifest"));
+        assert!(error["suggested_action"]
+            .as_str()
+            .unwrap()
+            .contains("Regenerate"));
+        assert!(!error["details"]["cause"].as_str().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn strict_links_report_unresolved_targets_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("model.json");
+    let output_dir = dir.path().join("out");
+    fs::write(
+        &input,
+        r#"{"name":"alpha","see_also":[{"cli":"beta","command":["run"]}]}"#,
+    )
+    .unwrap();
+    let args = [
+        "generate",
+        "--input",
+        input.to_str().unwrap(),
+        "--html",
+        output_dir.to_str().unwrap(),
+    ];
+    let mut strict = args.to_vec();
+    strict.extend(["--strict-links", "--json"]);
+    let output = run(&mut docli_bin(), &strict);
+    let error = assert_failure(
+        output.status.code(),
+        &parse_envelope(&output.stdout),
+        2,
+        "validation",
+        "DOCLI.INPUT_INVALID",
+    );
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"unresolved_links":[{"from":"alpha","cli":"beta","command":["run"]}]})
+    );
+    assert!(output.stderr.is_empty());
+    assert!(!output_dir.exists());
+    let nonstrict = run(&mut docli_bin(), &args);
+    assert_eq!(nonstrict.status.code(), Some(0));
+    let nonstrict_stderr = String::from_utf8(nonstrict.stderr).unwrap();
+    fs::remove_dir_all(&output_dir).unwrap();
+    let mut strict_human = args.to_vec();
+    strict_human.push("--strict-links");
+    let strict = run(&mut docli_bin(), &strict_human);
+    assert_eq!(strict.status.code(), Some(2));
+    let strict_stderr = String::from_utf8(strict.stderr).unwrap();
+    assert_eq!(
+        strict_stderr
+            .lines()
+            .filter(|line| line.starts_with("unresolved link:"))
+            .collect::<Vec<_>>(),
+        nonstrict_stderr.lines().collect::<Vec<_>>()
+    );
+    assert!(!output_dir.exists());
 }

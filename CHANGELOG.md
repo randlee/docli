@@ -1,9 +1,9 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.2.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.3.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.2.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.3.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
@@ -12,6 +12,40 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-17
+
+- Resolve `see_also` links across models in the same generation. Unresolved
+  links are reported, and `--strict-links` rejects them before writing.
+
+- Add `generate --cross-links` to render a switcher among generated CLI pages,
+  independently of the index page and the configurable up link.
+
+- The clap adapter retains user arguments whose ids are `help` or `version`
+  when they are not help/version actions, and omits hidden arguments.
+
+- Single-input generation supports an exact `--html-file` path and `show`
+  can inspect that file. `--up-href`, `--up-label`, and `--no-up-link`
+  configure the header link; multi-input pages link to their index by default.
+
+- `generate --input` may be repeated to render multiple flat slug-named HTML
+  pages and a static index; the JSON response includes ordered `pages`, `index`,
+  and `outputs`. `show` reads the index and hashes its pages. `GenerateRequest.input` becomes `inputs`,
+  and .NET projects are represented by `InputSource::DotnetProject`.
+
+- Rendered Environment, Exit codes, and Error codes tables in all four HTML
+  packs and Markdown, with section-aware mobile labels, escaped cells, and
+  searchable reserved values. The built-in `docli` model now derives its error
+  and exit code tables from the versioned contract declarations.
+- Added typed `see_also` links for local command anchors and external HTTP(S)
+  URLs. HTML embeds resolved links only in its render projection; Markdown
+  renders external links and local targets as text.
+- Added `sections` to every model with environment variables, exit codes, and
+  error codes. The clap adapter derives environment variables, and Rust and
+  .NET emitters preserve unknown nested keys and serialize empty arrays.
+- Added the default-on `render` feature. Rust adapters can depend on
+  `sc-docli` with `default-features = false` to use the model and clap adapter
+  without renderer dependencies; the `docli` and `cargo-docli` binaries remain
+  available with default features.
 - `docli::from_clap` builds a clone of the clap command before adapting it, so
   built and unbuilt inputs produce the same model. Global options are listed on
   applicable subcommands, clap's generated `help` command is omitted, and an

@@ -1,6 +1,6 @@
 {
   "name": "docli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Language-agnostic CLI documentation generator",
   "long_description": "",
   "epilogue": "",
@@ -31,6 +31,19 @@
       "usage": "Usage: docli generate [OPTIONS]",
       "options": [
         {
+          "name": "cross_links",
+          "long": "--cross-links",
+          "short": null,
+          "help": "Render a switcher across the generated CLI pages",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
           "name": "dotnet_project",
           "long": "--dotnet-project",
           "short": null,
@@ -47,9 +60,48 @@
           "name": "html",
           "long": "--html",
           "short": null,
-          "help": "Output directory for the self-contained HTML reference (writes <dir>/index.html)",
+          "help": "Output directory for HTML (index.html for one model, slug pages for multiple)",
           "long_help": "",
           "value_name": "DIR",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "html_file",
+          "long": "--html-file",
+          "short": null,
+          "help": "Write a single HTML page at this exact path",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "index_name",
+          "long": "--index-name",
+          "short": null,
+          "help": "Index filename for multiple models",
+          "long_help": "",
+          "value_name": "FILE_NAME",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "index_title",
+          "long": "--index-title",
+          "short": null,
+          "help": "Index page title for multiple models",
+          "long_help": "",
+          "value_name": "TEXT",
           "required": false,
           "default_value": null,
           "choices": [],
@@ -60,11 +112,11 @@
           "name": "input",
           "long": "--input",
           "short": null,
-          "help": "Input CLI-model JSON. Pass `-` to read stdin",
-          "long_help": "Input CLI-model JSON. Pass `-` to read stdin.\n\nMutually exclusive with a non-stdin file when `--dotnet-project` is set.",
+          "help": "Input CLI-model JSON; repeat for multiple models. Pass `-` for stdin",
+          "long_help": "",
           "value_name": "FILE",
           "required": false,
-          "default_value": "-",
+          "default_value": null,
           "choices": [],
           "min_values": 1,
           "max_values": 1
@@ -96,10 +148,49 @@
           "max_values": 1
         },
         {
+          "name": "no_index",
+          "long": "--no-index",
+          "short": null,
+          "help": "Omit the index page for multiple models",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
+          "name": "no_up_link",
+          "long": "--no-up-link",
+          "short": null,
+          "help": "Remove the header link",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
           "name": "preview",
           "long": "--preview",
           "short": null,
-          "help": "Write index.html under a temporary preview directory instead of --html",
+          "help": "Write HTML under a temporary preview directory instead of --html",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
+          "name": "strict_links",
+          "long": "--strict-links",
+          "short": null,
+          "help": "Reject unresolved internal links before writing output",
           "long_help": "",
           "value_name": null,
           "required": false,
@@ -133,10 +224,42 @@
           "choices": [],
           "min_values": 1,
           "max_values": 1
+        },
+        {
+          "name": "up_href",
+          "long": "--up-href",
+          "short": null,
+          "help": "Header link target",
+          "long_help": "",
+          "value_name": "URL",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "up_label",
+          "long": "--up-label",
+          "short": null,
+          "help": "Header link label",
+          "long_help": "",
+          "value_name": "TEXT",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
         }
       ],
       "arguments": [],
-      "subcommands": []
+      "subcommands": [],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      },
+      "see_also": []
     },
     {
       "name": "show",
@@ -153,6 +276,32 @@
           "help": "Directory that contains `index.html`",
           "long_help": "",
           "value_name": "DIR",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "html_file",
+          "long": "--html-file",
+          "short": null,
+          "help": "Exact HTML file to inspect",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "index_name",
+          "long": "--index-name",
+          "short": null,
+          "help": "Index filename to inspect under --html",
+          "long_help": "",
+          "value_name": "FILE_NAME",
           "required": false,
           "default_value": null,
           "choices": [],
@@ -187,7 +336,13 @@
         }
       ],
       "arguments": [],
-      "subcommands": []
+      "subcommands": [],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      },
+      "see_also": []
     },
     {
       "name": "templates",
@@ -236,7 +391,13 @@
             }
           ],
           "arguments": [],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          },
+          "see_also": []
         },
         {
           "name": "show",
@@ -269,7 +430,13 @@
               "choices": []
             }
           ],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          },
+          "see_also": []
         },
         {
           "name": "validate",
@@ -302,9 +469,89 @@
               "choices": []
             }
           ],
-          "subcommands": []
+          "subcommands": [],
+          "sections": {
+            "environment": [],
+            "exit_codes": [],
+            "error_codes": []
+          },
+          "see_also": []
         }
-      ]
+      ],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      },
+      "see_also": []
     }
-  ]
+  ],
+  "sections": {
+    "environment": [],
+    "exit_codes": [
+      {
+        "code": 0,
+        "meaning": "success"
+      },
+      {
+        "code": 1,
+        "meaning": "unexpected internal failure"
+      },
+      {
+        "code": 2,
+        "meaning": "invalid command, flags, or model"
+      },
+      {
+        "code": 3,
+        "meaning": "requested path was not found"
+      },
+      {
+        "code": 4,
+        "meaning": "I/O dependency failed"
+      }
+    ],
+    "error_codes": [
+      {
+        "code": "DOCLI.USAGE",
+        "meaning": "unknown command or invalid flags",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.INPUT_INVALID",
+        "meaning": "model JSON is missing, empty, or invalid",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.INPUT_NOT_FOUND",
+        "meaning": "the --input path does not exist",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.OUTPUT_NOT_FOUND",
+        "meaning": "a requested output artifact does not exist",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.IO",
+        "meaning": "reading or writing a file or external dependency failed",
+        "exit_code": 4
+      },
+      {
+        "code": "DOCLI.TEMPLATE_INVALID",
+        "meaning": "a template pack manifest or template is invalid",
+        "exit_code": 2
+      },
+      {
+        "code": "DOCLI.TEMPLATE_NOT_FOUND",
+        "meaning": "the requested template pack is not installed",
+        "exit_code": 3
+      },
+      {
+        "code": "DOCLI.INTERNAL",
+        "meaning": "an unexpected internal failure occurred",
+        "exit_code": 1
+      }
+    ]
+  },
+  "see_also": []
 }

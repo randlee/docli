@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! `docli templates` success envelopes and `generate` preview (`REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`).
 
 mod common;
@@ -327,10 +329,28 @@ fn mobile_layout_rules_render_for_every_pack() {
         assert!(html.contains(usage), "{pack}: long usage missing");
         assert!(html
             .contains("a-very-long-unbroken-default-value-that-must-wrap-on-a-small-phone-screen"));
+        assert!(
+            html.contains(".docli-section-table tbody td::before"),
+            "{pack}: section labels missing"
+        );
+        assert!(
+            html.contains("content:attr(data-label)"),
+            "{pack}: section labels must use the matching header"
+        );
+        assert!(
+            html.contains("@media print"),
+            "{pack}: print table reset missing"
+        );
+        assert!(
+            html.contains(".docli-section-table { display:table; width:100%; }")
+                || html.contains(".docli-section-table{display:table;width:100%}"),
+            "{pack}: print table layout missing"
+        );
         if pack == "cli-doc" {
             assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
+            assert!(html.contains(".docli-section-table,.docli-section-table tbody,.docli-section-table tr,.docli-section-table td{display:block}"));
         } else {
-            assert!(html.contains("@media screen and (max-width:760px) {\n  table, tbody, tr, td { display:block; }"), "{pack}: mobile stacking missing");
+            assert!(html.contains("@media screen and (max-width:760px) {\n  .docli-argument-table, .docli-argument-table tbody, .docli-argument-table tr, .docli-argument-table td,"), "{pack}: scoped mobile stacking missing");
             for (index, label) in [
                 "Name",
                 "Short",
@@ -345,7 +365,7 @@ fn mobile_layout_rules_render_for_every_pack() {
             {
                 assert!(
                     html.contains(&format!(
-                        "tbody td:nth-child({})::before {{ content:\"{label}\"; }}",
+                        ".docli-argument-table tbody td:nth-child({})::before {{ content:\"{label}\"; }}",
                         index + 1
                     )),
                     "{pack}: label {label} missing"

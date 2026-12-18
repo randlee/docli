@@ -5,6 +5,8 @@
 //! including ancestors, without a browser. The HTML renderer embeds the
 //! index as `#docli-search` and does not rebuild it from `#docli-data`.
 
+#[cfg(feature = "render")]
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -44,12 +46,50 @@ pub struct SearchEntry {
 /// Ok::<(), serde_json::Error>(())
 /// ```
 pub fn search_index(model: &CliModel) -> Vec<SearchEntry> {
+    search_index_with_reserved(model, false)
+}
+
+pub(crate) fn search_index_with_reserved(model: &CliModel, reserve: bool) -> Vec<SearchEntry> {
     let mut index = Vec::new();
     let mut names = Vec::new();
     let mut ancestors = Vec::new();
-    let mut used = BTreeSet::new();
+    let mut used = if reserve {
+        reserved_anchors()
+    } else {
+        BTreeSet::new()
+    };
     walk(model, &mut names, &mut ancestors, &mut index, &mut used);
     index
+}
+
+#[cfg(feature = "render")]
+pub(crate) fn command_anchors_by_path(
+    model: &CliModel,
+    reserve: bool,
+) -> BTreeMap<Vec<String>, String> {
+    fn visit(
+        command: &CliModel,
+        path: &mut Vec<String>,
+        used: &mut BTreeSet<String>,
+        anchors: &mut BTreeMap<Vec<String>, String>,
+    ) {
+        path.push(command.name.clone());
+        let anchor = unique_anchor(&anchor_for_path(path), used);
+        anchors.insert(path.clone(), anchor);
+        for child in &command.subcommands {
+            visit(child, path, used, anchors);
+        }
+        path.pop();
+    }
+
+    let mut used = if reserve {
+        reserved_anchors()
+    } else {
+        BTreeSet::new()
+    };
+    let mut anchors = BTreeMap::new();
+    visit(model, &mut Vec::new(), &mut used, &mut anchors);
+    anchors
 }
 
 /// Returns matching command anchors plus every ancestor anchor.
@@ -89,6 +129,31 @@ pub fn matching_anchors(index: &[SearchEntry], query: &str) -> BTreeSet<String> 
     hits
 }
 
+/// DOM ids owned by bundled pack templates and their app scripts.
+pub(crate) const RESERVED_ANCHORS: &[&str] = &[
+    "cli-doc-option-card",
+    "detail",
+    "docli-cli-doc-pack",
+    "docli-data",
+    "docli-default-pack",
+    "docli-fancytree-nav-pack",
+    "docli-quarto-docs-pack",
+    "docli-search",
+    "docli-search-status",
+    "docli-status",
+    "quarto-content",
+    "quarto-document-content",
+    "quarto-header",
+    "quarto-sidebar",
+    "search",
+    "sidebar-toggle",
+    "tree",
+];
+
+pub(crate) fn reserved_anchors() -> BTreeSet<String> {
+    RESERVED_ANCHORS.iter().map(|id| (*id).to_owned()).collect()
+}
+
 /// Slash-free slug for the command path `names`.
 ///
 /// Joins `names` with one space, lowercases, collapses every
@@ -115,7 +180,7 @@ pub(crate) fn unique_anchor(base: &str, used: &mut BTreeSet<String>) -> String {
     }
 }
 
-fn slug(value: &str) -> String {
+pub(crate) fn slug(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut pending_dash = false;
     for ch in value.chars() {
@@ -168,6 +233,24 @@ fn terms_for(command: &CliModel) -> Vec<String> {
     }
     for argument in &command.arguments {
         push_term(&mut terms, &argument.name);
+    }
+    for environment in &command.sections.environment {
+        push_term(&mut terms, &environment.name);
+        push_term(&mut terms, &environment.description);
+        if let Some(option) = &environment.option {
+            push_term(&mut terms, option);
+        }
+    }
+    for code in &command.sections.exit_codes {
+        push_term(&mut terms, &code.code.to_string());
+        push_term(&mut terms, &code.meaning);
+    }
+    for code in &command.sections.error_codes {
+        push_term(&mut terms, &code.code);
+        push_term(&mut terms, &code.meaning);
+        if let Some(exit_code) = code.exit_code {
+            push_term(&mut terms, &exit_code.to_string());
+        }
     }
     terms
 }
@@ -252,6 +335,32 @@ mod search_index {
         let hits = matching_anchors(&index, "--path");
         assert!(hits.contains("demo"));
         assert!(!hits.contains("demo-run"));
+    }
+
+    #[test]
+    fn reserved_section_names_and_codes_are_searchable() {
+        let model = model(
+            r#"{
+                "name":"demo",
+                "sections":{
+                    "environment":[{"name":"CUSTOM_CONFIG","description":"config path","option":"--config"}],
+                    "exit_codes":[{"code":7,"meaning":"partial result"}],
+                    "error_codes":[{"code":"CUSTOM.INVALID","meaning":"invalid input","exit_code":2}]
+                }
+            }"#,
+        );
+        let index = search_index(&model);
+        for query in [
+            "CUSTOM_CONFIG",
+            "CUSTOM.INVALID",
+            "partial result",
+            "config path",
+        ] {
+            assert!(
+                matching_anchors(&index, query).contains("demo"),
+                "query {query:?} did not match docli"
+            );
+        }
     }
 
     #[test]

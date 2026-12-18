@@ -1,7 +1,7 @@
 ---
 id: e.7
 title: --html-file and configurable header link
-status: planned
+status: complete
 branch: feature/phase-e-e7-html-file-up-link
 worktree: ../docli-worktrees/feature/phase-e-e7-html-file-up-link
 target: integrate/phase-e

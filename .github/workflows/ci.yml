@@ -102,6 +102,11 @@ jobs:
           path: target
           key: ${{ runner.os }}-test-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Install Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -115,5 +120,46 @@ jobs:
       - name: Run tests
         run: cargo test --all-targets
 
+      - name: Test fixture generator
+        run: cargo test --features gen-fixtures --bin gen-fixtures
+
       - name: Phase A whitespace gate
         run: git diff --check
+
+  adapter-only:
+    name: Adapter-only (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.94.1"
+
+      - name: Build adapter-only library
+        run: cargo build --no-default-features --lib
+
+      - name: Test adapter-only model round-trip without Node
+        shell: bash
+        run: |
+          clean_path=""
+          IFS=':' read -ra path_parts <<< "$PATH"
+          for entry in "${path_parts[@]}"; do
+            if [ ! -x "$entry/node" ] && [ ! -x "$entry/node.exe" ]; then
+              clean_path="${clean_path:+$clean_path:}$entry"
+            fi
+          done
+          export PATH="$clean_path"
+          if node --version; then echo "Node must be unavailable"; exit 1; fi
+          cargo test --no-default-features --lib --test adapter_only
+
+      - name: Verify render-gated tests are absent
+        shell: bash
+        run: |
+          cargo test --no-default-features --lib -- --list > adapter-test-list.txt
+          if grep -E 'dom_stub_surface_self_test|javascript_anchor_parity|index_anchors_match_search_helpers|javascript_see_also_panel|javascript_sections_render|render_projection_drops_reserved_extra|cross_links_match_search_helpers' adapter-test-list.txt; then exit 1; fi

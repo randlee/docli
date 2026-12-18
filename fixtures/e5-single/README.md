@@ -1,0 +1,1 @@
+These unmodified HTML outputs were produced from `fixtures/contract/model.json` by the e.5 release binary at c47f1c4477e1fd458cf73c76a4af6933fda2b320 using the named pack. `first-cli.html` uses the same model with its name set to `First CLI` and the default pack. They pin single-input byte compatibility across e.6.

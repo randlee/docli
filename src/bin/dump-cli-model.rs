@@ -14,7 +14,7 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let model = docli::from_clap(&Cli::command());
-    let json = serde_json::to_string_pretty(&model).map_err(|err| err.to_string())?;
+    let json = docli::contract::serialize_docli_model(model).map_err(|err| err.to_string())?;
     let mut out = io::stdout().lock();
     out.write_all(json.as_bytes())
         .and_then(|_| out.write_all(b"\n"))
