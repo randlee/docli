@@ -15,6 +15,9 @@ Release and channel checklists for maintainers are in
 - Resolve `see_also` links across models in the same generation. Unresolved
   links are reported, and `--strict-links` rejects them before writing.
 
+- Add `generate --cross-links` to render a switcher among generated CLI pages,
+  independently of the index page and the configurable up link.
+
 - The clap adapter retains user arguments whose ids are `help` or `version`
   when they are not help/version actions, and omits hidden arguments.
 

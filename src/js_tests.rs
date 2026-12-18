@@ -144,6 +144,7 @@ fn javascript_see_also_panel() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
     });
     assert!(generated.ok);
     let html = std::fs::read_to_string(output.join("index.html")).unwrap();
@@ -249,6 +250,7 @@ fn assert_cross_links() {
             index_name: None,
             index_title: None,
             no_index: false,
+            cross_links: false,
         });
         assert!(result.ok, "{pack}");
         let html = std::fs::read_to_string(out.join("alpha.html")).unwrap();
@@ -321,6 +323,7 @@ fn javascript_anchor_parity() {
                 index_name: None,
                 index_title: None,
                 no_index: false,
+                cross_links: false,
             });
             assert!(result.ok);
             let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -415,6 +418,7 @@ fn index_anchors_match_search_helpers() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
     });
     let data = response.data.unwrap();
     let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -507,6 +511,7 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             index_name: None,
             index_title: None,
             no_index: false,
+            cross_links: false,
         });
         assert!(result.ok);
         let page =
@@ -579,6 +584,7 @@ fn assert_cross_cli_fixture_parity() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
     });
     assert!(result.ok);
     let html = std::fs::read_to_string(out.join("demo.html")).unwrap();

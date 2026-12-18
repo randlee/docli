@@ -135,18 +135,29 @@ Optional extras live under `<install-root>/share/docli/templates/` (ADR-004).
 `docli templates list` (Phase B **b.8**) reports bundled ids and those extras.
 
 
-### Index templates
+### Index template context (`index.html.j2`)
 
 A pack may supply `index.html.j2`; when absent, the embedded default index is
-used. `templates validate` compiles the optional template. Its `site` context
-contains `title`, `index`, and ordered `pages`. Each page has `name`, `file`,
-`version`, `description`, `usage`, and `subcommands` with `name` and `anchor`.
+used. `templates validate` compiles the optional template. In this file, its
+`site` context contains `title`, `index`, and ordered `pages`. Each page has
+`name`, `file`, `version`, `description`, `usage`, and `subcommands` with `name`
+and `anchor`.
 The `site_json` value is safe embedded JSON containing only the index name and
 page names, filenames, versions and descriptions. Render it in
 `<script id="docli-site" type="application/json">{{ site_json }}</script>`
 so `show` can locate the pages. Link cards and subcommands separately to avoid
 nested anchors. `style` contains the selected pack's rendered theme stylesheet.
 The `_skeleton` pack demonstrates the template.
+
+### Page template context (`page.html.j2`)
+
+The name `site` has a separate meaning in `page.html.j2`. With
+`generate --cross-links` and multiple inputs, this page-template context has
+only ordered `pages`, each containing `name`, `file`, and `current`. Without
+that flag, no page-template site data is supplied. Render the current page as
+text and the other pages as links; the four bundled packs use
+`<nav class="docli-clis" aria-label="Other CLIs">`. This switcher is
+independent of the index-template context above and of the configurable up link.
 
 Each shipped app script mirrors the Rust ASCII slug and collision rules; the
 render-gated Node VM tests execute each script with the documented DOM stub and

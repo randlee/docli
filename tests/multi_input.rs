@@ -138,6 +138,7 @@ fn conflicts_report_inputs_and_never_write() {
         index_name: None,
         index_title: None,
         no_index: false,
+        cross_links: false,
         inputs: vec![
             InputSource::File(a),
             InputSource::DotnetProject("host.csproj".into()),

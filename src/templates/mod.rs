@@ -735,6 +735,8 @@ pub fn resolve_pack(template: &TemplateRef) -> Result<Pack, PackResolveError> {
 pub struct RenderContext {
     /// Header navigation link, or `None` to suppress it.
     pub up: Option<UpLink>,
+    /// Optional page-template `site.pages` switcher context.
+    pub(crate) site: Option<serde_json::Value>,
     /// Emit static anchor ids for index links.
     pub(crate) anchor_ids: bool,
     /// Whether multiple models are being rendered.
@@ -782,6 +784,7 @@ impl Default for RenderContext {
                 label: "Documentation".into(),
                 explicit: false,
             }),
+            site: None,
             anchor_ids: false,
             multi_input: false,
             links: BTreeMap::new(),
@@ -979,6 +982,7 @@ pub fn render_pack(
             generator => generator,
             version => version,
             up => Serde(&context.up),
+            site => Serde(&context.site),
             multi_input => context.multi_input,
             static_tree => context.anchor_ids,
             tree => Value::from_safe_string(if context.anchor_ids { page::render_tree_with_ids(model, true) } else { page::render_tree(model) }),
@@ -1257,6 +1261,7 @@ mod tests {
             index_name: None,
             index_title: None,
             no_index: false,
+            cross_links: false,
         });
         assert!(generated.ok);
         let html = std::fs::read_to_string(html_dir.join("index.html")).unwrap();
