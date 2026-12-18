@@ -152,6 +152,13 @@ impl Display for ErrorBody {
         {
             write!(f, "\n{cause}")?;
         }
+        if let Some(message) = self
+            .details
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+        {
+            write!(f, "\n{message}")?;
+        }
         if let Some(docs) = &self.docs {
             write!(f, "\n{docs}")?;
         }
@@ -202,6 +209,30 @@ impl ErrorBody {
             message: "model JSON is missing, empty, or does not match known field types".to_owned(),
             details,
             suggested_action,
+            docs: None,
+        }
+    }
+
+    /// Invalid model reserved fields, with a typed validation issue.
+    pub fn input_invalid_model_issue(input: &str, issue: &crate::schema::ModelIssue) -> Self {
+        Self::input_invalid_model_issue_with_action(issue, format!("Fix the model at {input}"))
+    }
+
+    /// Invalid reserved fields with a caller-specific recovery action.
+    pub fn input_invalid_model_issue_with_action(
+        issue: &crate::schema::ModelIssue,
+        suggested_action: impl Into<String>,
+    ) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::InputInvalid,
+            message: "model contains invalid reserved fields".to_owned(),
+            details: serde_json::json!({
+                "command_path": issue.command_path,
+                "kind": issue.kind,
+                "message": issue.message,
+            }),
+            suggested_action: suggested_action.into(),
             docs: None,
         }
     }
