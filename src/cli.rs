@@ -209,18 +209,25 @@ pub fn run_with_name(app_name: &'static str) {
                     });
                 if let Some(links) = links.and_then(|value| value.as_array().cloned()) {
                     for link in links {
-                        eprintln!(
-                            "unresolved link: {} -> {} {}",
-                            link["from"].as_str().unwrap_or(""),
-                            link["cli"].as_str().unwrap_or("(current)"),
-                            link["command"]
-                                .as_array()
-                                .map(|parts| parts
+                        let cli = link["cli"].as_str().unwrap_or("(current)");
+                        let command = link["command"]
+                            .as_array()
+                            .map(|parts| {
+                                parts
                                     .iter()
                                     .filter_map(|part| part.as_str())
                                     .collect::<Vec<_>>()
-                                    .join(" "))
-                                .unwrap_or_default()
+                                    .join(" ")
+                            })
+                            .unwrap_or_default();
+                        let target = if command.is_empty() {
+                            cli.to_owned()
+                        } else {
+                            format!("{cli} {command}")
+                        };
+                        eprintln!(
+                            "unresolved link: {} -> {target}",
+                            link["from"].as_str().unwrap_or("")
                         );
                     }
                 }

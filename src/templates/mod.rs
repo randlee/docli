@@ -746,7 +746,7 @@ pub struct RenderContext {
 /// Render-only target for one `see_also` entry.
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedLink {
-    /// Local anchor or external URL; `None` means unresolved in this layer.
+    /// Local or cross-page anchor or external URL; `None` means unresolved.
     pub href: Option<String>,
     /// Unresolved target details, when no target can be found.
     pub unresolved: Option<UnresolvedLink>,

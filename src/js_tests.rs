@@ -5,7 +5,9 @@ use crate::schema::CliModel;
 use crate::search::{search_index, search_index_with_reserved};
 
 fn models() -> Vec<CliModel> {
-    serde_json::from_str(include_str!("../tests/js/parity-cases.json")).unwrap()
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/js/parity-cases.json")).unwrap();
+    serde_json::from_value(fixture["models"].clone()).unwrap()
 }
 fn run_vm(self_test: bool, reserve: bool) -> Vec<serde_json::Value> {
     let request = serde_json::json!({"models":models(),"selfTest":self_test,"reserve":reserve});
@@ -270,6 +272,7 @@ fn assert_cross_links() {
         let rendered = run_vm_request(
             serde_json::json!({"models":[value],"reserve":true,"targetHash":"#alpha-export"}),
         );
+        assert_eq!(rendered.len(), 4);
         for page in rendered {
             assert_eq!(page["seeAlso"][0]["href"], expected);
             assert_eq!(page["seeAlso"][1]["href"], root_href);
@@ -284,6 +287,7 @@ fn cross_links_match_search_helpers() {
 
 #[test]
 fn javascript_anchor_parity() {
+    assert_cross_cli_fixture_parity();
     let output = run_vm(false, true);
     let models = models();
     assert_eq!(output.len(), models.len() * 4);
@@ -537,5 +541,86 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             value["detail"].as_str().unwrap().contains("sub data"),
             "{value}"
         );
+    }
+}
+
+fn assert_cross_cli_fixture_parity() {
+    use crate::ops::{generate, GenerateRequest, InputSource};
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/js/parity-cases.json")).unwrap();
+    let all = models();
+    let chosen: Vec<_> = all
+        .iter()
+        .filter(|model| ["Demo", "docli", "detail"].contains(&model.name.as_str()))
+        .collect();
+    let temp = tempfile::tempdir().unwrap();
+    let inputs: Vec<_> = chosen
+        .iter()
+        .enumerate()
+        .map(|(i, model)| {
+            let path = temp.path().join(format!("{i}.json"));
+            std::fs::write(&path, serde_json::to_vec(model).unwrap()).unwrap();
+            InputSource::File(path)
+        })
+        .collect();
+    let out = temp.path().join("out");
+    let result = generate(GenerateRequest {
+        strict_links: true,
+        inputs,
+        html_dir: Some(out.clone()),
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
+        preview: false,
+        template: None,
+        theme: None,
+        markdown: None,
+        index_name: None,
+        index_title: None,
+        no_index: false,
+    });
+    assert!(result.ok);
+    let html = std::fs::read_to_string(out.join("demo.html")).unwrap();
+    let marker = "<script id=\"docli-data\" type=\"application/json\">";
+    let start = html.find(marker).unwrap() + marker.len();
+    let end = start + html[start..].find("</script>").unwrap();
+    let projected: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
+    let rendered = run_vm_request(
+        serde_json::json!({"models":[projected.clone()],"reserve":true,"targetHash":"#demo"}),
+    );
+    assert_eq!(rendered.len(), 4);
+    for expected in fixture["cross_links"].as_array().unwrap() {
+        let index = expected["index"].as_u64().unwrap() as usize;
+        assert_eq!(projected["name"], expected["source"]);
+        assert_eq!(projected["see_also"][index]["cli"], expected["target"]);
+        let target = chosen
+            .iter()
+            .find(|model| model.name == expected["target"].as_str().unwrap())
+            .unwrap();
+        let mut command = vec![target.name.clone()];
+        command.extend(
+            expected["command"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap().to_owned()),
+        );
+        let anchors = crate::search::command_anchors_by_path(target, true);
+        let href = format!(
+            "{}.html#{}",
+            crate::search::slug(&target.name),
+            anchors[&command]
+        );
+        assert_eq!(href, expected["href"]);
+        let target_html = std::fs::read_to_string(
+            out.join(format!("{}.html", crate::search::slug(&target.name))),
+        )
+        .unwrap();
+        assert!(target_html.contains(&format!("id=\"{}\"", anchors[&command])));
+        assert_eq!(projected["see_also"][index]["resolved_href"], href);
+        for result in &rendered {
+            assert_eq!(result["seeAlso"][index]["href"], href, "{}", result["path"]);
+        }
     }
 }

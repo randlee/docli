@@ -212,3 +212,85 @@ fn duplicate_root_names_remain_usage_before_output() {
     assert_eq!(json_out(&result)["error"]["code"], "DOCLI.USAGE");
     assert!(!out.exists());
 }
+
+#[test]
+fn second_input_unresolved_and_explicit_href_in_strict_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    let out = tmp.path().join("out");
+    save(&a, json!({"name":"alpha"}));
+    save(
+        &b,
+        json!({"name":"beta","subcommands":[{"name":"run","see_also":[{"cli":"missing","command":["target"]}]}]}),
+    );
+    let args = [
+        "generate",
+        "--input",
+        p(&a),
+        "--input",
+        p(&b),
+        "--html",
+        p(&out),
+        "--json",
+    ];
+    let normal = run(&args);
+    assert!(normal.status.success());
+    let expected = json!([{"from":"beta run","cli":"missing","command":["target"]}]);
+    assert_eq!(json_out(&normal)["data"]["unresolved_links"], expected);
+    fs::remove_dir_all(&out).unwrap();
+    let mut strict = args.to_vec();
+    strict.push("--strict-links");
+    let failure = run(&strict);
+    assert_eq!(failure.status.code(), Some(2));
+    assert_eq!(
+        json_out(&failure)["error"]["details"]["unresolved_links"],
+        expected
+    );
+    assert!(!out.exists());
+    save(
+        &b,
+        json!({"name":"beta","see_also":[{"href":"https://example.test/guide"},{"cli":"alpha"}]}),
+    );
+    let success = run(&strict);
+    assert!(
+        success.status.success(),
+        "{}",
+        String::from_utf8_lossy(&success.stdout)
+    );
+    assert!(json_out(&success)["data"].get("unresolved_links").is_none());
+    let projected = embedded(&out.join("beta.html"));
+    assert_eq!(
+        projected["see_also"][0]["resolved_href"],
+        "https://example.test/guide"
+    );
+}
+
+#[test]
+fn root_target_human_diagnostic_has_no_trailing_space() {
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("a.json");
+    let out = tmp.path().join("out");
+    save(&input, json!({"name":"alpha","see_also":[{"cli":"beta"}]}));
+    let args = ["generate", "--input", p(&input), "--html", p(&out)];
+    let result = run(&args);
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8(result.stderr).unwrap(),
+        "unresolved link: alpha -> beta\n"
+    );
+    fs::remove_dir_all(&out).unwrap();
+    let mut strict = args.to_vec();
+    strict.push("--strict-links");
+    let result = run(&strict);
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+        "unresolved link: alpha -> beta"
+    );
+    assert!(!out.exists());
+}
