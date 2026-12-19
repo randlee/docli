@@ -80,12 +80,14 @@ code{overflow-wrap:anywhere}
 @media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}
 
 @media screen and (min-width:761px) {
-  .docli-argument-table th:last-child, .docli-argument-table td:last-child {min-width:12rem}
-  .docli-argument-table td:first-child .docli-identifier {max-width:clamp(11ch,calc(11ch + 30vw - 288px),24ch)}
+  .docli-argument-table td:nth-child(6) {width:1%}
+  .docli-argument-table td:nth-child(1) .docli-identifier {max-width:clamp(9.3ch,calc(9.3ch + 25vw - 240px),24ch)}
+  .docli-argument-table td:nth-child(3) .docli-identifier,
+  .docli-argument-table td:nth-child(6) .docli-identifier {max-width:clamp(8ch,calc(8ch + 25vw - 240px),24ch)}
 }
-
-@media screen and (min-width:761px) and (max-width:1100px) {
-  .card:has(> .docli-argument-table) {overflow-x:auto}
+@media screen and (min-width:761px) and (max-width:900px) {
+  .docli-argument-table th, .docli-argument-table td {padding-left:0; padding-right:0}
+  .card:has(> .docli-argument-table) {padding-left:0; padding-right:0}
 }
 </style>
 </head>
@@ -194,7 +196,7 @@ code{overflow-wrap:anywhere}
     const cell = el("td");
     const span = el("span");
     span.className = "docli-identifier";
-    const parts = String(text == null ? "" : text).split(/([=-])/);
+    const parts = String(text == null ? "" : text).split(/([=|-])/);
     for (let index = 0; index < parts.length; index += 2) {
       span.append(el("span", parts[index] + (parts[index + 1] || "")));
       if (index + 1 < parts.length) span.append(el("wbr"));
@@ -314,7 +316,7 @@ code{overflow-wrap:anywhere}
           el("td", ""),
           el("td", arg.required ? "yes" : "no"),
           el("td", arg.default_value || ""),
-          el("td", (arg.choices || []).join(", ")),
+          identifierCell((arg.choices || []).join(", ")),
           el("td", arg.help || "")
         );
         body.append(row);
@@ -328,7 +330,7 @@ code{overflow-wrap:anywhere}
           identifierCell(option.value_name || ""),
           el("td", option.required ? "yes" : "no"),
           el("td", option.default_value || ""),
-          el("td", (option.choices || []).join(", ")),
+          identifierCell((option.choices || []).join(", ")),
           el("td", option.long_help || option.help || "")
         );
         body.append(row);

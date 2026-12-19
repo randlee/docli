@@ -100,7 +100,7 @@
     const cell = el("td");
     const span = el("span");
     span.className = "docli-identifier";
-    const parts = String(text == null ? "" : text).split(/([=-])/);
+    const parts = String(text == null ? "" : text).split(/([=|-])/);
     for (let index = 0; index < parts.length; index += 2) {
       span.append(el("span", parts[index] + (parts[index + 1] || "")));
       if (index + 1 < parts.length) span.append(el("wbr"));
@@ -220,7 +220,7 @@
           el("td", ""),
           el("td", arg.required ? "yes" : "no"),
           el("td", arg.default_value || ""),
-          el("td", (arg.choices || []).join(", ")),
+          identifierCell((arg.choices || []).join(", ")),
           el("td", arg.help || "")
         );
         body.append(row);
@@ -234,7 +234,7 @@
           identifierCell(option.value_name || ""),
           el("td", option.required ? "yes" : "no"),
           el("td", option.default_value || ""),
-          el("td", (option.choices || []).join(", ")),
+          identifierCell((option.choices || []).join(", ")),
           el("td", option.long_help || option.help || "")
         );
         body.append(row);

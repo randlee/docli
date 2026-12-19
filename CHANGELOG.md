@@ -19,7 +19,7 @@ Release and channel checklists for maintainers are in
 - Multi-CLI indexes stack cards to the right of a title column matching each
   pack's sidebar; switcher links are spaced, separated, and wrap (#106).
 - Argument and section identifiers size to their contents, with long names
-  wrapping at hyphens or equals signs (#107). On narrower desktop screens,
+  wrapping at hyphens, equals signs, or pipes (#107). On narrower desktop screens,
   identifier columns can wrap to keep descriptions readable.
 - `cargo docli` accepts Cargo's subcommand argument.
 

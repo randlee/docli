@@ -632,25 +632,54 @@ fn assert_cross_cli_fixture_parity() {
 }
 
 #[test]
-fn identifier_breaks_only_at_dash_and_equals_in_all_packs() {
-    let model = serde_json::json!({"name":"demo", "sections":{"environment":[{"name":"a-b=c_d","description":"example"}]}});
+fn identifier_breaks_only_at_dash_equals_and_pipe_in_all_packs() {
+    let model = serde_json::json!({"name":"demo", "sections":{"environment":[{"name":"a-b=c_d|e","description":"example"}]}});
     let output = run_vm_request(serde_json::json!({"models":[model]}));
     assert_eq!(output.len(), 4);
     for result in output {
         let identifiers = result["identifiers"].as_array().unwrap();
         let cell = identifiers
             .iter()
-            .find(|v| v["text"] == "a-b=c_d")
+            .find(|v| v["text"] == "a-b=c_d|e")
             .unwrap_or_else(|| panic!("missing section identifier in {}", result["path"]));
         assert_eq!(
             cell["parts"],
             serde_json::json!([
                 {"tag":"span","text":"a-"}, {"tag":"wbr","text":""},
                 {"tag":"span","text":"b="}, {"tag":"wbr","text":""},
-                {"tag":"span","text":"c_d"}
+                {"tag":"span","text":"c_d|"}, {"tag":"wbr","text":""},
+            {"tag":"span","text":"e"}
             ]),
             "{}",
             result["path"]
         );
+    }
+}
+
+#[test]
+fn argument_values_and_choices_use_pipe_breakpoints() {
+    let model = serde_json::json!({
+        "name":"demo", "options":[{"name":"opt", "long":"--opt", "value_name":"ONE|TWO", "choices":["red|blue"]}]
+    });
+    let output = run_vm_request(serde_json::json!({"models":[model]}));
+    for result in output {
+        if result["path"].as_str().unwrap().contains("cli-doc/") {
+            continue; // This pack renders arguments as cards, not a table.
+        }
+        let identifiers = result["identifiers"].as_array().unwrap();
+        for (text, left, right) in [("ONE|TWO", "ONE|", "TWO"), ("red|blue", "red|", "blue")] {
+            let item = identifiers
+                .iter()
+                .find(|item| item["text"] == text)
+                .unwrap_or_else(|| panic!("missing {text} identifier in {}", result["path"]));
+            assert_eq!(
+                item["parts"],
+                serde_json::json!([
+                    {"tag":"span","text":left}, {"tag":"wbr","text":""}, {"tag":"span","text":right}
+                ]),
+                "{}",
+                result["path"]
+            );
+        }
     }
 }

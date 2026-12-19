@@ -114,7 +114,7 @@
     const cell = el("td");
     const span = el("span");
     span.className = "docli-identifier";
-    const parts = String(text == null ? "" : text).split(/([=-])/);
+    const parts = String(text == null ? "" : text).split(/([=|-])/);
     for (let index = 0; index < parts.length; index += 2) {
       span.append(el("span", parts[index] + (parts[index + 1] || "")));
       if (index + 1 < parts.length) span.append(el("wbr"));
