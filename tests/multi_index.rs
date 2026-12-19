@@ -1,4 +1,6 @@
 #![cfg(feature = "render")]
+#[path = "common/identifier_layout.rs"]
+mod identifier_layout;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
@@ -253,7 +255,7 @@ fn index_escapes_untrusted_model_text_and_embedded_json() {
 }
 
 #[test]
-fn single_input_bytes_match_track_a_for_all_packs() {
+fn single_input_matches_track_a_except_identifier_layout() {
     let tmp = tempfile::tempdir().unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = root.join("fixtures/contract/model.json");
@@ -277,7 +279,15 @@ fn single_input_bytes_match_track_a_for_all_packs() {
                 .join(format!("{pack}.html")),
         )
         .unwrap();
-        assert_eq!(actual, track_a, "single-input output changed for {pack}");
+        let normalized = identifier_layout::without_identifier_layout(
+            std::str::from_utf8(&actual).unwrap(),
+            pack != "cli-doc",
+        );
+        assert_eq!(
+            normalized.as_bytes(),
+            track_a,
+            "unexpected single-input change for {pack}"
+        );
     }
 }
 

@@ -2,6 +2,9 @@
 
 //! Byte-lock both renderers against `fixtures/contract/`.
 
+#[path = "common/identifier_layout.rs"]
+mod identifier_layout;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -111,7 +114,7 @@ fn strip_see_also_runtime(html: &str) -> String {
 /// The pre-e.8 snapshot is consumed by this compatibility test to catch unrelated
 /// output drift; retire it together with this test when the e.8 delta is no longer gated.
 #[test]
-fn contract_golden_diff_is_limited_to_see_also_projection_and_script() {
+fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
     let before = read_fixture("index.pre-e8.html");
     let after = read_fixture("index.html");
     let mut before_model = embedded_model(&before);
@@ -129,7 +132,10 @@ fn contract_golden_diff_is_limited_to_see_also_projection_and_script() {
     );
 
     let before = strip_json_payload(&before, "docli-data");
-    let after = strip_json_payload(&after, "docli-data");
+    let after = strip_json_payload(
+        &identifier_layout::without_identifier_layout(&after, true),
+        "docli-data",
+    );
     assert_eq!(before, strip_see_also_runtime(&after));
 }
 
