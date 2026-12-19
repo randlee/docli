@@ -247,8 +247,13 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
         );
         if id != "cli-doc" {
             assert!(
-                html.contains(".docli-argument-table th:last-child {width:16rem}"),
+                html.contains(".docli-argument-table th:last-child, .docli-argument-table td:last-child {min-width:12rem}"),
                 "{id}: description width"
+            );
+            assert!(html.contains(".docli-argument-table td:first-child .docli-identifier {max-width:clamp(11ch,calc(11ch + 30vw - 288px),24ch)}"), "{id}: name column must yield responsively");
+            assert!(
+                !html.contains(".docli-argument-table {table-layout:fixed}"),
+                "{id}: fixed table layout clips content"
             );
         }
         assert!(html.contains("function identifierCell(text)"), "{id}");
