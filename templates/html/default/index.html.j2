@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ site.title }}</title><style>{{ style }}
-.docli-site {max-width: 60rem; margin: 2rem auto; padding: 0 1rem} .docli-site-card {border: 1px solid currentColor; border-radius: .5rem; padding: 1rem; margin: 1rem 0} .docli-site-card > a {display:block} .docli-site-subcommands a {margin-right:1rem}
+.docli-site {display:grid; grid-template-columns:minmax(16rem,28%) minmax(0,1fr); align-content:start; margin:2rem 0; padding:0}
+.docli-site > h1 {grid-column:1; grid-row:1; align-self:start; margin-left:1rem; margin-right:1rem}
+.docli-site-card {grid-column:2; min-width:0; border:1px solid currentColor; border-radius:.5rem; padding:1rem; margin:1rem}
+.docli-site-card > a {display:block}
+.docli-site-card pre {white-space:pre-wrap; overflow-wrap:anywhere}
+.docli-site-subcommands {display:flex; flex-wrap:wrap; gap:.5rem 1rem}
+@media (max-width:760px) {.docli-site {grid-template-columns:minmax(0,1fr)} .docli-site > h1, .docli-site-card {grid-column:1} }
 </style></head><body><main class="docli-site"><h1>{{ site.title }}</h1>
 {% for page in site.pages %}<article class="docli-site-card"><a href="{{ page.file }}"><h2>{{ page.name }}</h2>{% if page.version %}<p>{{ page.version }}</p>{% endif %}<p>{{ page.description }}</p><pre>{{ page.usage }}</pre></a><nav class="docli-site-subcommands">{% for sub in page.subcommands %}<a href="{{ page.file }}#{{ sub.anchor }}">{{ sub.name }}</a>{% endfor %}</nav></article>{% endfor %}
 </main><script id="docli-site" type="application/json">{{ site_json }}</script></body></html>
