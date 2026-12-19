@@ -487,6 +487,21 @@ fn multi_cli_layout_css_covers_index_and_switcher_in_every_pack() {
             ),
             "{pack}: no two-column grid"
         );
+        let grid_rule = index
+            .split(".docli-site {")
+            .nth(1)
+            .unwrap()
+            .split('}')
+            .next()
+            .unwrap();
+        assert!(
+            !grid_rule.contains("max-width"),
+            "{pack}: index grid is width-capped"
+        );
+        assert!(
+            grid_rule.contains("padding:0"),
+            "{pack}: grid padding changes column width"
+        );
         assert!(
             index.contains(".docli-site-card {grid-column:2;"),
             "{pack}: cards not assigned to right column"
