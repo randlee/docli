@@ -481,11 +481,16 @@ fn multi_cli_layout_css_covers_index_and_switcher_in_every_pack() {
             String::from_utf8_lossy(&output.stdout)
         );
         let index = fs::read_to_string(dir.join("index.html")).unwrap();
+        let columns = if matches!(pack, "quarto-docs" | "fancytree-nav") {
+            "var(--sidebar-w) minmax(0,1fr)"
+        } else {
+            "minmax(16rem,28%) minmax(0,1fr)"
+        };
         assert!(
-            index.contains(
-                ".docli-site {display:grid; grid-template-columns:minmax(16rem,28%) minmax(0,1fr)"
-            ),
-            "{pack}: no two-column grid"
+            index.contains(&format!(
+                ".docli-site {{display:grid; grid-template-columns:{columns}"
+            )),
+            "{pack}: index grid does not match the pack sidebar"
         );
         let grid_rule = index
             .split(".docli-site {")
