@@ -55,6 +55,39 @@ pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
           const cell = el("td", item[field] == null ? "" : String(item[field]));"#,
     );
     if argument_table {
+        replace_once(
+            &mut out,
+            r#"
+@media screen and (min-width:761px) and (max-width:900px) {
+  .card:has(> .docli-argument-table) {overflow-x:auto}
+}
+"#,
+            "",
+        );
+        replace_once(
+            &mut out,
+            r#"
+@media screen and (min-width:1001px) {
+  .docli-argument-table th:last-child, .docli-argument-table td:last-child {min-width:16rem}
+}
+"#,
+            "",
+        );
+        replace_once(
+            &mut out,
+            r#"
+@media screen and (min-width:761px) and (max-width:1000px) {
+  .docli-argument-table {table-layout:fixed}
+  .docli-argument-table th:nth-child(1) {width:12ch}
+  .docli-argument-table th:nth-child(2) {width:4ch}
+  .docli-argument-table th:nth-child(3) {width:6ch}
+  .docli-argument-table th:nth-child(n+4):not(:last-child) {width:5ch}
+  .docli-argument-table th:last-child {width:16rem}
+  .docli-argument-table .docli-identifier {max-width:min(24ch,100%)}
+}
+"#,
+            "",
+        );
         for (new, old) in [
             (r#"identifierCell(arg.name)"#, r#"el("td", arg.name)"#),
             (

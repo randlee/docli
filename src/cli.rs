@@ -121,7 +121,12 @@ pub enum TemplatesAction {
 
 /// Run with the clap-visible application name (`docli` or `cargo docli`).
 pub fn run_with_name(app_name: &'static str) {
-    let cli = match Cli::command().name(app_name).try_get_matches() {
+    run_with_args(app_name, std::env::args_os());
+}
+
+/// Run with explicit arguments, including the executable name.
+pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std::ffi::OsString>) {
+    let cli = match Cli::command().name(app_name).try_get_matches_from(args) {
         Ok(matches) => Cli::from_arg_matches(&matches).expect("clap-validated"),
         Err(err) => match err.kind() {
             ClapErrorKind::DisplayHelp | ClapErrorKind::DisplayVersion => err.exit(),

@@ -245,6 +245,12 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
             html.contains("width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal"),
             "{id}: missing 24ch identifier cap or token-preserving wrap"
         );
+        if id != "cli-doc" {
+            assert!(
+                html.contains(".docli-argument-table th:last-child {width:16rem}"),
+                "{id}: description width"
+            );
+        }
         assert!(html.contains("function identifierCell(text)"), "{id}");
         assert!(html.contains("span.append(el(\"wbr\"))"), "{id}");
     }

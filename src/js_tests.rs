@@ -630,3 +630,27 @@ fn assert_cross_cli_fixture_parity() {
         }
     }
 }
+
+#[test]
+fn identifier_breaks_only_at_dash_and_equals_in_all_packs() {
+    let model = serde_json::json!({"name":"demo", "sections":{"environment":[{"name":"a-b=c_d","description":"example"}]}});
+    let output = run_vm_request(serde_json::json!({"models":[model]}));
+    assert_eq!(output.len(), 4);
+    for result in output {
+        let identifiers = result["identifiers"].as_array().unwrap();
+        let cell = identifiers
+            .iter()
+            .find(|v| v["text"] == "a-b=c_d")
+            .unwrap_or_else(|| panic!("missing section identifier in {}", result["path"]));
+        assert_eq!(
+            cell["parts"],
+            serde_json::json!([
+                {"tag":"span","text":"a-"}, {"tag":"wbr","text":""},
+                {"tag":"span","text":"b="}, {"tag":"wbr","text":""},
+                {"tag":"span","text":"c_d"}
+            ]),
+            "{}",
+            result["path"]
+        );
+    }
+}

@@ -3,5 +3,11 @@
 use docli::cli;
 
 fn main() {
-    cli::run_with_name("cargo docli");
+    let mut args = std::env::args_os();
+    let program = args.next().unwrap_or_default();
+    let mut remaining = args.peekable();
+    if remaining.peek().is_some_and(|arg| arg == "docli") {
+        remaining.next();
+    }
+    cli::run_with_args("cargo docli", std::iter::once(program).chain(remaining));
 }

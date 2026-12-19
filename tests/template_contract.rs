@@ -561,3 +561,18 @@ fn cargo_docli_templates_list_matches_docli() {
         String::from_utf8_lossy(&cargo.stdout)
     );
 }
+
+#[test]
+fn templates_show_example_uses_selected_pack() {
+    let output = run(
+        &mut docli_bin(),
+        &["templates", "show", "cli-doc", "--json"],
+    );
+    assert!(output.status.success());
+    let envelope = parse_envelope(&output.stdout);
+    let argv = envelope["data"]["example_generate_argv"]
+        .as_array()
+        .unwrap();
+    let index = argv.iter().position(|v| v == "--template").unwrap();
+    assert_eq!(argv[index + 1], "cli-doc");
+}
