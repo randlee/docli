@@ -110,6 +110,19 @@
     return card;
   }
 
+  function identifierCell(text) {
+    const cell = el("td");
+    const span = el("span");
+    span.className = "docli-identifier";
+    const parts = String(text == null ? "" : text).split(/([=-])/);
+    for (let index = 0; index < parts.length; index += 2) {
+      span.append(el("span", parts[index] + (parts[index + 1] || "")));
+      if (index + 1 < parts.length) span.append(el("wbr"));
+    }
+    cell.append(span);
+    return cell;
+  }
+
   function appendReservedSections(node, target) {
     const sections = node.sections || {};
     const definitions = [
@@ -136,8 +149,9 @@
       const body = el("tbody");
       items.forEach((item) => {
         const row = el("tr");
-        definition.columns.forEach(([label, field]) => {
-          const cell = el("td", item[field] == null ? "" : String(item[field]));
+        definition.columns.forEach(([label, field], index) => {
+          const value = item[field] == null ? "" : String(item[field]);
+          const cell = index === 0 ? identifierCell(value) : el("td", value);
           cell.dataset.label = label;
           row.append(cell);
         });

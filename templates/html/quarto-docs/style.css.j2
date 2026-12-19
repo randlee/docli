@@ -266,3 +266,15 @@ code { font-size: 0.88em; }
   .docli-argument-table td, .docli-section-table td { display:table-cell; }
   .docli-argument-table td::before, .docli-section-table td::before { display:none; content:none; }
 }
+
+@media screen and (min-width:761px) {
+  .docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}
+  .docli-argument-table td:last-child {overflow-wrap:anywhere}
+  .docli-identifier {display:inline-block; width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal; overflow-x:auto; vertical-align:top}
+  .docli-identifier > span {white-space:nowrap}
+}
+@media screen and (min-width:761px) and (max-width:1000px) {
+  .docli-argument-table th, .docli-argument-table td {padding-left:.3rem; padding-right:.3rem}
+  .docli-argument-table th:nth-child(n+4):not(:last-child) {font-size:.7rem}
+}
+@media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}

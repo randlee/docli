@@ -90,6 +90,19 @@
     return node;
   }
 
+  function identifierCell(text) {
+    const cell = el("td");
+    const span = el("span");
+    span.className = "docli-identifier";
+    const parts = String(text == null ? "" : text).split(/([=-])/);
+    for (let index = 0; index < parts.length; index += 2) {
+      span.append(el("span", parts[index] + (parts[index + 1] || "")));
+      if (index + 1 < parts.length) span.append(el("wbr"));
+    }
+    cell.append(span);
+    return cell;
+  }
+
   function appendReservedSections(node, target) {
     const sections = node.sections || {};
     const definitions = [
@@ -116,8 +129,9 @@
       const body = el("tbody");
       items.forEach((item) => {
         const row = el("tr");
-        definition.columns.forEach(([label, field]) => {
-          const cell = el("td", item[field] == null ? "" : String(item[field]));
+        definition.columns.forEach(([label, field], index) => {
+          const value = item[field] == null ? "" : String(item[field]);
+          const cell = index === 0 ? identifierCell(value) : el("td", value);
           cell.dataset.label = label;
           row.append(cell);
         });
@@ -195,7 +209,7 @@
         const row = el("tr");
         row.id = arg.name;
         row.append(
-          el("td", arg.name),
+          identifierCell(arg.name),
           el("td", ""),
           el("td", ""),
           el("td", arg.required ? "yes" : "no"),
@@ -209,9 +223,9 @@
         const row = el("tr");
         row.id = option.name;
         row.append(
-          el("td", option.long || option.name || ""),
-          el("td", option.short || ""),
-          el("td", option.value_name || ""),
+          identifierCell(option.long || option.name || ""),
+          identifierCell(option.short || ""),
+          identifierCell(option.value_name || ""),
           el("td", option.required ? "yes" : "no"),
           el("td", option.default_value || ""),
           el("td", (option.choices || []).join(", ")),
