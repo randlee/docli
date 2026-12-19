@@ -59,7 +59,7 @@ The sprint index names the closing layer for each issue.
 
 ## Sprint index
 
-Sprints e.0–e.9b and the join have landed on `integrate/phase-e`. e.10 is in progress; phase-end QA and the merge to `develop` remain open.
+Phase E is complete: all sprints (e.0–e.10) and the join landed on `integrate/phase-e`, phase-end QA passed at T `217b702`, R `676c306` and M `8f95c43`, and #86 merged it into `develop` at `7db8c16` (2026-12-18). The crates.io publication of 0.3.0 remains a separate release step.
 
 | Sprint | Doc | Closes | Depends on |
 |--------|-----|--------|------------|
