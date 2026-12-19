@@ -245,6 +245,16 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
             html.contains("width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal"),
             "{id}: missing 24ch identifier cap or token-preserving wrap"
         );
+        if id != "cli-doc" {
+            assert!(
+                html.contains("max-width:clamp(9.3ch,calc(9.3ch + 25vw - 240px),24ch)"),
+                "{id}: responsive identifier cap"
+            );
+            assert!(
+                !html.contains("min-width:12rem"),
+                "{id}: description floor can overflow its card"
+            );
+        }
         assert!(html.contains("function identifierCell(text)"), "{id}");
         assert!(html.contains("span.append(el(\"wbr\"))"), "{id}");
     }

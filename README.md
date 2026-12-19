@@ -20,7 +20,7 @@ every release from the same command definitions.
 ## CLI contract (mandatory)
 
 The `docli` / `cargo docli` tools are **AI-first CLIs** and must follow the
-**creating-ai-clis** skill you supplied for this repo (`.claude/skills/creating-ai-clis/`).
+**creating-ai-clis** contract (`.claude/skills/creating-ai-clis/` in the repository).
 Hard requirements (`REQ-DOCLI-*`) and QA baselines:
 [`docs/requirements.md`](docs/requirements.md). Architecture decisions and
 `arch-qa` rules (`ADR-*`, `ARCH-RULE-*`):
@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.3.0`.
+need a specific version, for example `cargo install sc-docli --version 0.3.1`.
 
 ### GitHub Releases (prebuilt binaries)
 
@@ -70,14 +70,21 @@ includes a `checksums.txt` you can use to verify downloads.
 
 ### winget (Windows)
 
-**Pending** — not yet available from the community `winget-pkgs` repository.
-No install command yet.
+Submitted to [microsoft/winget-pkgs#511090](https://github.com/microsoft/winget-pkgs/pull/511090). Once approved:
 
-### NuGet (.NET global tool)
+```powershell
+winget install randlee.docli
+```
 
-**Pending** — not yet published to NuGet.org. No install command yet.
+### .NET helper (`docli-dotnet`)
+
+The .NET adapter is built from source and is not published to NuGet. Put
+`docli-dotnet` on `PATH`, or build the solution in a docli checkout as shown
+under [Usage](#usage).
 
 ### Build from source
+
+Building from source requires Rust 1.94 or newer.
 
 ```sh
 cargo install --path . --locked
@@ -110,11 +117,18 @@ docli generate --input cli-model.json --html site/cli --markdown docs/manual/cli
 
 # Render HTML only (reads JSON from stdin):
 docli generate --html site/cli < cli-model.json
+
+# Choose a bundled pack and override a theme color:
+docli generate --input cli-model.json --template cli-doc --theme '{"accent":"#007acc"}'
 ```
+
+`--template` accepts a bundled id (`default`, `cli-doc`) or a pack directory;
+`--theme` accepts a JSON object of string overrides.
 
 The default `--html` directory is `site/cli` (`REQ-DOCLI-HTML-006`,
 `REQ-DOCLI-CLI-005`). Omitting `--html` writes `site/cli/index.html`. HTML is
 not written to stdout. With no `--markdown`, no Markdown file is written.
+`docli show --markdown FILE --json` reports that file's size and hash.
 
 Repeat `--input` to render multiple models in input order, for example
 `docli generate --input alpha.json --input beta.json --html site/cli --json`.
@@ -122,8 +136,9 @@ Multiple inputs write flat `<slug>.html` pages and an `index.html` page with
 static cards and subcommand links. Use `--index-name FILE_NAME` and
 `--index-title TEXT` to customize the index, or `--no-index` to omit it.
 `docli show --html site/cli [--index-name FILE_NAME] --json` reads the index
-and reports current sizes and hashes for it and its pages. The JSON response
-lists ordered `pages`, an `index` record, and `outputs`. One model still writes
+and reports sizes and hashes for it and its pages under `data.artifacts`.
+A multi-input `generate --json` response lists ordered `pages`, an `index`
+record, and `outputs`. One model still writes
 `index.html` and retains its original response. Use `-` for stdin at most once.
 Duplicate names or page slugs, collisions with the selected index, empty slugs,
 and Markdown with multiple inputs are rejected before writing. Preview follows
@@ -151,7 +166,15 @@ same generation. Unresolved targets remain text and appear in JSON
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
 export file under the system temp directory is removed when `generate` finishes.
-`--dotnet-project` is mutually exclusive with any `--input`.
+`--dotnet-project` is mutually exclusive with any `--input`. The helper is not
+published: put `docli-dotnet` on `PATH`, or build `dotnet/Docli.sln` in a docli
+checkout using the .NET 10 SDK:
+
+```sh
+dotnet build dotnet/Docli.sln -c Release
+```
+
+`DOCLI_DOTNET_PROJECT_TIMEOUT_SECS` overrides the build-and-run deadline.
 
 `CliModel.see_also` accepts local command targets (`cli` plus an optional
 `command` path) and external HTTP(S) `href` values. Internal references resolve
@@ -165,6 +188,8 @@ render-only field embedded in `#docli-data`, not valid input model data.
 Bundled packs are `default` and `cli-doc`. Discover them with
 `docli templates list` (`show` and `validate` take a pack id or a directory).
 `_skeleton` is a starter you copy; `docli templates list` does not include it.
+`templates/html/fancytree-nav` and `templates/html/quarto-docs` are optional
+on-disk packs; pass their directory to `--template`.
 
 - [Authoring a pack](docs/templates/AUTHOR.md)
 - [Agent preview workflow](docs/templates/AGENT-PREVIEW.md)
@@ -231,23 +256,29 @@ no framework-specific concepts, so any adapter can emit it:
   "arguments": [
     {"name": "config", "help": "Config file", "required": false}
   ],
-  "subcommands": [ "..." ]
+  "subcommands": [],
+  "sections": {"environment": [], "exit_codes": [], "error_codes": []},
+  "see_also": []
 }
 ```
+
+Each `subcommands` entry is another command object of the same shape.
 
 Field reference:
 
 - **command**: `name`, `version`, `description`, `long_description`,
-  `epilogue`, `usage`, `options`, `arguments`, `subcommands`.
+  `epilogue`, `usage`, `options`, `arguments`, `subcommands`, `sections`, `see_also`.
 - **option**: `name`, `long`, `short`, `help`, `long_help`, `value_name`,
   `required`, `default_value`, `choices`, `min_values`, `max_values`.
 - **argument**: `name`, `help`, `required`, `default_value`, `choices`.
+- **see_also**: `cli`, `command`, `href`, `label`.
 - **sections**: `environment` (`name`, `description`, `option`), `exit_codes`
   (`code`, `meaning`), and `error_codes` (`code`, `meaning`, `exit_code`).
   Every command emits all three arrays; unknown section and item keys are
   preserved for forward compatibility.
 
-The four included HTML packs and Markdown render nonempty sections in
+The bundled packs (`default`, `cli-doc`), the optional on-disk packs
+(`fancytree-nav`, `quarto-docs`), and Markdown render nonempty sections in
 Environment, Exit codes, Error codes order after arguments and options. The
 built-in `docli` model lists its contract error and process exit codes in those
 sections; search indexes their names, codes, and meanings.
@@ -262,13 +293,10 @@ renderer dependencies:
 sc-docli = { version = "0.3", default-features = false }
 ```
 
-The `0.3` dependency line is available after the 0.3.0 release. A model written
-by library version X renders with any `docli` binary from the same `0.x` line
-or later. Starting in e.3b, old models with an incompatible `sections` shape
-or invalid section content are rejected with `DOCLI.INPUT_INVALID` naming
-`sections`; starting in e.8, old models with an incompatible `see_also` shape
-or invalid `see_also` content are rejected with `DOCLI.INPUT_INVALID` naming
-`see_also`.
+A model written by library version X renders with any `docli` binary from the
+same `0.x` line or later. Since 0.3.0, models whose `sections` or `see_also`
+have an incompatible shape or invalid content are rejected with
+`DOCLI.INPUT_INVALID` naming the key.
 
 ### Rust (clap) — built in
 
@@ -279,7 +307,7 @@ The crate is published as `sc-docli`; its library is imported as `docli`:
 
 ```toml
 [dependencies]
-sc-docli = "0.2"   # `use docli::...` in code
+sc-docli = "0.3"   # `use docli::...` in code
 ```
 
 For a CLI type that `main` can reach:
@@ -330,19 +358,23 @@ docli generate --input target/demo.cli-model.json --html site/cli
 clap's `possible_values` maps to `choices`,
 `value_names` to `value_name`, and `num_args` to `min_values`/`max_values`.
 
-### Go (cobra) and .NET (System.CommandLine) — short term
+### .NET (System.CommandLine)
 
-Adapters that walk the framework's command tree and emit the same JSON. The
-renderer does not care which language produced the input.
+The `dotnet/` solution contains a System.CommandLine adapter and the
+`docli-dotnet` host used by `docli generate --dotnet-project`. It is built
+from source and is not published to NuGet.
+
+### Go (cobra) — planned
+
+A Go adapter is not implemented; any adapter that emits the JSON above works.
 
 ## Output
 
-- `index.html` — a self-contained two-pane page: an indented, collapsible
-  command tree (left) and a detail panel with description, usage, and an
-  arguments/options table (right). Hash-routed per command, with search.
-- Markdown — a flat reference for offline use from `docli generate`. Bundling
-  Markdown with the installer is out of scope for Phase B (see
-  REQ-DOCLI-MD-002 in `docs/requirements.md`).
+- HTML — one self-contained two-pane page per model: `index.html` for one,
+  `<slug>.html` pages plus an index for several, or the exact `--html-file`
+  path. Pages have a command tree, detail panel, hash routing, and search.
+- Markdown — a flat offline reference for one input. Bundling Markdown with
+  installers is not supported (REQ-DOCLI-MD-002 in `docs/requirements.md`).
 
 ## License
 

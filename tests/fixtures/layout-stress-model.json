@@ -1,0 +1,29 @@
+{
+  "name": "layout-stress",
+  "description": "A CLI model exercising long table values.",
+  "usage": "layout-stress [OPTIONS]",
+  "options": [
+    {
+      "name": "format",
+      "long": "--output-format",
+      "value_name": "FORMAT|ALIAS",
+      "help": "Choose an output format for the generated result.",
+      "default_value": "LONG_DEFAULT_VALUE_WITH_UNDERSCORES_AND_NO_NATURAL_BREAKPOINTS_1234567890",
+      "choices": ["json", "text", "yaml", "pretty-print", "html", "csv", "raw-data", "structured-output"]
+    },
+    {
+      "name": "mode",
+      "long": "--processing-mode",
+      "value_name": "MODE",
+      "help": "Choose how to process the input.",
+      "choices": ["fast", "safe", "batch-mode", "stream-mode", "dry-run", "full", "limited", "custom-mode"]
+    }
+  ],
+  "sections": {
+    "environment": [
+      {"name": "DOCLI_EXTREMELY_LONG_ENVIRONMENT_VARIABLE_NAME_FOR_LAYOUT_TESTING", "description": "Controls the chosen processing mode.", "option": "--processing-mode"}
+    ],
+    "exit_codes": [{"code": 1, "meaning": "The operation failed."}],
+    "error_codes": [{"code": "DOCLI.LAYOUT_STRESS_ERROR_CODE_WITH_LONG_SUFFIX", "meaning": "An example error.", "exit_code": 1}]
+  }
+}

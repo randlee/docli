@@ -110,16 +110,30 @@
     return card;
   }
 
-  function identifierCell(text) {
-    const cell = el("td");
+  function identifierSpan(text) {
     const span = el("span");
     span.className = "docli-identifier";
-    const parts = String(text == null ? "" : text).split(/([=-])/);
+    const parts = String(text == null ? "" : text).split(/([=|-])/);
     for (let index = 0; index < parts.length; index += 2) {
       span.append(el("span", parts[index] + (parts[index + 1] || "")));
       if (index + 1 < parts.length) span.append(el("wbr"));
     }
-    cell.append(span);
+    return span;
+  }
+
+  function identifierCell(text) {
+    const cell = el("td");
+    cell.append(identifierSpan(text));
+    return cell;
+  }
+
+  function choicesCell(choices) {
+    const cell = el("td");
+    cell.className = "docli-choices";
+    choices.forEach((choice, index) => {
+      if (index > 0) cell.append(el("span", ", "));
+      cell.append(identifierSpan(choice));
+    });
     return cell;
   }
 
