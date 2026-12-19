@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -215,6 +217,15 @@ fn cargo_docli_matches_docli_error_envelopes() {
     assert_error_parity(
         &["generate", "--input", bad.to_str().unwrap(), "--json"],
         None,
+    );
+
+    assert_error_parity(
+        &["generate", "--json"],
+        Some(br#"{"name":"demo","sections":null}"#),
+    );
+    assert_error_parity(
+        &["generate", "--json"],
+        Some(br#"{"name":"demo","sections":{"environment":[{"name":""}]}}"#),
     );
 
     let empty = dir.join("empty.json");

@@ -34,7 +34,7 @@
   }
 
   const all = [];
-  const usedAnchors = new Set();
+  const usedAnchors = new Set(globalThis.__docliReserveAnchors === true ? ["cli-doc-option-card", "detail", "docli-cli-doc-pack", "docli-data", "docli-default-pack", "docli-fancytree-nav-pack", "docli-quarto-docs-pack", "docli-search", "docli-search-status", "docli-status", "quarto-content", "quarto-document-content", "quarto-header", "quarto-sidebar", "search", "sidebar-toggle", "tree"] : []);
 
   // Mirror `search::slug`: only ASCII alnum are kept; other code points are separators.
   function slug(value) {
@@ -90,6 +90,69 @@
     return node;
   }
 
+  function appendReservedSections(node, target) {
+    const sections = node.sections || {};
+    const definitions = [
+      { key: "environment", title: "Environment", columns: [["Name", "name"], ["Description", "description"], ["Option", "option"]] },
+      { key: "exit_codes", title: "Exit codes", columns: [["Code", "code"], ["Meaning", "meaning"]] },
+      { key: "error_codes", title: "Error codes", columns: [["Code", "code"], ["Meaning", "meaning"], ["Exit code", "exit_code"]] },
+    ];
+
+    definitions.forEach((definition) => {
+      const items = sections[definition.key] || [];
+      if (!Array.isArray(items) || items.length === 0) return;
+      const card = el("section");
+      card.className = "card docli-reserved-section";
+      card.dataset.section = definition.key;
+      card.append(el("h3", definition.title));
+      const table = el("table");
+      table.className = "docli-section-table";
+      table.setAttribute("aria-label", definition.title);
+      const head = el("thead");
+      const header = el("tr");
+      definition.columns.forEach(([label]) => header.append(el("th", label)));
+      head.append(header);
+      table.append(head);
+      const body = el("tbody");
+      items.forEach((item) => {
+        const row = el("tr");
+        definition.columns.forEach(([label, field]) => {
+          const cell = el("td", item[field] == null ? "" : String(item[field]));
+          cell.dataset.label = label;
+          row.append(cell);
+        });
+        body.append(row);
+      });
+      table.append(body);
+      card.append(table);
+      target.append(card);
+    });
+  }
+
+  function appendSeeAlso(node, target) {
+    const links = Array.isArray(node.see_also) ? node.see_also : [];
+    if (links.length === 0) return;
+    const card = el("section");
+    card.className = "card docli-see-also";
+    card.dataset.section = "see_also";
+    card.append(el("h3", "See also"));
+    const list = el("ul");
+    links.forEach((item) => {
+      const label = item.label || item.href || [item.cli || data.name, ...(Array.isArray(item.command) ? item.command : [])].join(" ");
+      const row = el("li");
+      if (typeof item.resolved_href === "string" && item.resolved_href.length > 0) {
+        const link = el("a", label);
+        link.setAttribute("href", item.resolved_href);
+        row.append(link);
+      } else {
+        row.append(el("span", label));
+      }
+      list.append(row);
+    });
+    card.append(list);
+    target.append(card);
+  }
+
   function show(node, notice) {
     if (!notice && location.hash.slice(1) !== node.anchor) {
       location.hash = node.anchor;
@@ -119,6 +182,7 @@
       sec.className = "card";
       sec.append(el("h3", "Arguments & options"));
       const table = el("table");
+      table.className = "docli-argument-table";
       const header = el("tr");
       ["Name", "Short", "Value", "Required", "Default", "Choices", "Description"].forEach((label) => {
         header.append(el("th", label));
@@ -159,6 +223,8 @@
       sec.append(table);
       detailEl.append(sec);
     }
+    appendReservedSections(node, detailEl);
+    appendSeeAlso(node, detailEl);
     if (node.epilogue) {
       const notes = el("section");
       notes.className = "card";

@@ -23,7 +23,9 @@ public sealed class CliModel
         string? usage = null,
         List<OptionSpec>? options = null,
         List<ArgumentSpec>? arguments = null,
-        List<CliModel>? subcommands = null)
+        List<CliModel>? subcommands = null,
+        Sections? sections = null,
+        List<SeeAlso>? seeAlso = null)
     {
         if (name is null)
         {
@@ -39,6 +41,8 @@ public sealed class CliModel
         Options = options ?? [];
         Arguments = arguments ?? [];
         Subcommands = subcommands ?? [];
+        Sections = sections ?? new Sections();
+        SeeAlso = seeAlso ?? [];
     }
 
     [JsonPropertyName("name")]
@@ -67,6 +71,176 @@ public sealed class CliModel
 
     [JsonPropertyName("subcommands")]
     public List<CliModel> Subcommands { get; init; } = [];
+
+    [JsonPropertyName("sections")]
+    public Sections Sections { get; init; } = new();
+
+    [JsonPropertyName("see_also")]
+    public List<SeeAlso> SeeAlso { get; init; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class SeeAlso
+{
+    public SeeAlso() { }
+
+    [JsonConstructor]
+    internal SeeAlso(string? cli = null, List<string>? command = null, string? href = null, string? label = null)
+    {
+        Cli = cli;
+        Command = command ?? [];
+        Href = href;
+        Label = label;
+    }
+
+    [JsonPropertyName("cli")]
+    public string? Cli { get; init; }
+
+    [JsonPropertyName("command")]
+    public List<string> Command { get; init; } = [];
+
+    [JsonPropertyName("href")]
+    public string? Href { get; init; }
+
+    [JsonPropertyName("label")]
+    public string? Label { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class Sections
+{
+    public Sections()
+    {
+    }
+
+    [JsonConstructor]
+    internal Sections(
+        List<EnvVar>? environment = null,
+        List<ExitCode>? exitCodes = null,
+        List<ErrorCodeSpec>? errorCodes = null)
+    {
+        Environment = environment ?? [];
+        ExitCodes = exitCodes ?? [];
+        ErrorCodes = errorCodes ?? [];
+    }
+
+    [JsonPropertyName("environment")]
+    public List<EnvVar> Environment { get; init; } = [];
+
+    [JsonPropertyName("exit_codes")]
+    public List<ExitCode> ExitCodes { get; init; } = [];
+
+    [JsonPropertyName("error_codes")]
+    public List<ErrorCodeSpec> ErrorCodes { get; init; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class EnvVar
+{
+    public EnvVar()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal EnvVar(string name, string? description = null, string? option = null)
+    {
+        if (name is null)
+        {
+            throw new JsonException("Missing required property 'name'.");
+        }
+
+        Name = name;
+        Description = description ?? "";
+        Option = option;
+    }
+
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    [JsonPropertyName("description")]
+    public string Description { get; init; } = "";
+
+    [JsonPropertyName("option")]
+    public string? Option { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ExitCode
+{
+    public ExitCode()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ExitCode(int? code, string meaning)
+    {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+    }
+
+    [JsonPropertyName("code")]
+    public required int? Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ErrorCodeSpec
+{
+    public ErrorCodeSpec()
+    {
+    }
+
+    [JsonConstructor]
+    [SetsRequiredMembers]
+    internal ErrorCodeSpec(string code, string meaning, int? exitCode = null)
+    {
+        if (code is null)
+        {
+            throw new JsonException("Missing required property 'code'.");
+        }
+
+        if (meaning is null)
+        {
+            throw new JsonException("Missing required property 'meaning'.");
+        }
+
+        Code = code;
+        Meaning = meaning;
+        ExitCode = exitCode;
+    }
+
+    [JsonPropertyName("code")]
+    public required string Code { get; init; }
+
+    [JsonPropertyName("meaning")]
+    public required string Meaning { get; init; }
+
+    [JsonPropertyName("exit_code")]
+    public int? ExitCode { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();
@@ -212,6 +386,10 @@ public static class CliModelJson
 
     public static CliModel Deserialize(string json)
     {
+        using (var document = JsonDocument.Parse(json))
+        {
+            ValidateReservedShapes(document.RootElement);
+        }
         var model = JsonSerializer.Deserialize(json, DocliJsonContext.Default.CliModel);
         if (model is null)
         {
@@ -219,5 +397,69 @@ public static class CliModelJson
         }
 
         return model;
+    }
+
+    private static void ValidateReservedShapes(JsonElement command)
+    {
+        if (command.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (command.TryGetProperty("sections", out var sections) && sections.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("sections must be an object.");
+        }
+        if (sections.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in new[] { "environment", "exit_codes", "error_codes" })
+            {
+                if (sections.TryGetProperty(field, out var items) && items.ValueKind != JsonValueKind.Array)
+                {
+                    throw new JsonException($"sections.{field} must be an array.");
+                }
+            }
+        }
+        if (command.TryGetProperty("see_also", out var seeAlso) && seeAlso.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonException("see_also must be an array.");
+        }
+        if (seeAlso.ValueKind == JsonValueKind.Array)
+        {
+            var index = 0;
+            foreach (var link in seeAlso.EnumerateArray())
+            {
+                if (link.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException($"see_also[{index}] must be an object.");
+                }
+                if (link.TryGetProperty("resolved_href", out _))
+                {
+                    throw new JsonException($"see_also[{index}].resolved_href is reserved.");
+                }
+                foreach (var field in new[] { "cli", "href", "label" })
+                {
+                    if (link.TryGetProperty(field, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
+                    {
+                        throw new JsonException($"see_also[{index}].{field} must be a string or null.");
+                    }
+                }
+                if (link.TryGetProperty("command", out var commandPath))
+                {
+                    if (commandPath.ValueKind != JsonValueKind.Array || commandPath.EnumerateArray().Any(part => part.ValueKind != JsonValueKind.String))
+                    {
+                        throw new JsonException($"see_also[{index}].command must be an array of strings.");
+                    }
+                }
+                index++;
+            }
+        }
+        if (command.TryGetProperty("subcommands", out var children) && children.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in children.EnumerateArray())
+            {
+                ValidateReservedShapes(child);
+            }
+        }
     }
 }

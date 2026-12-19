@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! Live integration against sibling checkouts (not run in default CI).
 //!
 //! ```bash

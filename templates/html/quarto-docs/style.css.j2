@@ -228,7 +228,7 @@ th {
 .meta, #docli-status { color: var(--muted); font-size: 0.9rem; }
 code { font-size: 0.88em; }
 @media (max-width: 900px) {
-  #quarto-content { grid-template-columns: 1fr; }
+  #quarto-content { grid-template-columns: minmax(0, 1fr); }
   #quarto-sidebar {
     position: fixed;
     left: 0;
@@ -240,4 +240,29 @@ code { font-size: 0.88em; }
   #quarto-content.sidebar-collapsed #quarto-sidebar { transform: translateX(-110%); visibility: visible; }
   .content { padding: 1.25rem 1rem 2rem; }
   .header-search input { min-width: 0; width: 8rem; }
+}
+
+@media screen and (max-width:760px) {
+  .docli-argument-table, .docli-argument-table tbody, .docli-argument-table tr, .docli-argument-table td,
+  .docli-section-table, .docli-section-table tbody, .docli-section-table tr, .docli-section-table td { display:block; }
+  .docli-argument-table thead, .docli-section-table thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .docli-argument-table tbody tr, .docli-section-table tbody tr { margin-bottom:1rem; }
+  .docli-argument-table tbody td, .docli-section-table tbody td { overflow-wrap:anywhere; }
+  .docli-argument-table tbody td::before, .docli-section-table tbody td::before { display:block; font-weight:600; }
+  .docli-argument-table tbody td:nth-child(1)::before { content:"Name"; }
+  .docli-argument-table tbody td:nth-child(2)::before { content:"Short"; }
+  .docli-argument-table tbody td:nth-child(3)::before { content:"Value"; }
+  .docli-argument-table tbody td:nth-child(4)::before { content:"Required"; }
+  .docli-argument-table tbody td:nth-child(5)::before { content:"Default"; }
+  .docli-argument-table tbody td:nth-child(6)::before { content:"Choices"; }
+  .docli-argument-table tbody td:nth-child(7)::before { content:"Description"; }
+  .docli-section-table tbody td::before { content:attr(data-label); }
+}
+
+@media print {
+  .docli-argument-table, .docli-section-table { display:table; width:100%; }
+  .docli-argument-table tbody, .docli-section-table tbody { display:table-row-group; }
+  .docli-argument-table tr, .docli-section-table tr { display:table-row; }
+  .docli-argument-table td, .docli-section-table td { display:table-cell; }
+  .docli-argument-table td::before, .docli-section-table td::before { display:none; content:none; }
 }

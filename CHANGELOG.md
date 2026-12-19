@@ -1,14 +1,83 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.2.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.3.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.2.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.3.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
 [docs/release-first-crates-io.md](docs/release-first-crates-io.md) and
 [README.sc-publish.md](README.sc-publish.md).
+
+## [Unreleased]
+
+## [0.3.0] — 2026-12-18
+
+### Breaking
+
+- A model that already used `sections` or `see_also` with an incompatible
+  shape or invalid content is now rejected with `DOCLI.INPUT_INVALID` naming
+  the key. Models without those keys load unchanged.
+- Rust callers constructing `GenerateRequest` must replace `input: InputSource`
+  with `inputs: Vec<InputSource>` and provide the new public fields `html_file`,
+  `up_href`, `up_label`, `no_up_link`, `index_name`, `index_title`, `no_index`,
+  `cross_links`, and `strict_links`. `InputSource::DotnetProject` represents a
+  .NET project. Callers constructing `ShowRequest` must also provide its new
+  `html_file` and `index_name` fields.
+
+### Added
+
+- The default-on `render` feature allows Rust adapters to depend on `sc-docli`
+  with `default-features = false` and omit renderer dependencies; the `docli`
+  and `cargo-docli` binaries remain available with default features.
+- Models have `sections` for environment variables, exit codes, and error codes,
+  and typed `see_also` links for local commands and external HTTP(S) URLs. Rust
+  and .NET emitters preserve unknown nested keys and emit every new key,
+  including empty arrays; embedded `#docli-data` gains those keys. The .NET
+  model exposes `Sections` and `SeeAlso`, including in `docli-dotnet` output.
+  The clap adapter derives environment variables, and docli's own model
+  derives its error and exit codes from the versioned contract declarations.
+- All four HTML packs and Markdown render the section tables. HTML embeds
+  resolved see-also links in its render projection; Markdown renders external
+  links and local targets as text.
+- Repeat `generate --input` to produce multiple flat slug-named HTML pages and
+  a static index. `--index-name` and `--index-title` customize the index;
+  `--no-index` omits it. The JSON response includes ordered `pages`, `index`,
+  and `outputs`. `show` reads the index and hashes its pages.
+- Single-input `--html-file` writes to an exact path, which `show` can inspect.
+  `--up-href`, `--up-label`, and `--no-up-link` configure the header link;
+  multi-input pages link to their index by default.
+- `see_also` targets can resolve across models in one generation. Unresolved
+  targets appear in `data.unresolved_links`; `--strict-links` instead fails
+  before writing with `DOCLI.INPUT_INVALID` and `unresolved_links` details.
+  `--cross-links` adds a switcher among generated CLI pages, independently of
+  the index and up link; using it with one input returns `DOCLI.USAGE`.
+- Pack authors can provide an optional `index.html.j2` with an index `site`
+  context and `site_json`. With `--cross-links`, `page.html.j2` receives its
+  own `site.pages` context with each page's `name`, `file`, and `current`.
+
+### Changed
+
+- Conflicting page, index, HTML, and Markdown output paths are rejected before
+  writing, including case-insensitive filename and filesystem alias collisions.
+  Duplicate or empty page slugs and Windows-reserved page names are rejected.
+- `docli::from_clap` builds a clone before adapting it, so built and unbuilt
+  inputs produce the same model. Global options appear on applicable
+  subcommands, clap's generated `help` command is omitted, and an
+  application-defined `help` command is retained when help-subcommand support
+  is disabled. User arguments whose ids are `help` or `version` are retained
+  when they are not help/version actions; hidden arguments are omitted.
+- Usage normally follows clap's `--help` output, including required parent
+  arguments and configured binary names. Usage can differ with `flatten_help`
+  or when a multicall applet sets its own `bin_name`. For multicall roots, clap
+  help prints `Usage: <COMMAND>` while the model keeps the built root usage;
+  clap dispatches `argv[0]` to applets, including a same-named root applet, and
+  an unmatched root name returns `InvalidSubcommand`.
+- `docli::from_clap` no longer assigns a `value_name`, `default_value`, or
+  `choices` to flags that take no value (`SetTrue`, `SetFalse`, `Count`).
+  clap reports derived values that `--help` does not print. Options that take
+  a value are unchanged.
 
 ## [0.2.0] — 2026-10-14
 

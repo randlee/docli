@@ -1,8 +1,11 @@
+#![cfg(feature = "render")]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use clap::CommandFactory;
 use docli::CliModel;
 use serde_json::Value;
 
@@ -61,6 +64,17 @@ fn load_model(path: &Path) -> CliModel {
         .unwrap_or_else(|err| panic!("parse fixture {} as CliModel: {err}", path.display()))
 }
 
+fn assert_usage_paths_use_docli(model: &CliModel) {
+    assert!(
+        !model.usage.contains("sc-docli"),
+        "usage path should use docli: {}",
+        model.usage
+    );
+    for subcommand in &model.subcommands {
+        assert_usage_paths_use_docli(subcommand);
+    }
+}
+
 #[test]
 fn repo_fixtures_parse_as_cli_model() {
     for rel in FIXTURES {
@@ -72,6 +86,29 @@ fn repo_fixtures_parse_as_cli_model() {
             path.display()
         );
     }
+}
+
+#[test]
+fn docli_reference_fixture_matches_the_live_cli() {
+    let fixture_path = workspace_root().join("fixtures/repos/docli.json");
+    let fixture = load_model(&fixture_path);
+    let mut live = docli::from_clap(&docli::cli::Cli::command());
+    docli::contract::enrich_docli_model(&mut live);
+
+    assert_eq!(fixture, live, "{} is stale", fixture_path.display());
+    assert_eq!(fixture.name, "docli");
+    assert_usage_paths_use_docli(&fixture);
+}
+
+#[test]
+fn docli_site_reference_matches_rendered_fixture_bytes() {
+    let root = workspace_root();
+    let fixture = load_model(&root.join("fixtures/repos/docli.json"));
+    let expected = fs::read_to_string(root.join("site/cli/index.html"))
+        .expect("read committed docli site reference");
+    let rendered = docli::render::html::render(&fixture);
+
+    assert_eq!(rendered, expected, "site/cli/index.html is stale");
 }
 
 #[test]

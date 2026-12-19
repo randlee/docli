@@ -8,14 +8,17 @@ use serde::Serialize;
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::ops::{
-    generate, materialize_dotnet_project, parse_template_selector, parse_theme_json, show,
-    templates_list, templates_show, templates_validate, ArtifactReport, GenerateRequest,
-    InputSource, ShowRequest, TemplatesListResponse, TemplatesShowResponse,
-    TemplatesValidateResponse,
+    generate, parse_template_selector, parse_theme_json, show, templates_list, templates_show,
+    templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
+    TemplatesListResponse, TemplatesShowResponse, TemplatesValidateResponse,
 };
 
 #[derive(Parser)]
-#[command(version, about = "Language-agnostic CLI documentation generator")]
+#[command(
+    name = "docli",
+    version,
+    about = "Language-agnostic CLI documentation generator"
+)]
 pub struct Cli {
     /// Print only the version `"1"` envelope on stdout.
     #[arg(long, global = true)]
@@ -28,18 +31,28 @@ pub struct Cli {
 pub enum Command {
     /// Render a neutral CLI model (JSON) to HTML and optional Markdown.
     Generate {
-        /// Input CLI-model JSON. Pass `-` to read stdin.
-        ///
-        /// Mutually exclusive with a non-stdin file when `--dotnet-project` is set.
-        #[arg(long, value_name = "FILE", default_value = "-")]
-        input: String,
+        /// Input CLI-model JSON; repeat for multiple models. Pass `-` for stdin.
+        #[arg(long, value_name = "FILE")]
+        input: Vec<String>,
         /// .NET export project. Rust runs `docli-dotnet project` and renders that JSON.
         #[arg(long = "dotnet-project", value_name = "CSPROJ")]
         dotnet_project: Option<PathBuf>,
-        /// Output directory for the self-contained HTML reference (writes <dir>/index.html).
+        /// Output directory for HTML (index.html for one model, slug pages for multiple).
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
-        /// Write index.html under a temporary preview directory instead of --html.
+        /// Write a single HTML page at this exact path.
+        #[arg(long, value_name = "FILE")]
+        html_file: Option<PathBuf>,
+        /// Header link target.
+        #[arg(long, value_name = "URL")]
+        up_href: Option<String>,
+        /// Header link label.
+        #[arg(long, value_name = "TEXT")]
+        up_label: Option<String>,
+        /// Remove the header link.
+        #[arg(long)]
+        no_up_link: bool,
+        /// Write HTML under a temporary preview directory instead of --html.
         #[arg(long)]
         preview: bool,
         /// Bundled template id or pack directory.
@@ -48,6 +61,21 @@ pub enum Command {
         /// Theme overrides as a JSON object of strings.
         #[arg(long, value_name = "JSON")]
         theme: Option<String>,
+        /// Index filename for multiple models.
+        #[arg(long, value_name = "FILE_NAME")]
+        index_name: Option<String>,
+        /// Index page title for multiple models.
+        #[arg(long, value_name = "TEXT")]
+        index_title: Option<String>,
+        /// Omit the index page for multiple models.
+        #[arg(long)]
+        no_index: bool,
+        /// Render a switcher across the generated CLI pages.
+        #[arg(long)]
+        cross_links: bool,
+        /// Reject unresolved internal links before writing output.
+        #[arg(long)]
+        strict_links: bool,
         /// Output path for the Markdown reference.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -57,6 +85,12 @@ pub enum Command {
         /// Directory that contains `index.html`.
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
+        /// Exact HTML file to inspect.
+        #[arg(long, value_name = "FILE")]
+        html_file: Option<PathBuf>,
+        /// Index filename to inspect under --html.
+        #[arg(long, value_name = "FILE_NAME")]
+        index_name: Option<String>,
         /// Markdown file to inspect.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -104,20 +138,20 @@ pub fn run_with_name(app_name: &'static str) {
             input,
             dotnet_project,
             html,
+            html_file,
+            up_href,
+            up_label,
+            no_up_link,
             preview,
             template,
             theme,
             markdown,
+            index_name,
+            index_title,
+            no_index,
+            cross_links,
+            strict_links,
         } => {
-            if dotnet_project.is_some() && input != "-" {
-                finish(
-                    cli.json,
-                    Envelope::<()>::failure(ErrorBody::usage(
-                        "Pass either --input FILE or --dotnet-project CSPROJ, not both",
-                    )),
-                    |_| {},
-                );
-            }
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
                     Ok(template) => Some(template),
@@ -132,35 +166,90 @@ pub fn run_with_name(app_name: &'static str) {
                 },
                 None => None,
             };
-            let (input, dotnet_json) = if let Some(csproj) = dotnet_project {
-                match materialize_dotnet_project(&csproj) {
-                    Ok(path) => (InputSource::File(path.clone()), Some(path)),
-                    Err(error) => finish(cli.json, Envelope::<()>::failure(error), |_| {}),
-                }
-            } else if input == "-" {
-                (InputSource::Stdin, None)
-            } else {
-                (InputSource::File(PathBuf::from(input)), None)
-            };
+            let mut inputs: Vec<InputSource> = input
+                .into_iter()
+                .map(|input| {
+                    if input == "-" {
+                        InputSource::Stdin
+                    } else {
+                        InputSource::File(PathBuf::from(input))
+                    }
+                })
+                .collect();
+            if let Some(csproj) = dotnet_project {
+                inputs.push(InputSource::DotnetProject(csproj));
+            } else if inputs.is_empty() {
+                inputs.push(InputSource::Stdin);
+            }
             let request = GenerateRequest {
-                input,
+                inputs,
                 html_dir: html,
+                html_file,
+                up_href,
+                up_label,
+                no_up_link,
                 preview,
                 template,
                 theme,
                 markdown,
+                index_name,
+                index_title,
+                no_index,
+                cross_links,
+                strict_links,
             };
             let envelope = generate(request);
-            // `finish` exits the process, so the temp export JSON is removed here.
-            if let Some(path) = dotnet_json {
-                let _ = std::fs::remove_file(path);
+            if !cli.json {
+                let links = envelope
+                    .data
+                    .as_ref()
+                    .map(|data| {
+                        serde_json::to_value(&data.unresolved_links).expect("links serialize")
+                    })
+                    .or_else(|| {
+                        envelope
+                            .error
+                            .as_ref()
+                            .and_then(|error| error.details.get("unresolved_links").cloned())
+                    });
+                if let Some(links) = links.and_then(|value| value.as_array().cloned()) {
+                    for link in links {
+                        let cli = link["cli"].as_str().unwrap_or("(current)");
+                        let command = link["command"]
+                            .as_array()
+                            .map(|parts| {
+                                parts
+                                    .iter()
+                                    .filter_map(|part| part.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            })
+                            .unwrap_or_default();
+                        let target = if command.is_empty() {
+                            cli.to_owned()
+                        } else {
+                            format!("{cli} {command}")
+                        };
+                        eprintln!(
+                            "unresolved link: {} -> {target}",
+                            link["from"].as_str().unwrap_or("")
+                        );
+                    }
+                }
             }
             finish(cli.json, envelope, |data| print_artifacts(&data.outputs));
         }
-        Command::Show { html, markdown } => {
+        Command::Show {
+            html,
+            html_file,
+            markdown,
+            index_name,
+        } => {
             let envelope = show(ShowRequest {
                 html_dir: html,
+                html_file,
                 markdown,
+                index_name,
             });
             finish(cli.json, envelope, |data| print_artifacts(&data.artifacts));
         }

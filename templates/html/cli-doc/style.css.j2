@@ -27,10 +27,28 @@ article.pane{padding:1.25rem 1.5rem;max-width:72rem}
 .card{margin-bottom:1rem}
 .card h2{margin-top:0}
 .card h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:.25rem 0 .5rem}
-.option-card{border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;margin:.5rem 0;background:var(--card)}
+.option-card{overflow-wrap:anywhere;border:1px solid var(--border);border-radius:8px;padding:.75rem 1rem;margin:.5rem 0;background:var(--card)}
 .option-card h3{margin:.1rem 0 .35rem;font-size:1rem;text-transform:none;letter-spacing:0;color:var(--fg)}
 .option-card p{margin:.2rem 0}
 .option-card-meta{color:var(--muted);font-size:.85rem}
 pre.usage{background:var(--accent);color:#fff;padding:1rem;border-radius:8px;overflow-x:auto;margin:0}
 code{overflow-wrap:anywhere}
+
+.docli-section-table{border-collapse:collapse;width:100%;margin-top:.5rem}
+.docli-section-table th,.docli-section-table td{border:1px solid var(--border);padding:.4rem .55rem;text-align:left;vertical-align:top}
+.docli-section-table th{background:var(--card);font-size:.85rem}
+@media screen and (max-width:760px){
+  .docli-section-table,.docli-section-table tbody,.docli-section-table tr,.docli-section-table td{display:block}
+  .docli-section-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .docli-section-table tbody tr{margin-bottom:1rem}
+  .docli-section-table tbody td{overflow-wrap:anywhere}
+  .docli-section-table tbody td::before{content:attr(data-label);display:block;font-weight:600}
+}
+@media print{
+  .docli-section-table{display:table;width:100%}
+  .docli-section-table tbody{display:table-row-group}
+  .docli-section-table tr{display:table-row}
+  .docli-section-table td{display:table-cell}
+  .docli-section-table td::before{display:none;content:none}
+}
 @media (max-width:760px){.cli-doc-columns{display:block}aside.pane{border-right:0;border-bottom:1px solid var(--border)}.search input{min-width:0;width:100%}}

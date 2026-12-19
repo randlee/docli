@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.2.0`.
+need a specific version, for example `cargo install sc-docli --version 0.3.0`.
 
 ### GitHub Releases (prebuilt binaries)
 
@@ -116,10 +116,49 @@ The default `--html` directory is `site/cli` (`REQ-DOCLI-HTML-006`,
 `REQ-DOCLI-CLI-005`). Omitting `--html` writes `site/cli/index.html`. HTML is
 not written to stdout. With no `--markdown`, no Markdown file is written.
 
+Repeat `--input` to render multiple models in input order, for example
+`docli generate --input alpha.json --input beta.json --html site/cli --json`.
+Multiple inputs write flat `<slug>.html` pages and an `index.html` page with
+static cards and subcommand links. Use `--index-name FILE_NAME` and
+`--index-title TEXT` to customize the index, or `--no-index` to omit it.
+`docli show --html site/cli [--index-name FILE_NAME] --json` reads the index
+and reports current sizes and hashes for it and its pages. The JSON response
+lists ordered `pages`, an `index` record, and `outputs`. One model still writes
+`index.html` and retains its original response. Use `-` for stdin at most once.
+Duplicate names or page slugs, collisions with the selected index, empty slugs,
+and Markdown with multiple inputs are rejected before writing. Preview follows
+the same layout.
+
+For one model, `--html-file out/reference.html` writes exactly that file;
+`docli show --html-file out/reference.html --json` reports its size and hash.
+`--html-file` cannot be combined with `--html`, `--preview`, or multiple inputs.
+
+Use `--up-href URL` and `--up-label TEXT` to configure the page header link,
+or `--no-up-link` to hide it. Relative references and `http`, `https`, and
+`mailto` URLs are accepted. Multi-input pages link to the index by default;
+with `--no-index` they link to `../` with the label `Documentation`.
+
+For multiple inputs, pass `--cross-links` to add a header switcher linking the
+generated CLI pages. The switcher stays available with `--no-index` and
+`--no-up-link`; it is hidden unless requested and cannot be used with one input.
+
+Cross-CLI `see_also` targets resolve against the exact names of models in the
+same generation. Unresolved targets remain text and appear in JSON
+`data.unresolved_links`; human output reports them on stderr. Pass
+`--strict-links` to reject unresolved targets before writing any files.
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary
 export file under the system temp directory is removed when `generate` finishes.
+`--dotnet-project` is mutually exclusive with any `--input`.
+
+`CliModel.see_also` accepts local command targets (`cli` plus an optional
+`command` path) and external HTTP(S) `href` values. Internal references resolve
+against the exact CLI names in the current input set; missing targets remain
+plain text and are reported as described above. An item may set `label`; by
+default HTML and Markdown use its command path or URL. `resolved_href` is a
+render-only field embedded in `#docli-data`, not valid input model data.
 
 ## HTML templates
 
@@ -203,12 +242,47 @@ Field reference:
 - **option**: `name`, `long`, `short`, `help`, `long_help`, `value_name`,
   `required`, `default_value`, `choices`, `min_values`, `max_values`.
 - **argument**: `name`, `help`, `required`, `default_value`, `choices`.
+- **sections**: `environment` (`name`, `description`, `option`), `exit_codes`
+  (`code`, `meaning`), and `error_codes` (`code`, `meaning`, `exit_code`).
+  Every command emits all three arrays; unknown section and item keys are
+  preserved for forward compatibility.
+
+The four included HTML packs and Markdown render nonempty sections in
+Environment, Exit codes, Error codes order after arguments and options. The
+built-in `docli` model lists its contract error and process exit codes in those
+sections; search indexes their names, codes, and meanings.
 
 ## Language adapters
 
+Rust adapters that only need `from_clap` and the model types can omit the
+renderer dependencies:
+
+```toml
+[dev-dependencies]
+sc-docli = { version = "0.3", default-features = false }
+```
+
+The `0.3` dependency line is available after the 0.3.0 release. A model written
+by library version X renders with any `docli` binary from the same `0.x` line
+or later. Starting in e.3b, old models with an incompatible `sections` shape
+or invalid section content are rejected with `DOCLI.INPUT_INVALID` naming
+`sections`; starting in e.8, old models with an incompatible `see_also` shape
+or invalid `see_also` content are rejected with `DOCLI.INPUT_INVALID` naming
+`see_also`.
+
 ### Rust (clap) — built in
 
-`docli::clap_model::from_clap` maps a live `clap::Command` onto the model:
+`docli::clap_model::from_clap` maps a live `clap::Command` onto the model.
+The command need not be built first; global options appear on each applicable
+subcommand, while clap's generated `help` command is omitted.
+The crate is published as `sc-docli`; its library is imported as `docli`:
+
+```toml
+[dependencies]
+sc-docli = "0.2"   # `use docli::...` in code
+```
+
+For a CLI type that `main` can reach:
 
 ```rust
 use clap::{Parser, CommandFactory};
@@ -224,7 +298,36 @@ fn main() {
 ```
 
 Pipe that JSON into `docli generate` (or write a hidden dump subcommand) and
-regenerate on every release. clap's `possible_values` maps to `choices`,
+regenerate on every release.
+
+When the `Parser` type is private to a binary crate, nothing outside the crate
+can call `Demo::command()`. Make `sc-docli` (and `serde_json`) a
+dev-dependency and write the model from an ignored unit test next to the type:
+
+```rust
+#[cfg(test)]
+mod docli_model {
+    use clap::CommandFactory;
+
+    /// Writes the clap tree as docli's model to the file `DOCLI_MODEL_OUT` names.
+    #[test]
+    #[ignore = "run on demand; needs DOCLI_MODEL_OUT"]
+    fn dump() {
+        let out = std::env::var_os("DOCLI_MODEL_OUT").expect("DOCLI_MODEL_OUT is set");
+        let model = docli::from_clap(&super::Demo::command());
+        let json = serde_json::to_string_pretty(&model).expect("model serializes");
+        std::fs::write(out, json).expect("write model");
+    }
+}
+```
+
+```sh
+DOCLI_MODEL_OUT="$PWD/target/demo.cli-model.json" \
+  cargo test -- --ignored --exact docli_model::dump
+docli generate --input target/demo.cli-model.json --html site/cli
+```
+
+clap's `possible_values` maps to `choices`,
 `value_names` to `value_name`, and `num_args` to `min_values`/`max_values`.
 
 ### Go (cobra) and .NET (System.CommandLine) — short term

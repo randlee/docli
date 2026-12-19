@@ -1,3 +1,5 @@
+#![cfg(feature = "render")]
+
 //! `docli templates` success envelopes and `generate` preview (`REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`).
 
 mod common;
@@ -307,6 +309,75 @@ fn templates_validate_every_repo_html_pack() {
             .expect("pack id");
         assert_eq!(data["id"], id);
         assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+    }
+}
+
+#[test]
+fn mobile_layout_rules_render_for_every_pack() {
+    let dir = unique_dir();
+    let model = workspace_fixture("tests/fixtures/mobile/model.json");
+    let usage = "demo send [OPTIONS] --team <TEAM> --subject <SUBJECT> <TO> [MESSAGE]";
+    for pack in ["default", "cli-doc", "quarto-docs", "fancytree-nav"] {
+        let template = if pack == "default" || pack == "cli-doc" {
+            pack.to_owned()
+        } else {
+            workspace_fixture(&format!("templates/html/{pack}"))
+                .to_string_lossy()
+                .into_owned()
+        };
+        let html = render_template(&dir, &model, &template, &dir.join(pack));
+        assert!(html.contains(usage), "{pack}: long usage missing");
+        assert!(html
+            .contains("a-very-long-unbroken-default-value-that-must-wrap-on-a-small-phone-screen"));
+        assert!(
+            html.contains(".docli-section-table tbody td::before"),
+            "{pack}: section labels missing"
+        );
+        assert!(
+            html.contains("content:attr(data-label)"),
+            "{pack}: section labels must use the matching header"
+        );
+        assert!(
+            html.contains("@media print"),
+            "{pack}: print table reset missing"
+        );
+        assert!(
+            html.contains(".docli-section-table { display:table; width:100%; }")
+                || html.contains(".docli-section-table{display:table;width:100%}"),
+            "{pack}: print table layout missing"
+        );
+        if pack == "cli-doc" {
+            assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
+            assert!(html.contains(".docli-section-table,.docli-section-table tbody,.docli-section-table tr,.docli-section-table td{display:block}"));
+        } else {
+            assert!(html.contains("@media screen and (max-width:760px) {\n  .docli-argument-table, .docli-argument-table tbody, .docli-argument-table tr, .docli-argument-table td,"), "{pack}: scoped mobile stacking missing");
+            for (index, label) in [
+                "Name",
+                "Short",
+                "Value",
+                "Required",
+                "Default",
+                "Choices",
+                "Description",
+            ]
+            .iter()
+            .enumerate()
+            {
+                assert!(
+                    html.contains(&format!(
+                        ".docli-argument-table tbody td:nth-child({})::before {{ content:\"{label}\"; }}",
+                        index + 1
+                    )),
+                    "{pack}: label {label} missing"
+                );
+            }
+            if pack != "default" {
+                assert!(
+                    html.contains("#quarto-content { grid-template-columns: minmax(0, 1fr); }"),
+                    "{pack}: mobile grid can overflow"
+                );
+            }
+        }
     }
 }
 
