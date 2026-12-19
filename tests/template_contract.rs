@@ -561,3 +561,13 @@ fn cargo_docli_templates_list_matches_docli() {
         String::from_utf8_lossy(&cargo.stdout)
     );
 }
+
+#[test]
+fn templates_show_example_retains_static_slice_api() {
+    let result = docli::ops::templates_show(docli::templates::TemplateRef::bundled(
+        docli::templates::BundledPackId::CliDoc,
+    ));
+    let response = result.data.expect("templates show succeeds");
+    let argv: &'static [&'static str] = response.example_generate_argv;
+    assert_eq!(argv, docli::ops::EXAMPLE_GENERATE_ARGV);
+}

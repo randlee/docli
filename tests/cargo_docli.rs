@@ -367,3 +367,29 @@ fn cargo_docli_matches_docli_error_envelopes() {
         None,
     );
 }
+
+#[test]
+fn cargo_convention_and_direct_invocation_show_help() {
+    for args in [
+        vec!["docli", "--help"],
+        vec!["--help"],
+        vec!["docli", "generate", "--help"],
+        vec!["generate", "--help"],
+    ] {
+        let output = run(&mut cargo_docli_bin(), &args);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let help = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            help.contains(if args.contains(&"generate") {
+                "--input"
+            } else {
+                "generate"
+            }),
+            "{args:?}: {help}"
+        );
+    }
+}

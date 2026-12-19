@@ -220,3 +220,42 @@ fn mobile_desktop_and_print_table_contracts_are_static_and_scoped() {
         );
     }
 }
+
+#[test]
+fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
+    let model: CliModel = serde_json::from_str(SECTION_MODEL).unwrap();
+    for (id, reference) in all_packs() {
+        let pack = resolve_pack(&reference).unwrap();
+        let html = render_pack(
+            &pack,
+            &model,
+            &ThemeMap::new(),
+            &docli::templates::RenderContext::default(),
+        )
+        .unwrap();
+        assert!(
+            html.contains("@media screen and (min-width:761px)"),
+            "{id}: missing desktop-only column sizing"
+        );
+        assert!(
+            html.contains(".docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}"),
+            "{id}: identifier cells do not size to their content"
+        );
+        assert!(
+            html.contains("width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal"),
+            "{id}: missing 24ch identifier cap or token-preserving wrap"
+        );
+        if id != "cli-doc" {
+            assert!(
+                html.contains("max-width:clamp(9.3ch,calc(9.3ch + 25vw - 240px),24ch)"),
+                "{id}: responsive identifier cap"
+            );
+            assert!(
+                !html.contains("min-width:12rem"),
+                "{id}: description floor can overflow its card"
+            );
+        }
+        assert!(html.contains("function identifierCell(text)"), "{id}");
+        assert!(html.contains("span.append(el(\"wbr\"))"), "{id}");
+    }
+}

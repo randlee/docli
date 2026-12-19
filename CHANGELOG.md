@@ -1,9 +1,9 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.3.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.3.1`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.3.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.3.1` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
@@ -11,6 +11,19 @@ Release and channel checklists for maintainers are in
 [README.sc-publish.md](README.sc-publish.md).
 
 ## [Unreleased]
+
+## [0.3.1] — 2026-12-19
+
+### Fixed
+
+- Multi-CLI indexes stack cards to the right of a title column matching each
+  pack's sidebar; switcher links are spaced, separated, and wrap (#106).
+- Argument and section identifiers size to their contents, with long names
+  wrapping at hyphens, equals signs, or pipes (#107). On narrower desktop screens,
+  identifier columns can wrap to keep descriptions readable.
+- `cargo docli` accepts Cargo's subcommand argument.
+
+There are no input model or output format changes.
 
 ## [0.3.0] — 2026-12-18
 
