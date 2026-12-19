@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 <meta name="generator" content="docli">
 <title>{{ title|docli_escape }} – CLI Reference</title>
-<style>{{ style }}</style>
+<style>{{ style }}{% if site %}
+.docli-clis {display:flex; flex-wrap:wrap; align-items:baseline; gap:.5rem; min-width:0; overflow-wrap:anywhere}
+.docli-clis > * + * {border-left:1px solid currentColor; padding-left:.5rem}
+.docli-clis [aria-current="page"] {font-weight:700; text-decoration:underline}
+@media (max-width:760px) {.quarto-header {position:sticky; top:0; height:auto} .header-inner {height:auto; flex-wrap:wrap; padding-block:.5rem} #quarto-content {padding-top:0}}
+{% endif %}</style>
 </head>
 <body class="nav-sidebar docked docli-ft-pack icon-set-svg">
 <header id="quarto-header" class="quarto-header">

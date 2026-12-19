@@ -443,3 +443,81 @@ fn show_skips_comments_and_retains_documented_no_manifest_fallback() {
     assert_eq!(value["data"]["artifacts"].as_array().unwrap().len(), 1);
     assert_eq!(value["data"]["artifacts"][0]["kind"], "html");
 }
+
+#[test]
+fn multi_cli_layout_css_covers_index_and_switcher_in_every_pack() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.json");
+    let b = tmp.path().join("b.json");
+    write_model(&a, "Alpha");
+    write_model(&b, "Beta");
+    for pack in [
+        "default",
+        "cli-doc",
+        "quarto-docs",
+        "fancytree-nav",
+        "_skeleton",
+    ] {
+        let dir = tmp.path().join(pack);
+        let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("templates/html")
+            .join(pack);
+        let output = run(&[
+            "generate",
+            "--input",
+            name(&a),
+            "--input",
+            name(&b),
+            "--html",
+            name(&dir),
+            "--template",
+            name(&template),
+            "--cross-links",
+            "--json",
+        ]);
+        assert!(
+            output.status.success(),
+            "{pack}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let index = fs::read_to_string(dir.join("index.html")).unwrap();
+        assert!(
+            index.contains(
+                ".docli-site {display:grid; grid-template-columns:minmax(16rem,28%) minmax(0,1fr)"
+            ),
+            "{pack}: no two-column grid"
+        );
+        assert!(
+            index.contains(".docli-site-card {grid-column:2;"),
+            "{pack}: cards not assigned to right column"
+        );
+        assert!(index.contains("@media (max-width:760px) {.docli-site {grid-template-columns:minmax(0,1fr)} .docli-site > h1, .docli-site-card {grid-column:1}"), "{pack}: no narrow layout");
+        assert!(
+            index.contains(".docli-site-subcommands {display:flex; flex-wrap:wrap;"),
+            "{pack}: subcommand links cannot wrap"
+        );
+        for (file, other) in [("alpha.html", "beta.html"), ("beta.html", "alpha.html")] {
+            let page = fs::read_to_string(dir.join(file)).unwrap();
+            assert!(
+                page.contains(".docli-clis {display:flex; flex-wrap:wrap;"),
+                "{pack}: switcher cannot wrap"
+            );
+            assert!(
+                page.contains(".docli-clis > * + * {border-left:"),
+                "{pack}: missing separators"
+            );
+            assert!(
+                page.contains(".docli-clis [aria-current=\"page\"] {font-weight:700;"),
+                "{pack}: current page is not distinct"
+            );
+            assert!(
+                page.contains("<nav class=\"docli-clis\""),
+                "{pack}: missing switcher"
+            );
+            assert!(
+                page.contains(&format!("href=\"{other}\"")),
+                "{pack}: missing other page"
+            );
+        }
+    }
+}

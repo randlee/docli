@@ -4,10 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title|docli_escape }} CLI Reference</title>
-<style>{{ style }}</style>
+<style>{{ style }}{% if site %}
+.docli-clis {display:flex; flex-wrap:wrap; align-items:baseline; gap:.5rem; min-width:0; overflow-wrap:anywhere}
+.docli-clis > * + * {border-left:1px solid currentColor; padding-left:.5rem}
+.docli-clis [aria-current="page"] {font-weight:700; text-decoration:underline}
+{% endif %}</style>
 </head>
 <body>
-<header>{% if up %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}<h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}</header>
+<header>{% if up %}<a class="crumb" href="{{ up.href|docli_escape }}">{{ up.label|docli_escape }}</a>{% endif %}{% if site %}<nav class="docli-clis" aria-label="Other CLIs">{% for page in site.pages %}{% if page.current %}<span aria-current="page">{{ page.name|docli_escape }}</span>{% else %}<a href="{{ page.file|docli_escape }}">{{ page.name|docli_escape }}</a>{% endif %}{% endfor %}</nav>{% endif %}<h1>{{ title|docli_escape }} CLI Reference</h1>{% if version %}<span class="meta">Version {{ version|docli_escape }}</span>{% endif %}</header>
 <main>
 <nav id="tree">{{ tree }}</nav>
 <article id="detail"></article>
