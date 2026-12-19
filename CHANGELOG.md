@@ -21,9 +21,7 @@ Release and channel checklists for maintainers are in
 - Argument and section identifiers size to their contents, with long names
   wrapping at hyphens or equals signs (#107). On narrower desktop screens,
   identifier columns can wrap to keep descriptions readable.
-- `cargo docli` accepts Cargo's subcommand argument, and `templates show`
-  examples name the selected pack. Rust callers of `TemplatesShowResponse`
-  should note that `example_generate_argv` is now an owned `Vec<String>`.
+- `cargo docli` accepts Cargo's subcommand argument.
 
 There are no input model or output format changes.
 

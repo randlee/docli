@@ -194,7 +194,7 @@ pub struct TemplatesShowResponse {
     /// Theme keys from the manifest, in AUTHOR.md object form.
     pub theme_schema: BTreeMap<String, ThemeKeySpec>,
     /// Example `docli generate` argv for this pack.
-    pub example_generate_argv: Vec<String>,
+    pub example_generate_argv: &'static [&'static str],
 }
 
 /// Successful `templates validate` response.
@@ -1667,17 +1667,12 @@ pub fn templates_show(template: TemplateRef) -> Envelope<TemplatesShowResponse> 
         Err(err) => return Envelope::failure(pack_failure(err)),
     };
     let theme_schema = pack.manifest.theme_schema.clone();
-    let mut example_generate_argv: Vec<String> = EXAMPLE_GENERATE_ARGV
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-    example_generate_argv[6] = pack.manifest.id.to_string();
     Envelope::success(TemplatesShowResponse {
         operation: "templates_show",
         id: pack.manifest.id.clone(),
         manifest: pack.manifest,
         theme_schema,
-        example_generate_argv,
+        example_generate_argv: EXAMPLE_GENERATE_ARGV,
     })
 }
 

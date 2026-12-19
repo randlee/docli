@@ -563,16 +563,11 @@ fn cargo_docli_templates_list_matches_docli() {
 }
 
 #[test]
-fn templates_show_example_uses_selected_pack() {
-    let output = run(
-        &mut docli_bin(),
-        &["templates", "show", "cli-doc", "--json"],
-    );
-    assert!(output.status.success());
-    let envelope = parse_envelope(&output.stdout);
-    let argv = envelope["data"]["example_generate_argv"]
-        .as_array()
-        .unwrap();
-    let index = argv.iter().position(|v| v == "--template").unwrap();
-    assert_eq!(argv[index + 1], "cli-doc");
+fn templates_show_example_retains_static_slice_api() {
+    let result = docli::ops::templates_show(docli::templates::TemplateRef::bundled(
+        docli::templates::BundledPackId::CliDoc,
+    ));
+    let response = result.data.expect("templates show succeeds");
+    let argv: &'static [&'static str] = response.example_generate_argv;
+    assert_eq!(argv, docli::ops::EXAMPLE_GENERATE_ARGV);
 }
