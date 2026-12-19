@@ -683,3 +683,43 @@ fn argument_values_and_choices_use_pipe_breakpoints() {
         }
     }
 }
+
+#[test]
+fn choices_are_distinct_wrappable_items() {
+    let choices = [
+        "json",
+        "text",
+        "yaml",
+        "pretty-print",
+        "html",
+        "csv",
+        "xml",
+        "raw-data",
+    ];
+    let model = serde_json::json!({"name":"demo", "options":[{"name":"format", "long":"--format", "choices":choices}]});
+    let output = run_vm_request(serde_json::json!({"models":[model]}));
+    for result in output {
+        if result["path"].as_str().unwrap().contains("cli-doc/") {
+            continue;
+        }
+        let cells = result["choices"].as_array().unwrap();
+        let cell = cells
+            .iter()
+            .find(|cell| cell["text"] == choices.join(", "))
+            .unwrap_or_else(|| panic!("missing choices in {}", result["path"]));
+        let parts = cell["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), choices.len() * 2 - 1);
+        for (index, choice) in choices.iter().enumerate() {
+            assert_eq!(
+                parts[index * 2],
+                serde_json::json!({"className":"docli-identifier", "text":choice})
+            );
+            if index > 0 {
+                assert_eq!(
+                    parts[index * 2 - 1],
+                    serde_json::json!({"className":"", "text":", "})
+                );
+            }
+        }
+    }
+}
