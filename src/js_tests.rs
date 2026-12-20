@@ -38,6 +38,81 @@ fn run_vm_request(request: serde_json::Value) -> Vec<serde_json::Value> {
 }
 
 #[test]
+fn error_index_filters_hide_empty_class_and_crate_sections() {
+    use crate::render::error_catalog::render_pages;
+    use crate::schema::ErrorCodeSpec;
+
+    let catalog: Vec<ErrorCodeSpec> = serde_json::from_value(serde_json::json!([
+        {"code":"A.INPUT","meaning":"alpha input","crate":"alpha","class":"INPUT","module":"module-a"},
+        {"code":"A.OUTPUT","meaning":"alpha output","crate":"alpha","class":"OUTPUT","module":"module-b"},
+        {"code":"B.INPUT","meaning":"beta input","crate":"beta","class":"INPUT","module":"module-b"}
+    ])).unwrap();
+    let page = render_pages(&catalog).remove(0);
+    let script = page
+        .html
+        .rsplit_once("<script>")
+        .unwrap()
+        .1
+        .strip_suffix("</script></body></html>")
+        .unwrap();
+    let request = serde_json::json!({"script": script, "groups": [
+        {"id":"alpha", "classes":[
+            {"id":"alpha-input", "rows":[{"id":"alpha-input-row", "dataset":{"module":"module-a", "search":"alpha input"}}]},
+            {"id":"alpha-output", "rows":[{"id":"alpha-output-row", "dataset":{"module":"module-b", "search":"alpha output"}}]}
+        ]},
+        {"id":"beta", "classes":[
+            {"id":"beta-input", "rows":[{"id":"beta-input-row", "dataset":{"module":"module-b", "search":"beta input"}}]}
+        ]}
+    ]});
+    let mut child = Command::new("node")
+        .arg("tests/js/error-index-dom.js")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Node is required to test shipped JavaScript");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(
+        result.status.success(),
+        "Node harness failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let states: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(states[0]["visibleRows"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        states[1]["visibleRows"],
+        serde_json::json!(["alpha-input-row"])
+    );
+    assert_eq!(
+        states[1]["visibleClasses"],
+        serde_json::json!(["alpha-input"])
+    );
+    assert_eq!(states[1]["visibleCrates"], serde_json::json!(["alpha"]));
+    assert_eq!(
+        states[2]["visibleRows"],
+        serde_json::json!(["beta-input-row"])
+    );
+    assert_eq!(
+        states[2]["visibleClasses"],
+        serde_json::json!(["beta-input"])
+    );
+    assert_eq!(states[2]["visibleCrates"], serde_json::json!(["beta"]));
+    assert_eq!(states[3]["visibleRows"], serde_json::json!([]));
+    assert_eq!(states[3]["visibleClasses"], serde_json::json!([]));
+    assert_eq!(states[3]["visibleCrates"], serde_json::json!([]));
+    assert_eq!(states[3]["noMatches"], true);
+    assert_eq!(states[4]["visibleRows"].as_array().unwrap().len(), 3);
+    assert_eq!(states[4]["noMatches"], false);
+}
+
+#[test]
 fn javascript_sections_render() {
     fn assert_cell(section: &serde_json::Value, label: &str, value: impl ToString) {
         let expected = serde_json::json!({"label": label, "text": value.to_string()});
@@ -145,6 +220,9 @@ fn javascript_see_also_panel() {
         index_title: None,
         no_index: false,
         cross_links: false,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
     });
     assert!(generated.ok);
     let html = std::fs::read_to_string(output.join("index.html")).unwrap();
@@ -251,6 +329,9 @@ fn assert_cross_links() {
             index_title: None,
             no_index: false,
             cross_links: false,
+            error_catalogs: Vec::new(),
+            error_overlays: Vec::new(),
+            error_catalog_dir: None,
         });
         assert!(result.ok, "{pack}");
         let html = std::fs::read_to_string(out.join("alpha.html")).unwrap();
@@ -324,6 +405,9 @@ fn javascript_anchor_parity() {
                 index_title: None,
                 no_index: false,
                 cross_links: false,
+                error_catalogs: Vec::new(),
+                error_overlays: Vec::new(),
+                error_catalog_dir: None,
             });
             assert!(result.ok);
             let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -419,6 +503,9 @@ fn index_anchors_match_search_helpers() {
         index_title: None,
         no_index: false,
         cross_links: false,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
     });
     let data = response.data.unwrap();
     let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -512,6 +599,9 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             index_title: None,
             no_index: false,
             cross_links: false,
+            error_catalogs: Vec::new(),
+            error_overlays: Vec::new(),
+            error_catalog_dir: None,
         });
         assert!(result.ok);
         let page =
@@ -585,6 +675,9 @@ fn assert_cross_cli_fixture_parity() {
         index_title: None,
         no_index: false,
         cross_links: false,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
     });
     assert!(result.ok);
     let html = std::fs::read_to_string(out.join("demo.html")).unwrap();

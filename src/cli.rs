@@ -40,7 +40,7 @@ pub enum Command {
         /// Output directory for HTML (index.html for one model, slug pages for multiple).
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
-        /// Write a single HTML page at this exact path.
+        /// Write a single HTML page at this exact path; catalog pages go in errors/ beside it.
         #[arg(long, value_name = "FILE")]
         html_file: Option<PathBuf>,
         /// Header link target.
@@ -73,6 +73,9 @@ pub enum Command {
         /// Render a switcher across the generated CLI pages.
         #[arg(long)]
         cross_links: bool,
+        /// Catalog and adapter overlay inputs.
+        #[command(flatten)]
+        error_catalog: Box<ErrorCatalogArgs>,
         /// Reject unresolved internal links before writing output.
         #[arg(long)]
         strict_links: bool,
@@ -100,6 +103,20 @@ pub enum Command {
         #[command(subcommand)]
         action: TemplatesAction,
     },
+}
+
+/// Inputs that add a versioned sc-error reference to generated output.
+#[derive(clap::Args)]
+pub struct ErrorCatalogArgs {
+    /// Read a base sc-error catalog file (repeatable).
+    #[arg(long = "error-catalog", value_name = "FILE", action = clap::ArgAction::Append)]
+    pub error_catalogs: Vec<PathBuf>,
+    /// Read an adapter overlay file (repeatable).
+    #[arg(long = "error-overlay", value_name = "FILE", action = clap::ArgAction::Append)]
+    pub error_overlays: Vec<PathBuf>,
+    /// Read catalog and overlay JSON files from a directory.
+    #[arg(long = "error-catalog-dir", value_name = "DIR")]
+    pub error_catalog_dir: Option<PathBuf>,
 }
 
 /// `templates` subcommand.
@@ -155,6 +172,7 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             index_title,
             no_index,
             cross_links,
+            error_catalog,
             strict_links,
         } => {
             let template = match template.as_deref() {
@@ -201,6 +219,9 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 index_title,
                 no_index,
                 cross_links,
+                error_catalogs: error_catalog.error_catalogs,
+                error_overlays: error_catalog.error_overlays,
+                error_catalog_dir: error_catalog.error_catalog_dir,
                 strict_links,
             };
             let envelope = generate(request);

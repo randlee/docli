@@ -85,7 +85,7 @@ git diff --check
 
 ```sh
 cargo publish
-cargo install sc-docli --version 0.3.1
+cargo install sc-docli --version 0.4.0
 docli templates list --json
 docli generate --input fixtures/contract/model.json --preview --json
 cargo test --test error_contract

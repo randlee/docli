@@ -177,6 +177,7 @@ fn from_clap_path(
             ..Sections::default()
         },
         see_also: Vec::new(),
+        error_catalog: Vec::new(),
         extra: serde_json::Map::new(),
     }
 }

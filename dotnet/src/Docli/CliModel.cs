@@ -25,7 +25,8 @@ public sealed class CliModel
         List<ArgumentSpec>? arguments = null,
         List<CliModel>? subcommands = null,
         Sections? sections = null,
-        List<SeeAlso>? seeAlso = null)
+        List<SeeAlso>? seeAlso = null,
+        List<ErrorCodeSpec>? errorCatalog = null)
     {
         if (name is null)
         {
@@ -43,6 +44,7 @@ public sealed class CliModel
         Subcommands = subcommands ?? [];
         Sections = sections ?? new Sections();
         SeeAlso = seeAlso ?? [];
+        ErrorCatalog = errorCatalog ?? [];
     }
 
     [JsonPropertyName("name")]
@@ -77,6 +79,9 @@ public sealed class CliModel
 
     [JsonPropertyName("see_also")]
     public List<SeeAlso> SeeAlso { get; init; } = [];
+
+    [JsonPropertyName("error_catalog")]
+    public List<ErrorCodeSpec> ErrorCatalog { get; init; } = [];
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();
@@ -241,6 +246,97 @@ public sealed class ErrorCodeSpec
 
     [JsonPropertyName("exit_code")]
     public int? ExitCode { get; init; }
+
+    [JsonPropertyName("crate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Crate { get; init; }
+
+    [JsonPropertyName("module")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Module { get; init; }
+
+    [JsonPropertyName("class")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Class { get; init; }
+
+    [JsonPropertyName("class_description")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClassDescription { get; init; }
+
+    [JsonPropertyName("class_metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? ClassMetadata { get; init; }
+
+    [JsonPropertyName("severity")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Severity { get; init; }
+
+    [JsonPropertyName("hint")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Hint { get; init; }
+
+    [JsonPropertyName("description")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
+
+    [JsonPropertyName("since")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Since { get; init; }
+
+    [JsonPropertyName("deprecated")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Deprecated { get; init; }
+
+    [JsonPropertyName("python_exception")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PythonException { get; init; }
+
+    [JsonPropertyName("exit_code_varies_by_command")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ExitCodeVariesByCommand { get; init; }
+
+    [JsonPropertyName("placeholders")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ErrorCodePlaceholder>? Placeholders { get; init; }
+
+    [JsonPropertyName("alternative_messages")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? AlternativeMessages { get; init; }
+
+    [JsonPropertyName("alternative_rows")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<JsonElement>? AlternativeRows { get; init; }
+
+    [JsonPropertyName("overlay_metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? OverlayMetadata { get; init; }
+
+    [JsonPropertyName("catalog_metadata")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? CatalogMetadata { get; init; }
+
+    [JsonPropertyName("shares_wire")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SharesWire { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Extra { get; set; } = new();
+}
+
+public sealed class ErrorCodePlaceholder
+{
+    public ErrorCodePlaceholder() { }
+
+    [JsonPropertyName("name")]
+    public string Name { get; init; } = "";
+
+    [JsonPropertyName("type")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; init; }
+
+    [JsonPropertyName("description")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement> Extra { get; set; } = new();

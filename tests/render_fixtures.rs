@@ -78,6 +78,19 @@ fn remove_see_also_fields(value: &mut Value) {
     }
 }
 
+fn remove_error_catalog_fields(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("error_catalog");
+            for value in object.values_mut() {
+                remove_error_catalog_fields(value);
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(remove_error_catalog_fields),
+        _ => {}
+    }
+}
+
 fn strip_json_payload(html: &str, id: &str) -> String {
     let mut output = html.to_owned();
     let opening = format!("<script id=\"{id}\" type=\"application/json\">");
@@ -121,6 +134,8 @@ fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
     let mut after_model = embedded_model(&after);
     remove_see_also_fields(&mut before_model);
     remove_see_also_fields(&mut after_model);
+    remove_error_catalog_fields(&mut before_model);
+    remove_error_catalog_fields(&mut after_model);
     assert_eq!(
         before_model, after_model,
         "the e.8 projection changed model data"

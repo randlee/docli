@@ -32,6 +32,10 @@
 
 mod page;
 
+pub(crate) fn embed_json(value: &impl serde::Serialize) -> String {
+    page::embed_json(value)
+}
+
 use std::backtrace::Backtrace;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -817,6 +821,7 @@ struct ProjectedCliModel<'a> {
     subcommands: Vec<ProjectedCliModel<'a>>,
     sections: &'a crate::schema::Sections,
     see_also: Vec<ProjectedSeeAlso<'a>>,
+    error_catalog: &'a [crate::schema::ErrorCodeSpec],
     #[serde(flatten)]
     extra: BTreeMap<&'a str, &'a serde_json::Value>,
 }
@@ -869,6 +874,7 @@ fn project_model<'a>(model: &'a CliModel, context: &'a RenderContext) -> Project
             subcommands,
             sections: &model.sections,
             see_also,
+            error_catalog: &model.error_catalog,
             extra,
         }
     }
@@ -1274,6 +1280,9 @@ mod tests {
             index_title: None,
             no_index: false,
             cross_links: false,
+            error_catalogs: Vec::new(),
+            error_overlays: Vec::new(),
+            error_catalog_dir: None,
         });
         assert!(generated.ok);
         let html = std::fs::read_to_string(html_dir.join("index.html")).unwrap();
