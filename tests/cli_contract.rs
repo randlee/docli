@@ -449,6 +449,9 @@ fn ops_generate_writes_index_html_in_tmp() {
         index_title: None,
         no_index: false,
         cross_links: false,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,
@@ -613,6 +616,7 @@ fn structs_expose_input_model_fields() {
         subcommands: vec![],
         sections: Default::default(),
         see_also: Vec::new(),
+        error_catalog: Vec::new(),
         extra: serde_json::Map::new(),
     };
 

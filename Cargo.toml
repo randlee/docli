@@ -55,13 +55,15 @@ required-features = ["render"]
 
 [features]
 default = ["render"]
-render = ["dep:include_dir", "dep:minijinja", "dep:sha2", "dep:toml", "dep:same-file", "dep:unicode-normalization", "dep:unicode-casefold"]
+render = ["dep:include_dir", "dep:minijinja", "dep:sha2", "dep:toml", "dep:same-file", "dep:unicode-normalization", "dep:unicode-casefold", "dep:jsonschema", "dep:pulldown-cmark", "pulldown-cmark/html"]
 gen-fixtures = ["render"]
 
 [dependencies]
 clap = { version = "4.5", features = ["derive", "env"] }
 include_dir = { version = "0.7.4", optional = true }
 minijinja = { version = "3.0.0", features = ["serde"], optional = true }
+jsonschema = { version = "0.66.1", default-features = false, optional = true }
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
 same-file = { version = "1.0.6", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

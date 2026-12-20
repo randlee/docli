@@ -12,6 +12,15 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- `GenerateRequest`, `ErrorCodeSpec`, and `CliModel` gained public fields. Downstream struct literals fail to compile until they initialize the new fields; this missing-field break is 0.4.0 material.
+
+### Added
+
+- Add sc-error catalog and adapter overlay inputs to `generate`, with schema
+  validation, shared-wire merging, and searchable HTML error reference pages.
+
 ## [0.3.1] — 2026-12-19
 
 ### Fixed

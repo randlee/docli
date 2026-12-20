@@ -11,6 +11,8 @@ pub mod cli;
 #[cfg(feature = "render")]
 pub mod contract;
 #[cfg(feature = "render")]
+pub mod error_catalog;
+#[cfg(feature = "render")]
 pub mod ops;
 #[cfg(feature = "render")]
 pub mod render;
@@ -23,8 +25,8 @@ pub mod templates;
 pub use clap_model::from_clap;
 #[doc(inline)]
 pub use schema::{
-    validate_reserved_shapes, ArgumentSpec, CliModel, EnvVar, ErrorCodeSpec, ExitCode, ModelIssue,
-    ModelIssueKind, OptionSpec, Sections, SeeAlso,
+    validate_reserved_shapes, ArgumentSpec, CliModel, EnvVar, ErrorCodePlaceholder, ErrorCodeSpec,
+    ExitCode, ModelIssue, ModelIssueKind, OptionSpec, Sections, SeeAlso,
 };
 #[doc(inline)]
 pub use search::{matching_anchors, search_index, SearchEntry};

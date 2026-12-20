@@ -57,6 +57,45 @@
           "max_values": 1
         },
         {
+          "name": "error_catalog_dir",
+          "long": "--error-catalog-dir",
+          "short": null,
+          "help": "Read catalog and overlay JSON files from a directory",
+          "long_help": "",
+          "value_name": "DIR",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "error_catalogs",
+          "long": "--error-catalog",
+          "short": null,
+          "help": "Read a base sc-error catalog file (repeatable)",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "error_overlays",
+          "long": "--error-overlay",
+          "short": null,
+          "help": "Read an adapter overlay file (repeatable)",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
           "name": "html",
           "long": "--html",
           "short": null,
@@ -259,7 +298,8 @@
         "exit_codes": [],
         "error_codes": []
       },
-      "see_also": []
+      "see_also": [],
+      "error_catalog": []
     },
     {
       "name": "show",
@@ -342,7 +382,8 @@
         "exit_codes": [],
         "error_codes": []
       },
-      "see_also": []
+      "see_also": [],
+      "error_catalog": []
     },
     {
       "name": "templates",
@@ -397,7 +438,8 @@
             "exit_codes": [],
             "error_codes": []
           },
-          "see_also": []
+          "see_also": [],
+          "error_catalog": []
         },
         {
           "name": "show",
@@ -436,7 +478,8 @@
             "exit_codes": [],
             "error_codes": []
           },
-          "see_also": []
+          "see_also": [],
+          "error_catalog": []
         },
         {
           "name": "validate",
@@ -475,7 +518,8 @@
             "exit_codes": [],
             "error_codes": []
           },
-          "see_also": []
+          "see_also": [],
+          "error_catalog": []
         }
       ],
       "sections": {
@@ -483,7 +527,8 @@
         "exit_codes": [],
         "error_codes": []
       },
-      "see_also": []
+      "see_also": [],
+      "error_catalog": []
     }
   ],
   "sections": {
@@ -553,5 +598,6 @@
       }
     ]
   },
-  "see_also": []
+  "see_also": [],
+  "error_catalog": []
 }

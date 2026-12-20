@@ -17,6 +17,7 @@ fn assert_empty_sections(value: &Value) {
     assert_eq!(value["sections"]["exit_codes"], json!([]));
     assert_eq!(value["sections"]["error_codes"], json!([]));
     assert_eq!(value["see_also"], json!([]));
+    assert_eq!(value["error_catalog"], json!([]));
     if let Some(subcommands) = value["subcommands"].as_array() {
         for subcommand in subcommands {
             assert_empty_sections(subcommand);
@@ -316,6 +317,7 @@ fn phase_e_fields_default_and_serialize() {
     assert_eq!(encoded["sections"]["exit_codes"], json!([]));
     assert_eq!(encoded["sections"]["error_codes"], json!([]));
     assert_eq!(encoded["see_also"], json!([]));
+    assert_eq!(encoded["error_catalog"], json!([]));
 }
 
 #[test]
@@ -376,6 +378,16 @@ fn sections_unknown_keys_round_trip() {
         serialized_sections["error_codes"][0]["vendor_error"],
         source["sections"]["error_codes"][0]["vendor_error"]
     );
+    assert_eq!(
+        serialized_sections["error_codes"][0],
+        json!({
+            "code": "DEMO.INVALID",
+            "meaning": "invalid",
+            "exit_code": 2,
+            "vendor_error": {"kept": true}
+        })
+    );
+    assert_eq!(round_trip["error_catalog"], json!([]));
     assert_eq!(model.sections.extra["vendor_sections"]["nested"], true);
     assert_eq!(
         model.sections.environment[0].extra["vendor_environment"],

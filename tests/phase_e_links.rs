@@ -88,6 +88,9 @@ fn request(
         index_title: None,
         no_index,
         cross_links,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
         strict_links: true,
     }
 }

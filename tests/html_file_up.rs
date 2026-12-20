@@ -192,6 +192,9 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
         index_title: None,
         no_index: false,
         cross_links: false,
+        error_catalogs: Vec::new(),
+        error_overlays: Vec::new(),
+        error_catalog_dir: None,
     };
     assert!(generate(req).error.is_some());
     let req = ShowRequest {
