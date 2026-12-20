@@ -297,7 +297,7 @@ fn escape(value: &str) -> String {
 const STYLE: &str = r#"
 :root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif;--surface:#fff;--ink:#18212a;--muted:#536273;--line:#d7e0e8;--accent:#176b87}
 @media(prefers-color-scheme:dark){:root{--surface:#131a20;--ink:#e8eef3;--muted:#b0bdc8;--line:#35424d;--accent:#78cbe5}}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}ul{padding-left:1.3rem}li{padding:.35rem 0}a{color:var(--accent)}.severity{display:inline-block;border:1px solid currentColor;border-radius:1rem;padding:.05rem .55rem;font-size:.78rem;font-weight:650}.severity-error{color:#b42318}.severity-warning{color:#9a6700}.severity-info{color:#176b87}.meaning{margin-left:.5rem}dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .8rem}dt{font-weight:650}dd{margin:0}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
+*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,li code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}ul{padding-left:1.3rem}li{padding:.35rem 0}a{color:var(--accent)}.severity{display:inline-block;border:1px solid currentColor;border-radius:1rem;padding:.05rem .55rem;font-size:.78rem;font-weight:650}.severity-error{color:#b42318}.severity-warning{color:#9a6700}.severity-info{color:#176b87}.meaning{margin-left:.5rem}dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .8rem}dt{font-weight:650}dd{margin:0}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
 "#;
 
 const SEARCH_SCRIPT: &str = r#"const search=document.getElementById('error-search');const moduleFilter=document.getElementById('module-filter');function filterRows(){const query=search.value.trim().toLowerCase();const module=moduleFilter.value;for(const row of document.querySelectorAll('[data-error-row]'))row.hidden=!row.dataset.search.includes(query)||(module!==''&&row.dataset.module!==module);}search.addEventListener('input',filterRows);moduleFilter.addEventListener('change',filterRows);"#;
@@ -332,6 +332,20 @@ mod tests {
             render_message("x {name}", &["name"]),
             "x <code class=\"error-placeholder\">{name}</code>"
         );
+    }
+
+    #[test]
+    fn long_error_codes_wrap_in_headings_messages_and_lists() {
+        let entry: ErrorCodeSpec = serde_json::from_value(json!({
+            "code":"ERR_EXTRACT_XML_CHILD_STRUCTURE_MISMATCH_WITH_EXTRA_LONG_SUFFIX",
+            "meaning":"invalid {path}",
+            "severity":"error"
+        }))
+        .unwrap();
+        let pages = render_pages(&[entry]);
+        assert!(pages.iter().all(|page| page
+            .html
+            .contains("h1 code,.message code,li code{overflow-wrap:anywhere}")));
     }
 
     #[test]
