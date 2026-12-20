@@ -289,6 +289,9 @@ pub struct CliModel {
     /// Links to related commands and external documentation.
     #[serde(default)]
     pub see_also: Vec<SeeAlso>,
+    /// Merged error catalog entries accompanying this CLI reference.
+    #[serde(default)]
+    pub error_catalog: Vec<ErrorCodeSpec>,
     /// Unknown fields preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -497,7 +500,78 @@ pub struct ErrorCodeSpec {
     /// Associated process exit code, when specified.
     #[serde(default)]
     pub exit_code: Option<i32>,
+    /// Owning crate for a catalog entry.
+    #[serde(rename = "crate", default, skip_serializing_if = "Option::is_none")]
+    pub crate_name: Option<String>,
+    /// Source module for a catalog entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// Error class for a catalog entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    /// Optional description of the error class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class_description: Option<String>,
+    /// Raw class metadata, including producer extension keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class_metadata: Option<serde_json::Value>,
+    /// Severity badge value from the catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<String>,
+    /// Suggested recovery hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    /// Long-form Markdown documentation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Optional catalog introduction version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    /// Optional deprecation note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<String>,
+    /// Python exception class from an adapter overlay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python_exception: Option<String>,
+    /// Whether an adapter's exit status varies by command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code_varies_by_command: Option<bool>,
+    /// Placeholder metadata for the message template.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placeholders: Vec<ErrorCodePlaceholder>,
+    /// Alternative messages for rows sharing this wire code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternative_messages: Vec<String>,
+    /// Raw alternative catalog rows, retaining all source fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternative_rows: Vec<serde_json::Value>,
+    /// Adapter-specific extension values preserved from overlays.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub overlay_metadata: std::collections::BTreeMap<String, serde_json::Value>,
+    /// Unknown catalog-level producer keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_metadata: Option<serde_json::Value>,
+    /// Source `shares_wire` marker, when catalog-derived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shares_wire: Option<bool>,
     /// Unknown item keys preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Placeholder used by a catalog error message.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct ErrorCodePlaceholder {
+    /// Placeholder name without braces.
+    pub name: String,
+    /// Optional placeholder type metadata.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Optional placeholder description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Unknown placeholder keys preserved for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }

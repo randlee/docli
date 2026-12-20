@@ -12,6 +12,9 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+- Add sc-error catalog and adapter overlay inputs to `generate`, with schema
+  validation, shared-wire merging, and searchable HTML error reference pages.
+
 ## [0.3.1] — 2026-12-19
 
 ### Fixed

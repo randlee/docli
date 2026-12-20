@@ -162,6 +162,16 @@ same generation. Unresolved targets remain text and appear in JSON
 `data.unresolved_links`; human output reports them on stderr. Pass
 `--strict-links` to reject unresolved targets before writing any files.
 
+To add sc-error documentation to a generated site, repeat `--error-catalog`
+for base catalogs and `--error-overlay` for adapter overlays, or use
+`--error-catalog-dir` for a directory containing `*.errors.json` and
+`*.overlay.json` files. The long flag names identify the two input shapes at
+the call site. docli validates both against its vendored sc-error schema,
+merges entries by code, and writes `errors/index.html` plus one page per code.
+The index groups codes by crate and class and can filter by module. Generated
+CLI models include the merged `error_catalog` array in `#docli-data` (empty
+when no catalog is supplied).
+
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
 CliModel JSON document to stdout. Rust `docli` renders that JSON. The temporary

@@ -174,6 +174,7 @@ public sealed class CliModelJsonTests
         Assert.Empty(omitted.Sections.ExitCodes);
         Assert.Empty(omitted.Sections.ErrorCodes);
         Assert.Empty(omitted.SeeAlso);
+        Assert.Empty(omitted.ErrorCatalog);
 
         var partial = CliModelJson.Deserialize(
             """{"name":"demo","options":[{"name":"verbose"}],"arguments":[{"name":"file"}]}""");
@@ -195,6 +196,7 @@ public sealed class CliModelJsonTests
         Assert.Contains("\"environment\": []", serialized, StringComparison.Ordinal);
         Assert.Contains("\"exit_codes\": []", serialized, StringComparison.Ordinal);
         Assert.Contains("\"error_codes\": []", serialized, StringComparison.Ordinal);
+        Assert.Contains("\"error_catalog\": []", serialized, StringComparison.Ordinal);
         Assert.False(serialized.EndsWith('\n'));
     }
 
@@ -251,6 +253,7 @@ public sealed class CliModelJsonTests
         AssertFieldSet(schema, "EnvVar", typeof(EnvVar));
         AssertFieldSet(schema, "ExitCode", typeof(ExitCode));
         AssertFieldSet(schema, "ErrorCodeSpec", typeof(ErrorCodeSpec));
+        AssertFieldSet(schema, "ErrorCodePlaceholder", typeof(ErrorCodePlaceholder));
     }
 
     [Fact]
@@ -324,7 +327,12 @@ public sealed class CliModelJsonTests
             var name = match.Groups[1].Value;
             if (name != "extra")
             {
-                names.Add(name);
+                names.Add(name switch
+                {
+                    "crate_name" => "crate",
+                    "kind" => "type",
+                    _ => name,
+                });
             }
         }
 

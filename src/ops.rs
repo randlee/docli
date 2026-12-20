@@ -93,6 +93,12 @@ pub struct GenerateRequest {
     pub no_index: bool,
     /// Render switcher navigation across the generated CLI pages.
     pub cross_links: bool,
+    /// One or more base sc-error catalog files.
+    pub error_catalogs: Vec<PathBuf>,
+    /// One or more adapter overlay files.
+    pub error_overlays: Vec<PathBuf>,
+    /// Directory containing `*.errors.json` and `*.overlay.json` files.
+    pub error_catalog_dir: Option<PathBuf>,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
 }
@@ -462,6 +468,12 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Provide an input source",
         ));
     }
+    let loaded_catalog = crate::error_catalog::load(
+        &req.error_catalogs,
+        &req.error_overlays,
+        req.error_catalog_dir.as_deref(),
+    )
+    .map_err(|error| ErrorBody::input_invalid("error catalog", Some(&error)))?;
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),
@@ -619,6 +631,21 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         models.push((label, model, slug));
     }
+    if !loaded_catalog.is_empty() {
+        for (_, model, _) in &mut models {
+            model.error_catalog = loaded_catalog.clone();
+        }
+    }
+    let error_catalog = loaded_catalog
+        .is_empty()
+        .then(|| {
+            models
+                .first()
+                .map(|(_, model, _)| model.error_catalog.clone())
+        })
+        .flatten()
+        .filter(|catalog| !catalog.is_empty())
+        .unwrap_or(loaded_catalog);
     let multi = models.len() > 1;
     let default_href = if multi && !req.no_index {
         encode_path_segment(index_name)
@@ -752,6 +779,19 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             });
         }
         outputs.push(report);
+    }
+    let error_pages = render::error_catalog::render_pages(&error_catalog);
+    for page in error_pages {
+        let path = html_dir.join("errors").join(&page.filename);
+        if let Err(error) = write_file(&path, page.html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
     }
     let mut index_page = None;
     if let Some(html) = index_html {
