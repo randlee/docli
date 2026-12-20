@@ -1,9 +1,9 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.3.1`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.4.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.3.1` when you need a fixed binary.
+`cargo install sc-docli --version 0.4.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
@@ -12,14 +12,28 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-20
+
 ### Changed (breaking)
 
-- `GenerateRequest`, `ErrorCodeSpec`, and `CliModel` gained public fields. Downstream struct literals fail to compile until they initialize the new fields; this missing-field break is 0.4.0 material.
+- Rust library callers using struct literals for `GenerateRequest`,
+  `ErrorCodeSpec`, or `CliModel` must initialize their new fields. Existing CLI
+  behavior and model JSON remain compatible; embedded `#docli-data` gains the
+  additive `error_catalog` key.
 
 ### Added
 
-- Add sc-error catalog and adapter overlay inputs to `generate`, with schema
-  validation, shared-wire merging, and searchable HTML error reference pages.
+- `generate` accepts repeatable `--error-catalog` base catalogs and
+  `--error-overlay` adapter overlays, or `--error-catalog-dir` to discover
+  both in a directory. Inputs are validated against the sc-error schemas;
+  entries sharing a wire code through `shares_wire` are grouped. An overlay's
+  omitted code displays its exit status as “varies by command”. The generated
+  error reference includes an index and per-code pages (#113).
+- The error index displays severity, code, and description in tables, falling
+  back to the message template when a description is absent. Search and module
+  filtering hide empty crate and class groups, and long codes wrap (#114).
+
+`raised_by` and links from CLI pages to individual errors are not included.
 
 ## [0.3.1] — 2026-12-19
 

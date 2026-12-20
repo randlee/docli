@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.3.1`.
+need a specific version, for example `cargo install sc-docli --version 0.4.0`.
 
 ### GitHub Releases (prebuilt binaries)
 
@@ -171,6 +171,18 @@ merges entries by code, and writes `errors/index.html` plus one page per code.
 The index groups codes by crate and class and can filter by module. Generated
 CLI models include the merged `error_catalog` array in `#docli-data` (empty
 when no catalog is supplied).
+
+For example, from a docli checkout with a neighboring sc-compose checkout
+containing its `docs/errors` catalogs and overlays:
+
+```sh
+docli generate --input fixtures/repos/docli.json --html out/docli \
+  --error-catalog-dir ../sc-compose/docs/errors
+```
+
+The error reference includes an index and a page for each code. Overlay codes
+marked as omitted show “varies by command” for the exit status. `raised_by`
+and links from CLI pages to individual error pages are not included.
 
 `docli generate --dotnet-project path/to/export.csproj` executes that project.
 `docli-dotnet project` builds and runs the csproj, and the host must write one
