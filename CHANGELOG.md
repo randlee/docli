@@ -29,11 +29,16 @@ Release and channel checklists for maintainers are in
   entries sharing a wire code through `shares_wire` are grouped. An overlay's
   omitted code displays its exit status as “varies by command”. The generated
   error reference includes an index and per-code pages (#113).
+  The CLI page embeds the merged catalog in `#docli-data`.
+- Error page filenames reserve `index.html` and use stable hash-based names
+  for codes with no ASCII slug. Duplicate codes require exactly one primary
+  (`shares_wire: false`) row. Unsafe link and image URL schemes in catalog
+  Markdown descriptions are neutralized.
 - The error index displays severity, code, and description in tables, falling
   back to the message template when a description is absent. Search and module
   filtering hide empty crate and class groups, and long codes wrap (#114).
 
-`raised_by` and links from CLI pages to individual errors are not included.
+`raised_by` and links from CLI pages to the `errors/` reference are not included.
 
 ## [0.3.1] — 2026-12-19
 

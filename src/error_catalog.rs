@@ -11,8 +11,31 @@ use crate::schema::{ErrorCodePlaceholder, ErrorCodeSpec};
 
 const CATALOG_SCHEMA: &str = include_str!("../tests/fixtures/error-catalog/catalog-1.schema.json");
 
+/// An invalid or unreadable error catalog or overlay.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct CatalogError {
+    message: String,
+}
+
+impl std::fmt::Display for CatalogError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CatalogError {}
+
 /// Load, validate, and merge catalog and overlay paths.
 pub fn load(
+    catalogs: &[PathBuf],
+    overlays: &[PathBuf],
+    directory: Option<&Path>,
+) -> Result<Vec<ErrorCodeSpec>, CatalogError> {
+    load_inner(catalogs, overlays, directory).map_err(|message| CatalogError { message })
+}
+
+fn load_inner(
     catalogs: &[PathBuf],
     overlays: &[PathBuf],
     directory: Option<&Path>,
@@ -70,13 +93,12 @@ pub fn load(
         for (code, mut group) in rows {
             source_by_code.insert(code.clone(), path.clone());
             if group.len() > 1 {
-                let has_primary = group.iter().any(|row| !row.shares_wire);
-                let has_shared = group.iter().any(|row| row.shares_wire);
-                if !has_primary || !has_shared {
+                let primary_count = group.iter().filter(|row| !row.shares_wire).count();
+                if primary_count != 1 {
                     return Err(invalid_file(
                         &path,
                         &format!(
-                            "repeated error code {code} must include at least one shares_wire: false row and one shares_wire: true row"
+                            "repeated error code {code} must include exactly one shares_wire: false row; all others must be shares_wire: true"
                         ),
                     ));
                 }
