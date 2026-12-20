@@ -753,7 +753,6 @@ pub struct RenderContext {
     pub up: Option<UpLink>,
     /// Optional page-template `site.pages` switcher context.
     pub(crate) site: Option<SwitcherSite>,
-    /// Optional link to a generated error catalog index.
     /// Emit static anchor ids for index links.
     pub(crate) anchor_ids: bool,
     /// Whether multiple models are being rendered.

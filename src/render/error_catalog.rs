@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use pulldown_cmark::{html, CowStr, Event, Options, Parser};
+use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::schema::ErrorCodeSpec;
 
@@ -219,7 +220,7 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
 
 fn filenames(catalog: &[ErrorCodeSpec]) -> BTreeMap<String, String> {
     let mut filenames = BTreeMap::new();
-    let mut used = HashSet::new();
+    let mut used = HashSet::from(["index.html".to_owned()]);
     for entry in catalog {
         let slug = slug(&entry.code);
         let mut filename = format!("{slug}.html");
@@ -248,7 +249,7 @@ fn slug(value: &str) -> String {
         }
     }
     if out.is_empty() {
-        "error".into()
+        format!("error-{:x}", Sha256::digest(value.as_bytes()))[..14].to_owned()
     } else {
         out
     }
@@ -296,11 +297,52 @@ fn render_markdown(markdown: &str) -> String {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let parser = Parser::new_ext(markdown, options).map(|event| match event {
         Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(CowStr::from(raw.into_string())),
+        Event::Start(Tag::Link {
+            link_type,
+            dest_url,
+            title,
+            id,
+        }) => Event::Start(Tag::Link {
+            link_type,
+            dest_url: safe_markdown_url(dest_url),
+            title,
+            id,
+        }),
+        Event::Start(Tag::Image {
+            link_type,
+            dest_url,
+            title,
+            id,
+        }) => Event::Start(Tag::Image {
+            link_type,
+            dest_url: safe_markdown_url(dest_url),
+            title,
+            id,
+        }),
         other => other,
     });
     let mut html = String::new();
     html::push_html(&mut html, parser);
     html
+}
+
+fn safe_markdown_url(url: CowStr<'_>) -> CowStr<'_> {
+    let text = url.trim();
+    if text.chars().any(|ch| ch.is_ascii_control() || ch == '\\') {
+        return CowStr::from("");
+    }
+    let colon = text.find(':');
+    let boundary = text.find(['/', '?', '#']).unwrap_or(text.len());
+    if let Some(colon) = colon.filter(|colon| *colon < boundary) {
+        let scheme = &text[..colon];
+        if !["http", "https", "mailto"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+        {
+            return CowStr::from("");
+        }
+    }
+    url
 }
 
 fn render_inline_markdown(markdown: &str) -> String {
@@ -324,7 +366,7 @@ fn escape(value: &str) -> String {
 const STYLE: &str = r#"
 :root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif;--surface:#fff;--ink:#18212a;--muted:#536273;--line:#d7e0e8;--accent:#176b87;--severity-error:#b42318;--severity-warning:#805400;--severity-info:#006c8e}
 @media(prefers-color-scheme:dark){:root{--surface:#131a20;--ink:#e8eef3;--muted:#b0bdc8;--line:#35424d;--accent:#78cbe5;--severity-error:#ff7166;--severity-warning:#ffd166;--severity-info:#80d8f0}}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,li code{overflow-wrap:anywhere}h1 code,.error-index-table code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}a{color:var(--accent)}.error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--severity-error)}.severity-warning{color:var(--severity-warning)}.severity-info{color:var(--severity-info)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
+*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}a{color:var(--accent)}.error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--severity-error)}.severity-warning{color:var(--severity-warning)}.severity-info{color:var(--severity-info)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
 "#;
 
 const SEARCH_SCRIPT: &str = r#"const search=document.getElementById('error-search');const moduleFilter=document.getElementById('module-filter');const noMatches=document.getElementById('no-error-matches');function filterRows(){const query=search.value.trim().toLowerCase();const module=moduleFilter.value;const rows=document.querySelectorAll('[data-error-row]');let visibleCount=0;for(const row of rows){row.hidden=!row.dataset.search.includes(query)||(module!==''&&row.dataset.module!==module);if(!row.hidden)visibleCount++;}for(const section of document.querySelectorAll('[data-error-class]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-row]')).some(row=>!row.hidden);for(const section of document.querySelectorAll('[data-error-crate]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-class]')).some(group=>!group.hidden);noMatches.hidden=visibleCount!==0;}search.addEventListener('input',filterRows);moduleFilter.addEventListener('change',filterRows);"#;
@@ -372,7 +414,24 @@ mod tests {
         let pages = render_pages(&[entry]);
         assert!(pages.iter().all(|page| page
             .html
-            .contains("h1 code,.message code,li code{overflow-wrap:anywhere}")));
+            .contains("h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}")));
+    }
+
+    #[test]
+    fn markdown_allows_safe_links_and_neutralizes_unsafe_links_and_images() {
+        let entry: ErrorCodeSpec = serde_json::from_value(json!({
+            "code":"SAFE", "meaning":"example", "description":
+              "[ok](https://example.com) [mail](mailto:a@example.com) [relative](../guide) [fragment](#part) [bad](javascript:alert) ![bad image](data:image/png;base64,AAAA) [vb](vbscript:run)"
+        })).unwrap();
+        for page in render_pages(&[entry]) {
+            assert!(page.html.contains("href=\"https://example.com\""));
+            assert!(page.html.contains("href=\"mailto:a@example.com\""));
+            assert!(page.html.contains("href=\"../guide\""));
+            assert!(page.html.contains("href=\"#part\""));
+            assert!(!page.html.contains("href=\"javascript:"));
+            assert!(!page.html.contains("src=\"data:"));
+            assert!(!page.html.contains("href=\"vbscript:"));
+        }
     }
 
     #[test]

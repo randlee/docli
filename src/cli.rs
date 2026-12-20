@@ -40,7 +40,7 @@ pub enum Command {
         /// Output directory for HTML (index.html for one model, slug pages for multiple).
         #[arg(long, value_name = "DIR")]
         html: Option<PathBuf>,
-        /// Write a single HTML page at this exact path.
+        /// Write a single HTML page at this exact path; catalog pages go in errors/ beside it.
         #[arg(long, value_name = "FILE")]
         html_file: Option<PathBuf>,
         /// Header link target.

@@ -1,6 +1,6 @@
 {
   "name": "docli",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Language-agnostic CLI documentation generator",
   "long_description": "",
   "epilogue": "",
@@ -112,7 +112,7 @@
           "name": "html_file",
           "long": "--html-file",
           "short": null,
-          "help": "Write a single HTML page at this exact path",
+          "help": "Write a single HTML page at this exact path; catalog pages go in errors/ beside it",
           "long_help": "",
           "value_name": "FILE",
           "required": false,

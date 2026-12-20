@@ -473,7 +473,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         &req.error_overlays,
         req.error_catalog_dir.as_deref(),
     )
-    .map_err(|error| ErrorBody::input_invalid("error catalog", Some(&error)))?;
+    .map_err(|error| ErrorBody::input_invalid("error catalog", Some(&error.to_string())))?;
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),

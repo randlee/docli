@@ -384,3 +384,119 @@ fn real_sc_compose_catalogs_render_end_to_end() {
         assert!(html.len() < 5_000, "unexpectedly large detail page");
     }
 }
+
+#[test]
+fn repeated_code_requires_exactly_one_primary() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut base = base_catalog("ERR_MULTIPLE_PRIMARY", false);
+    let primary = base["errors"][0].clone();
+    let mut shared = primary.clone();
+    shared["shares_wire"] = json!(true);
+    base["errors"]
+        .as_array_mut()
+        .unwrap()
+        .extend([primary, shared]);
+    let path = write_json(temp.path(), "duplicate.errors.json", &base);
+    let typed: error_catalog::CatalogError =
+        error_catalog::load(std::slice::from_ref(&path), &[], None).unwrap_err();
+    assert!(typed.to_string().contains("ERR_MULTIPLE_PRIMARY"));
+    let error = assert_invalid_generate(temp.path(), vec![path], vec![]);
+    assert!(error.details["cause"]
+        .as_str()
+        .unwrap()
+        .contains("ERR_MULTIPLE_PRIMARY"));
+}
+
+#[test]
+fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = write_json(
+        temp.path(),
+        "base.errors.json",
+        &base_catalog("ERR_PRESENT", false),
+    );
+    let orphan = write_json(
+        temp.path(),
+        "orphan.overlay.json",
+        &json!({"schema":"sc-error/overlay/1","adapter":"demo-cli","codes":{},"omitted":["ERR_MISSING"]}),
+    );
+    let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![orphan]);
+    assert!(error.details["cause"]
+        .as_str()
+        .unwrap()
+        .contains("ERR_MISSING"));
+    for (field, first, second) in [
+        ("exit_status", json!(2), json!(3)),
+        ("python_exception", json!("First"), json!("Second")),
+    ] {
+        let one = write_json(
+            temp.path(),
+            "one.overlay.json",
+            &overlay("ERR_PRESENT", json!({field:first})),
+        );
+        let two = write_json(
+            temp.path(),
+            "two.overlay.json",
+            &overlay("ERR_PRESENT", json!({field:second})),
+        );
+        let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![one, two]);
+        let cause = error.details["cause"].as_str().unwrap();
+        assert!(
+            cause.contains("ERR_PRESENT") && cause.contains(field),
+            "{cause}"
+        );
+    }
+}
+
+#[test]
+fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut base = base_catalog("INDEX", false);
+    let row = base["errors"][0].clone();
+    for code in ["a.b", "A_B", "日本語", "!!!"] {
+        let mut next = row.clone();
+        next["code"] = json!(code);
+        base["errors"].as_array_mut().unwrap().push(next);
+    }
+    let path = write_json(temp.path(), "base.errors.json", &base);
+    let response = generate(generate_request(
+        temp.path(),
+        vec![path.clone()],
+        vec![],
+        None,
+    ));
+    assert!(response.ok, "{:?}", response.error);
+    let dir = temp.path().join("site/errors");
+    let index = fs::read_to_string(dir.join("index.html")).unwrap();
+    assert_eq!(index.matches("data-error-row data-module=").count(), 5);
+    assert!(dir.join("index-2.html").exists());
+    assert!(dir.join("a-b.html").exists() && dir.join("a-b-2.html").exists());
+    let pages = docli::render::error_catalog::render_pages(
+        &error_catalog::load(&[path], &[], None).unwrap(),
+    );
+    let names: Vec<_> = pages
+        .iter()
+        .map(|p| p.filename.clone())
+        .filter(|n| n.starts_with("error-"))
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    assert!(names.iter().all(|n| n.len() == "error-12345678.html".len()));
+    let reverse = docli::render::error_catalog::render_pages(
+        &error_catalog::load(
+            &[write_json(temp.path(), "reverse.errors.json", &{
+                base["errors"].as_array_mut().unwrap().reverse();
+                base
+            })],
+            &[],
+            None,
+        )
+        .unwrap(),
+    );
+    let reverse_names: Vec<_> = reverse
+        .iter()
+        .map(|p| p.filename.clone())
+        .filter(|n| n.starts_with("error-"))
+        .collect();
+    assert_eq!(names, reverse_names);
+}
