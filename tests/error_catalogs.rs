@@ -369,7 +369,7 @@ fn real_sc_compose_catalogs_render_end_to_end() {
 
     let error_dir = output.join("errors");
     let index = fs::read_to_string(error_dir.join("index.html")).unwrap();
-    assert_eq!(index.matches("<li data-error-row").count(), 146);
+    assert_eq!(index.matches("<tr data-error-row").count(), 146);
     assert!(index.contains("id=\"module-filter\""));
     assert!(index.contains("sc_composer::codes"));
     let detail_pages = fs::read_dir(&error_dir)
