@@ -69,7 +69,7 @@ Rendering (f.3), diff (f.4) and history flags (f.5).
 
 - The sc-runtime fixtures load into the expected `SchemaSet`: 1 database, 3 engines, membership parity passes.
 - Each rejection rule has a test asserting `DOCLI.INPUT_INVALID`, the `details` and no writes.
-- Unknown tbls keys round-trip byte-for-byte through serialize.
+- Unknown tbls keys survive a semantic round-trip: a fixture with unknown keys at the top level and at table, column, index, constraint, trigger and relation level is deserialized, serialized and deserialized again, and every unknown key and its JSON value compare equal (`serde_json::Value` equality, not byte identity).
 - `cargo build --no-default-features --lib` passes with the new module.
 - An invocation without schema flags is byte-identical to before (CLI page, envelope, goldens).
 
