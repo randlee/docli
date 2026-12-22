@@ -14,7 +14,7 @@ This planning branch does not edit `docs/requirements.md` or `docs/architecture.
 
 - #118 is the epic, with the operator decisions of 2026-12-21.
 - #105 contains Phase F decisions D1–D9; its file-layout decisions for databases still hold.
-- #110 (`#[non_exhaustive]` public API) is a **prerequisite that lands on `develop` before f.0**. It is not a Phase F sprint.
+- #110 is **not** a Phase F dependency. New `GenerateRequest` fields (f.2) are a documented breaking change for struct-literal library users in 0.5.0 (pre-1.0 minor; no known library users).
 
 Issue bodies are input, not authority. The operator decisions below govern any differences.
 
@@ -36,10 +36,10 @@ These were decided by the operator before drafting. Sprint docs must not reopen 
   - `<html>/schema/<database>/<table>.html`
   - `<html>/schema/changes/<version>.html`
 - **Schema pages use the standalone error-page styling**, not the template packs. Pack integration for `errors/` and `schema/` is one later item.
-- **Schema-only runs.** `docli generate` with a schema input and no `--input` writes no CLI page. stdin is read only when no input of any kind is given. This changes no existing invocation, because the schema flags are new.
+- **Schema-only runs.** `docli generate` with a schema input and no `--input` writes no CLI page. stdin is suppressed only when a schema input is present and neither `--input` nor `--dotnet-project` is given. Runs without schema flags, including error-catalog-only runs, keep 0.4.0 behaviour.
 - **Membership semantics follow sc-runtime as built.** `shared = [table, ...]` lists the tables that must exist in every engine snapshot of that database. docli verifies parity and labels the extra tables as engine-specific. Unknown keys are preserved, so per-table ownership can be added later without breaking anything.
 - **Renames come only from a producer-owned hints file** (`--schema-renames`), never from heuristics. Without a hint, a rename shows as a removal plus an addition, and is therefore breaking.
-- **The diff classification rules are a closed table** with stable rule ids (f.4). `Unknown` is a valid classification; it is never silently mapped to `Compatible`.
+- **The diff classification rules are a closed table** with stable rule ids (f.4a). `Unknown` is a valid classification; it is never silently mapped to `Compatible`.
 - **Version bump to 0.5.0** at phase end.
 
 ## Pipeline after Phase F
@@ -66,19 +66,20 @@ The sprint index names the closing layer for each part of #118.
 
 | Sprint | Doc | Closes | Depends on |
 |--------|-----|--------|------------|
-| f.0 | [f0-integrate-branch.md](f0-integrate-branch.md) | Sync develop to integration | plan merged, #110 on develop |
+| f.0 | [f0-integrate-branch.md](f0-integrate-branch.md) | Sync develop to integration | plan merged |
 | f.1 | [f1-normative-baselines.md](f1-normative-baselines.md) | Requirements and ADRs | f.0 |
 | f.2 | [f2-schema-input.md](f2-schema-input.md) | Snapshot model, loading, validation | f.1 |
 | f.3 | [f3-schema-render.md](f3-schema-render.md) | Schema pages | f.2 |
-| f.4 | [f4-diff-engine.md](f4-diff-engine.md) | `docli diff --kind schema` | f.2 |
-| f.5 | [f5-history.md](f5-history.md) | Changes pages and badges | f.3, f.4 |
+| f.4a | [f4a-diff-engine.md](f4a-diff-engine.md) | Diff engine and rule table | f.2 |
+| f.4b | [f4b-diff-cli.md](f4b-diff-cli.md) | Rename hints, `docli diff --kind schema` | f.4a |
+| f.5 | [f5-history.md](f5-history.md) | Changes pages and badges | f.3, f.4b |
 | f.6 | [f6-atm-core-backfill.md](f6-atm-core-backfill.md) | atm-core historical snapshots | f.0 (track B, no docli code dependency) |
 | f.7 | [f7-consumer-proof.md](f7-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.5, f.6 |
 | f.8 | [f8-phase-close.md](f8-phase-close.md) | Phase-end QA and close | f.7 |
 
 **Tracks:**
-- **Track A:** f.1 → f.2 → (f.3 ∥ f.4) → f.5.
-- **Track B:** f.6 runs from f.0 in parallel. Its snapshots become test fixtures for f.4 and f.5 as soon as they land. If f.6 is not ready, f.4/f.5 use synthetic fixtures and f.7 adds the real ones.
+- **Track A:** f.1 → f.2 → (f.3 ∥ f.4a → f.4b) → f.5.
+- **Track B:** f.6 runs from f.0 in parallel. Its snapshots become test fixtures for f.4a and f.5 as soon as they land. If f.6 is not ready, f.4a/f.5 use synthetic fixtures and f.7 adds the real ones.
 
 ## Gates (every implementation sprint, f.2–f.7)
 
@@ -94,9 +95,9 @@ git diff --check
 
 - **`--no-fail-fast`** is required (see Phase E for the .NET host-failure rule).
 - **CI** must be green on all three OS jobs before a layer is accepted.
-- **Site regeneration:** sprints that change docli's own CLI (f.2, f.4) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh`. Commit the result, rerun, and require `git diff --exit-code -- fixtures/repos/docli.json site/cli/` to be empty.
+- **Site regeneration:** sprints that change docli's own CLI (f.2, f.4b) regenerate `fixtures/repos/docli.json` and `site/cli/` with `scripts/regenerate-site-cli.sh`. Commit the result, rerun, and require `git diff --exit-code -- fixtures/repos/docli.json site/cli/` to be empty.
 - **.NET:** sprints that add a `#docli-data` key run the .NET host gate (Phase D README) with the pinned SDK.
-- **New public types** are `#[non_exhaustive]` and get constructors (post-#110 rule).
+- **New public types** are `#[non_exhaustive]` and get constructors.
 
 **Documentation ownership:** f.1 alone owns requirements and architecture. Feature sprints own their README and CHANGELOG entries.
 

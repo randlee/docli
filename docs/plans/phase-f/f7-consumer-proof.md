@@ -26,7 +26,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   - Render with `--schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2` plus the six earlier tags (v1.2.0 … v1.7.0) as `--schema-history`.
   - Commit the expected report summaries (Breaking/Unknown/Compatible per version) as a test pinned to the f.6 fixtures.
   - Write the render to a scratch directory for the operator.
-  - Each Breaking or Unknown change in the real history is checked by the reviewer against atm-core's code at that tag (file:line). Any misclassification is a defect to fix in f.4's rules, not a test edit.
+  - Each Breaking or Unknown change in the real history is checked by the reviewer against atm-core's code at that tag (file:line). Any misclassification is a defect to fix in f.4a's rules, not a test edit.
 - **sc-runtime:**
   - Scaffold a project from sc-runtime develop (the SHA is recorded), then render its `schema/widgets/` with membership `crates/schema/membership.toml`.
   - Send pyr@run the render path and any membership or snapshot asks (e.g. per-table ownership), as a message recorded in the PR.

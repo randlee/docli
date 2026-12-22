@@ -11,7 +11,7 @@ target: integrate/phase-f
 
 ## Goal and closure
 
-Produce real tbls snapshots of atm-core's `mail.db` at seven release tags, as committed fixtures. This is docli-owned (operator decision 4). It closes no requirement id: it supplies real evidence for f.4, f.5 and f.7.
+Produce real tbls snapshots of atm-core's `mail.db` at seven release tags, as committed fixtures. This is docli-owned (operator decision 4). It closes no requirement id: it supplies real evidence for f.4a, f.5 and f.7.
 
 ## Hard Dependencies
 
@@ -21,7 +21,7 @@ Produce real tbls snapshots of atm-core's `mail.db` at seven release tags, as co
 
 - **One DB, `mail.db`.** The DDL is in `crates/atm-storage-rusqlite/src/` (the crate was `atm-rusqlite` before v1.2.2).
 - **Schema entry point:** `shared_db::ensure_schema`.
-- **Creating a DB without a daemon:** `SqliteStorageBackend::new(path)` (HEAD `lib.rs:497`).
+- **Creating a DB without a daemon:** `SqliteStorageBackend::new(path)` (`lib.rs:497` at v1.7.2).
 - **No migrations table.** There are idempotent creates, `ensure_column` ALTERs and table rebuilds. A version marker exists only from v1.7.0.
 - **Tags:**
 
@@ -46,7 +46,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   4. write `<out-dir>/<tag>/mail/sqlite.tbls.json`, then remove the worktree.
 
   If the constructor's name differs at a tag, the per-tag driver is selected from a table in the script, with a comment citing the tag's file:line. The script fails loudly; it never skips a tag.
-- **tbls pin:** the same version as sc-runtime's `tools/tbls.toml`. The script checks `tbls version` and fails on a mismatch.
+- **tbls pin:** the same version as sc-runtime's `template/tools/tbls.toml`. The script checks `tbls version` and fails on a mismatch.
 - **Committed fixtures:** `fixtures/schema/atm-core/<tag>/mail/sqlite.tbls.json` for the seven tags, with `fixtures/schema/atm-core/SOURCE.md` recording:
   - the atm-core commit SHA of each tag;
   - the tbls version;
@@ -63,7 +63,7 @@ Committing anything to atm-core. Postgres and MySQL (atm-core is SQLite only). C
 
 - Seven snapshot files exist, each a valid tbls JSON that loads under f.2 rules once f.2 lands. Before f.2, `python3 -m json.tool` validates them.
 - Each tag's table set matches the investigation's summary (e.g. v1.2.0 has `tasks`, v1.2.2 has no `tasks`, v1.6.0 has `tasks`, v1.7.0 has `atm_storage_schema_version`). Any mismatch is reported, not edited.
-- Rerunning the script for any tag reproduces a byte-identical file.
+- Rerunning the script for any tag on the same host and tbls version reproduces a byte-identical file (across hosts, bundled SQLite versions may change `driver` metadata; that is not compared by f.4a).
 - SOURCE.md is complete.
 
 ## Required Validation

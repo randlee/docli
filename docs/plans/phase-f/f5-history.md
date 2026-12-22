@@ -16,7 +16,7 @@ Render version history from labelled snapshots. Closes `REQ-DOCLI-SCHEMA-006` an
 ## Hard Dependencies
 
 - f.3
-- f.4
+- f.4b
 
 ## Deliverables
 
@@ -24,8 +24,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 - **`generate --schema-history <LABEL>=<DIR>`**, repeatable, oldest first.
   - `--schema-dir` is the newest state, labelled by `--schema-label <LABEL>` (required when history is given).
-  - **Labels** are 1–64 characters from `[A-Za-z0-9._-]`, first and last characters alphanumeric, no `..` anywhere, not `index` in any case, unique case-insensitively (the `REQ-DOCLI-SCHEMA-006` predicate); otherwise `DOCLI.USAGE` before any write. Because labels start and end alphanumeric and contain no `..`, a valid `between` value contains exactly one `..` and splits unambiguously there. The changes page file name is the label lowercased, so no two labels can collide and none can escape `schema/changes/`.
-  - `--schema-renames` with history: every hint must carry `between = "<old-label>..<new-label>"` naming one consecutive pair; a hint without `between`, or naming a non-consecutive or unknown pair, is `DOCLI.INPUT_INVALID`. Each pair is then validated under the f.4 rename semantics.
+  - **Labels** are 1–64 characters from `[A-Za-z0-9._-]`, first and last characters alphanumeric, no `..` anywhere, not `index` or a Windows device name in any case, unique case-insensitively including the `--schema-label` value (the `REQ-DOCLI-SCHEMA-006` predicate); otherwise `DOCLI.USAGE` before any write. Because labels start and end alphanumeric and contain no `..`, a `between` value is split at its first `..`, and both halves must be known labels forming a consecutive pair. The changes page file name is the label lowercased, so no two labels can collide and none can escape `schema/changes/`.
+  - `--schema-renames` with history: every hint must carry `between = "<old-label>..<new-label>"` naming one consecutive pair; a hint without `between`, or naming a non-consecutive or unknown pair, is `DOCLI.INPUT_INVALID`. Each pair is then validated under the f.4b rename semantics (`Renames::for_pair`).
   - **Membership:** `--schema-membership` validates the newest state only. Historic states are loaded without parity checks, and the `SCHEMA.MEMBERSHIP.*` rules do not fire in history (membership history is out of scope; `docli diff` covers a two-state membership change).
 - **`schema/changes/index.html`:** lists the versions newest first, with Breaking/Unknown/Compatible counts per version.
 - **`schema/changes/<label>.html`:** one page per consecutive pair.
@@ -44,9 +44,9 @@ Git-tag reading (history is supplied as directories), cross-kind history, and pe
 
 ## Acceptance Criteria
 
-- A 3-snapshot synthetic history renders 2 changes pages, a correct changes index, and badges matching the f.4 reports.
+- A 3-snapshot synthetic history renders 2 changes pages, a correct changes index, and badges matching the f.4a reports.
 - A remove-then-re-add table shows both events.
-- Hostile labels (`../x`, `a/b`, `.hidden`, `a.`, `a..b`, `index`, `Index`, `V1` with `v1`, a 65-character label) are rejected with `DOCLI.USAGE` and nothing is written.
+- Hostile labels (`../x`, `a/b`, `.hidden`, `a.`, `a..b`, `index`, `Index`, `con`, `V1` with `v1`, a history label equal to `--schema-label`, a 65-character label) are rejected with `DOCLI.USAGE` and nothing is written.
 - A `between` value with other than exactly one `..` (e.g. `a...b`), or naming a non-consecutive or unknown pair, is rejected with `DOCLI.INPUT_INVALID` (it is renames-file content, not a flag) and nothing is written; `v1.2..v1.3` is accepted.
 - A history whose oldest snapshot lacks a table listed as `shared` in the current membership renders without a parity error and with no membership changes.
 - Output is byte-identical across runs.

@@ -30,7 +30,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
     - collapsible DDL (`def`);
     - **engine tabs:** one tab per engine that has the table. Differences between engines (type or nullability) are highlighted in a per-table "engine differences" list. A table that is missing from an engine shows "not present in <engine>".
   - **Styling and behaviour:** the standalone reference styling shared with `errors/` (ADR-012), with search over table, column and comment, and the 0.4.0 wrap rules for long identifiers.
-- **File names** come from the ADR-012 slug function. `index` and `changes` are reserved, and collisions get stable hash suffixes. Tests cover table names `index` and `changes`, and two tables differing only in case.
+- **File names** come from the ADR-012 slug function, extracted here from `render/error_catalog.rs` and used by both `errors/` and `schema/`. A test pins the 0.4.0 `errors/` file names for the sc-compose catalog fixture (unchanged); tests cover table names `index`, `con` and two tables differing only in case.
 - **Escaping (`REQ-DOCLI-SCHEMA-008`):** every snapshot-derived string (names, types, defaults, comments, DDL, unknown-key values) goes through the crate's existing HTML `escape` for text and attribute contexts; slugs are used for `href`s. `#docli-data` uses a new `templates::embed_json_strict` (schema and changes pages only):
 
   ```rust
