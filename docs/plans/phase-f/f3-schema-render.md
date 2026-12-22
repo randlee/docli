@@ -31,7 +31,15 @@ Every deliverable in this sprint must be production-ready for the scope it claim
     - **engine tabs:** one tab per engine that has the table. Differences between engines (type or nullability) are highlighted in a per-table "engine differences" list. A table that is missing from an engine shows "not present in <engine>".
   - **Styling and behaviour:** the standalone reference styling shared with `errors/` (ADR-012), with search over table, column and comment, and the 0.4.0 wrap rules for long identifiers.
 - **File names** come from the ADR-012 slug function. `index` and `changes` are reserved, and collisions get stable hash suffixes. Tests cover table names `index` and `changes`, and two tables differing only in case.
-- **Escaping (`REQ-DOCLI-SCHEMA-008`):** every snapshot-derived string (names, types, defaults, comments, DDL, unknown-key values) goes through the crate's existing HTML `escape` for text and attribute contexts; slugs are used for `href`s. `#docli-data` uses `templates::embed_json`, the same function as CLI and error pages. No other embedding path is added.
+- **Escaping (`REQ-DOCLI-SCHEMA-008`):** every snapshot-derived string (names, types, defaults, comments, DDL, unknown-key values) goes through the crate's existing HTML `escape` for text and attribute contexts; slugs are used for `href`s. `#docli-data` uses a new `templates::embed_json_strict` (schema and changes pages only):
+
+  ```rust
+  /// serde_json output with < > & U+2028 U+2029 written as \u003c \u003e \u0026 \u2028 \u2029.
+  /// Inside JSON these characters only occur in strings, so the escape is lossless.
+  pub(crate) fn embed_json_strict(value: &impl serde::Serialize) -> String;
+  ```
+
+  The existing `embed_json` (which escapes only `</`) stays as is, so CLI and error pages are byte-identical. Unit tests cover all five characters, `</script`, `<!--` and a parse-back equality; existing goldens are untouched.
 - **`#docli-data` on schema pages** is the serialized `SchemaSet` (`REQ-DOCLI-SCHEMA-005`), carrying logical source names only. The CLI page's `#docli-data` is unchanged when schema inputs are present. Tests prove both.
 - **Envelope:** `outputs` lists every schema file with its size and sha256 in deterministic order, and `data.schema` gives `{databases, tables, engines}` counts.
 - **README:** a section with a sc-runtime example command; **CHANGELOG** `[Unreleased]` entry.
