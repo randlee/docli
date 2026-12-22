@@ -23,7 +23,7 @@ Prove the feature on both real consumers and get the operator's UX review before
 Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
 
 - **atm-core:**
-  - Render with `--schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2` plus the five earlier tags as `--schema-history`.
+  - Render with `--schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2` plus the six earlier tags (v1.2.0 … v1.7.0) as `--schema-history`.
   - Commit the expected report summaries (Breaking/Unknown/Compatible per version) as a test pinned to the f.6 fixtures.
   - Write the render to a scratch directory for the operator.
   - Each Breaking or Unknown change in the real history is checked by the reviewer against atm-core's code at that tag (file:line). Any misclassification is a defect to fix in f.4's rules, not a test edit.
@@ -44,7 +44,7 @@ Changes to sc-runtime or atm-core repositories.
 ## Acceptance Criteria
 
 - Both renders build with 0 validation errors.
-- The atm-core history shows at least the two breaking removals the investigation identified (v1.2.2 tasks, v1.4.2 replay tables), or a documented correction.
+- The atm-core history shows `SCHEMA.TABLE.REMOVED` (Breaking) for `tasks` on the v1.2.0→v1.2.2 page and for the replay tables on the v1.2.2→v1.4.2 page, and `tasks` re-added at v1.6.0. A mismatch is a defect to investigate (fixture or rule), not a criterion to revise.
 - The width sweep is clean.
 - The operator UX review is recorded with its disposition.
 

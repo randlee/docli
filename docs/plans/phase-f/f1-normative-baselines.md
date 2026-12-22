@@ -28,8 +28,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 ### `docs/architecture.md`
 
 - **ADR-010 — Documentation inputs are committed snapshots.**
-  - docli renders and compares only committed files produced by the consumer (CLI models, sc-error catalogs, tbls schema snapshots).
-  - It never connects to a database, runs migrations, runs tbls or parses source code.
+  - **Scope:** schema and error-catalog inputs only. Schema and catalog data reach docli only as committed files produced by the consumer (sc-error catalogs, tbls schema snapshots); for these inputs docli never connects to a database, runs migrations, runs tbls or parses source code.
+  - Existing CLI-model inputs (stdin, `--input`, and the dotnet project export) are out of this ADR's scope and unchanged; no existing test or behaviour changes.
   - Producers own snapshot generation and the drift gate.
   - Records the 0.4.0 error-catalog input as the first instance (as built) and tbls JSON as the second.
 - **ADR-011 — Change reports are typed and rule-classified.**
@@ -44,7 +44,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 - **ARCH-RULE-013** (ADR-010): no module may open a database connection or spawn `tbls`.
   - Gate: `! grep -rnE 'rusqlite|sqlx|Command::new\("tbls"' src/` (allow-list: none).
 - **ARCH-RULE-014** (ADR-011): classification lives only in `src/diff/rules.rs`. Renderers and the CLI consume `Change` records and never reclassify.
-  - Gate: `grep -rn 'Compatibility::' src/ | grep -v '^src/diff/'` lists constructions only in `src/diff/`; reads elsewhere are allowed.
+  - Enforced by the type system, not grep: a `Change` stores a `Rule` (crate-private construction) and has no settable compatibility; `Change::compatibility()` returns `self.rule.compatibility()`, and `Rule::compatibility()` is defined only in `src/diff/rules.rs` (f.4 signatures). Code outside `src/diff/` can read compatibility but cannot produce a `Change` with a different one.
+  - Gate: a compile-fail test (the #110 harness) proving `Change` cannot be constructed or its compatibility set outside the crate, plus a unit test asserting every `Rule` maps to the compatibility in the f.4 table.
 - **Amend ARCH-RULE-011:** the new `src/schema_snapshot.rs` and `src/diff/` modules compile without `render`. They are adapter-side data and logic.
 
 ### `docs/requirements.md`
@@ -54,13 +55,14 @@ New ids, each one sentence of behaviour plus the sprint that closes it:
 | Id | Behaviour | Sprint |
 |----|-----------|--------|
 | `REQ-DOCLI-SCHEMA-001` | Load tbls JSON snapshots from `--schema-dir` (`<database>/<engine>.tbls.json`) or repeatable `--schema <database>/<engine>=<file>`; unknown keys preserved | f.2 |
-| `REQ-DOCLI-SCHEMA-002` | Validate snapshots: malformed or missing required tbls keys, duplicate table names within a snapshot, a column referencing an unknown table in a relation, and an engine not in {sqlite, postgres, mysql} fail with `DOCLI.INPUT_INVALID` naming file and key | f.2 |
+| `REQ-DOCLI-SCHEMA-002` | Validate snapshots: malformed JSON, a missing required key or wrong JSON type (required keys per the f.2 field table), duplicate table names within a snapshot, a column referencing an unknown table in a relation, and an engine not in {sqlite, postgres, mysql} fail with `DOCLI.INPUT_INVALID` naming file and key | f.2 |
 | `REQ-DOCLI-SCHEMA-003` | `--schema-membership <file>`: every `shared` table exists in every engine snapshot of that database, else `DOCLI.INPUT_INVALID` naming table and engine; engine-only tables are reported, not rejected | f.2 |
+| `REQ-DOCLI-SCHEMA-008` | All snapshot-derived text is HTML-escaped by context, and `#docli-data` is embedded with the existing `templates::embed_json` (no raw `<`, `>`, `&`, U+2028, U+2029); hostile names, comments, DDL and unknown keys cannot inject markup or script | f.3 |
 | `REQ-DOCLI-SCHEMA-004` | Schema pages: database index, one page per table (columns, type, nullability, default, comment, PK, FK, indexes, constraints, triggers, DDL), engine tabs, relations list with links | f.3 |
-| `REQ-DOCLI-SCHEMA-005` | `#docli-data` of schema pages carries the loaded snapshot set; the CLI page's `#docli-data` is unchanged by schema inputs | f.3 |
+| `REQ-DOCLI-SCHEMA-005` | `#docli-data` of schema pages carries the loaded snapshot set with path-independent source names (`<database>/<engine>.tbls.json`, never a filesystem path); the CLI page's `#docli-data` is unchanged by schema inputs | f.3 |
 | `REQ-DOCLI-DIFF-001` | `docli diff --kind schema --old <dir> --new <dir> [--schema-renames <file>] --json` emits a `DiffReport` envelope | f.4 |
 | `REQ-DOCLI-DIFF-002` | Each change carries a rule id and compatibility from the closed rule table; `--fail-on breaking` exits with `DOCLI.DIFF_BREAKING` when any change is Breaking, and `--fail-on unknown` also fails on Unknown | f.4 |
-| `REQ-DOCLI-SCHEMA-006` | `--schema-history <label>=<dir>` (repeatable, oldest first) renders `schema/changes/<label>.html` per consecutive pair, plus added/changed/removed badges with the version on tables and columns | f.5 |
+| `REQ-DOCLI-SCHEMA-006` | `--schema-history <label>=<dir>` (repeatable, oldest first; labels match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`, are not `index`, and are unique case-insensitively, else `DOCLI.USAGE` before any write) renders `schema/changes/<label>.html` per consecutive pair, plus added/changed/removed badges with the version on tables and columns | f.5 |
 | `REQ-DOCLI-SCHEMA-007` | Changes pages group by Breaking / Unknown / Compatible, link to the affected table pages, and show before and after values | f.5 |
 | `REQ-DOCLI-ERRCAT-001` | As built in 0.4.0, recorded for traceability: `--error-catalog`, `--error-overlay`, `--error-catalog-dir`, the validation and merge rules from #104, and the `errors/` subtree | already closed (0.4.0) |
 
@@ -80,7 +82,7 @@ Code, tests and README.
 ## Required Validation
 
 ```sh
-grep -c 'REQ-DOCLI-SCHEMA-00[1-7]' docs/requirements.md   # expect >= 7
+grep -c 'REQ-DOCLI-SCHEMA-00[1-8]' docs/requirements.md   # expect >= 8
 grep -c 'REQ-DOCLI-DIFF-00[12]' docs/requirements.md      # expect >= 2
 grep -n 'ADR-01[012]\|ARCH-RULE-01[34]' docs/architecture.md
 grep -n 'DOCLI.DIFF_BREAKING' docs/requirements.md

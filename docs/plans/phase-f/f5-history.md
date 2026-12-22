@@ -24,8 +24,9 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 - **`generate --schema-history <LABEL>=<DIR>`**, repeatable, oldest first.
   - `--schema-dir` is the newest state, labelled by `--schema-label <LABEL>` (required when history is given).
-  - Duplicate labels or an empty label are `DOCLI.USAGE`.
-  - `--schema-renames` applies per consecutive pair: the TOML gains an optional `between = "<old-label>..<new-label>"` key per entry.
+  - **Labels** must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (no separators, no `..`, no leading dot), must not be `index`, and must be unique case-insensitively; otherwise `DOCLI.USAGE` before any write. The changes page file name is the label lowercased, so no two labels can collide and none can escape `schema/changes/`.
+  - `--schema-renames` with history: every hint must carry `between = "<old-label>..<new-label>"` naming one consecutive pair; a hint without `between`, or naming a non-consecutive or unknown pair, is `DOCLI.INPUT_INVALID`. Each pair is then validated under the f.4 rename semantics.
+  - **Membership:** `--schema-membership` validates the newest state only. Historic states are loaded without parity checks, and the `SCHEMA.MEMBERSHIP.*` rules do not fire in history (membership history is out of scope; `docli diff` covers a two-state membership change).
 - **`schema/changes/index.html`:** lists the versions newest first, with Breaking/Unknown/Compatible counts per version.
 - **`schema/changes/<label>.html`:** one page per consecutive pair.
   - Grouped Breaking → Unknown → Compatible.
@@ -39,12 +40,14 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ## Out of Scope
 
-Git-tag reading (history is supplied as directories) and cross-kind history.
+Git-tag reading (history is supplied as directories), cross-kind history, and per-version membership.
 
 ## Acceptance Criteria
 
 - A 3-snapshot synthetic history renders 2 changes pages, a correct changes index, and badges matching the f.4 reports.
 - A remove-then-re-add table shows both events.
+- Hostile labels (`../x`, `a/b`, `.hidden`, `index`, `Index`, `V1` with `v1`, a 65-character label) are rejected with `DOCLI.USAGE` and nothing is written.
+- A history whose oldest snapshot lacks a table listed as `shared` in the current membership renders without a parity error and with no membership changes.
 - Output is byte-identical across runs.
 - Width sweep at 761/960/1440: 0 offenders.
 - Without `--schema-history`, f.3 output is byte-identical.

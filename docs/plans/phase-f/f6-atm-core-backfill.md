@@ -11,7 +11,7 @@ target: integrate/phase-f
 
 ## Goal and closure
 
-Produce real tbls snapshots of atm-core's `mail.db` at six release tags, as committed fixtures. This is docli-owned (operator decision 4). It closes no requirement id: it supplies real evidence for f.4, f.5 and f.7.
+Produce real tbls snapshots of atm-core's `mail.db` at seven release tags, as committed fixtures. This is docli-owned (operator decision 4). It closes no requirement id: it supplies real evidence for f.4, f.5 and f.7.
 
 ## Hard Dependencies
 
@@ -27,7 +27,8 @@ Produce real tbls snapshots of atm-core's `mail.db` at six release tags, as comm
 
   | Tag | Why |
   |---|---|
-  | v1.2.2 | baseline; tasks dropped (breaking) |
+  | v1.2.0 | baseline before the tasks removal (`tasks` created in `crates/atm-rusqlite/src/shared_db.rs`, verified 2026-12-21) |
+  | v1.2.2 | tasks dropped (breaking) |
   | v1.4.2 | search, templates and peers; replay tables dropped (breaking) |
   | v1.5.0 | nullable and roster rebuilds |
   | v1.6.0 | tasks return |
@@ -46,7 +47,7 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
   If the constructor's name differs at a tag, the per-tag driver is selected from a table in the script, with a comment citing the tag's file:line. The script fails loudly; it never skips a tag.
 - **tbls pin:** the same version as sc-runtime's `tools/tbls.toml`. The script checks `tbls version` and fails on a mismatch.
-- **Committed fixtures:** `fixtures/schema/atm-core/<tag>/mail/sqlite.tbls.json` for the six tags, with `fixtures/schema/atm-core/SOURCE.md` recording:
+- **Committed fixtures:** `fixtures/schema/atm-core/<tag>/mail/sqlite.tbls.json` for the seven tags, with `fixtures/schema/atm-core/SOURCE.md` recording:
   - the atm-core commit SHA of each tag;
   - the tbls version;
   - the script command;
@@ -60,16 +61,16 @@ Committing anything to atm-core. Postgres and MySQL (atm-core is SQLite only). C
 
 ## Acceptance Criteria
 
-- Six snapshot files exist, each a valid tbls JSON that loads under f.2 rules once f.2 lands. Before f.2, `python3 -m json.tool` validates them.
-- Each tag's table set matches the investigation's summary (e.g. v1.2.2 has no `tasks`, v1.6.0 has `tasks`, v1.7.0 has `atm_storage_schema_version`). Any mismatch is reported, not edited.
+- Seven snapshot files exist, each a valid tbls JSON that loads under f.2 rules once f.2 lands. Before f.2, `python3 -m json.tool` validates them.
+- Each tag's table set matches the investigation's summary (e.g. v1.2.0 has `tasks`, v1.2.2 has no `tasks`, v1.6.0 has `tasks`, v1.7.0 has `atm_storage_schema_version`). Any mismatch is reported, not edited.
 - Rerunning the script for any tag reproduces a byte-identical file.
 - SOURCE.md is complete.
 
 ## Required Validation
 
 ```sh
-scripts/backfill-atm-core-schema.sh ~/github/atm-core /tmp/bf v1.2.2 v1.4.2 v1.5.0 v1.6.0 v1.7.0 v1.7.2
-diff -r /tmp/bf fixtures/schema/atm-core   # empty, excluding SOURCE.md
+scripts/backfill-atm-core-schema.sh ~/github/atm-core /tmp/bf v1.2.0 v1.2.2 v1.4.2 v1.5.0 v1.6.0 v1.7.0 v1.7.2
+diff -r -x SOURCE.md /tmp/bf fixtures/schema/atm-core   # exit 0 only when every snapshot exists on both sides and is identical
 ```
 
 Also run the shared implementation gates in [README.md](README.md).

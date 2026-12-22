@@ -21,20 +21,30 @@ Build a typed change engine and the `docli diff` command for schema snapshots. C
 
 Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
 
-- **New module `src/diff/`**, adapter-side and compiling without `render`. `rules.rs` is the only place that constructs a `Compatibility` (ARCH-RULE-014).
+- **New module `src/diff/`**, adapter-side and compiling without `render`. `rules.rs` is the only place that maps a `Rule` to a `Compatibility` (ARCH-RULE-014, enforced by the types below).
 
   ```rust
   #[non_exhaustive] pub enum DiffKind { Schema }
   #[non_exhaustive] pub enum ChangeOp { Added, Removed, Modified, Renamed }
   #[non_exhaustive] pub enum Compatibility { Compatible, Breaking, Unknown }
-  #[non_exhaustive] pub struct Change {
-      pub path: Vec<String>,            // e.g. ["mail","sqlite","tables","tasks","columns","status"]
-      pub op: ChangeOp,
-      pub attribute: Option<String>,    // "type" | "nullable" | "default" | ...
-      pub before: Option<Value>, pub after: Option<Value>,
-      pub compatibility: Compatibility,
-      pub rule: &'static str,           // stable id from the table below
+  #[non_exhaustive] pub enum Rule { DatabaseAdded, DatabaseRemoved, /* one variant per table row */ Other }
+  impl Rule {
+      pub fn id(self) -> &'static str;              // e.g. "SCHEMA.COLUMN.ADDED_REQUIRED"
+      pub fn compatibility(self) -> Compatibility;  // defined only in rules.rs (ARCH-RULE-014)
   }
+  #[non_exhaustive] pub struct Change {             // fields private; constructed only in src/diff
+      path: Vec<String>,                // e.g. ["mail","sqlite","tables","tasks","columns","status"]
+      op: ChangeOp,
+      attribute: Option<String>,        // "type" | "nullable" | "default" | ...
+      before: Option<Value>, after: Option<Value>,
+      rule: Rule,
+  }
+  impl Change {   // read-only accessors
+      pub fn path(&self) -> &[String]; pub fn op(&self) -> ChangeOp; pub fn attribute(&self) -> Option<&str>;
+      pub fn before(&self) -> Option<&Value>; pub fn after(&self) -> Option<&Value>;
+      pub fn rule(&self) -> Rule; pub fn compatibility(&self) -> Compatibility { self.rule.compatibility() }
+  }
+  // Serialize emits {path, op, attribute, before, after, rule: rule.id(), compatibility}.
   #[non_exhaustive] pub struct DiffSummary { pub breaking: usize, pub unknown: usize, pub compatible: usize }
   #[non_exhaustive] pub struct DiffReport { pub kind: DiffKind, pub old: String, pub new: String, pub changes: Vec<Change>, pub summary: DiffSummary }
   pub fn diff_schema(old: &SchemaSet, new: &SchemaSet, renames: &Renames) -> DiffReport;   // pure, deterministic order
@@ -78,7 +88,12 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   to = "b"
   ```
 
-  A hint whose `from` is missing in old or whose `to` is missing in new is `DOCLI.INPUT_INVALID`. A renamed column is also compared attribute by attribute after matching.
+  Semantics (all violations are `DOCLI.INPUT_INVALID` naming the hint, before any output):
+  - **Engine scope:** an optional `engine` key limits a hint to one engine. Without it, the hint applies to every engine of the database where `from` exists in old; in each such engine `to` must exist in new and `from` must not exist in new. An engine where `from` is absent in old is skipped. A hint that applies to no engine is invalid.
+  - **One-to-one:** within one database (and table, for columns) and engine, no two hints share a `from` or a `to`, and no `to` is another hint's `from` (no chains or swaps).
+  - **Columns of renamed tables:** a column hint's `table` is the new table name; renamed tables are matched first, then their columns are compared under the column hints.
+  - A renamed table or column is also compared attribute by attribute after matching.
+  - Tests: a table present in only one engine, an `engine`-scoped hint, duplicate `from`, duplicate `to`, a chain, and a column rename inside a renamed table.
 - **CLI:** `docli diff --kind schema --old <DIR> --new <DIR> [--schema-membership-old F] [--schema-membership-new F] [--schema-renames F] [--fail-on breaking|unknown] [--json]`.
   - **Human output:** a grouped summary.
   - **JSON:** the standard envelope with `data: DiffReport`.
@@ -97,8 +112,9 @@ Rendering changes (f.5), and the `cli-model` and `error-catalog` kinds.
 - `--fail-on breaking` exits non-zero with `DOCLI.DIFF_BREAKING` exactly when `summary.breaking > 0`.
 - Rename hints turn a remove plus add into `.RENAMED`, and invalid hints are rejected.
 - `diff` of a snapshot against itself yields zero changes.
-- ARCH-RULE-014 grep gate passes.
+- ARCH-RULE-014: the compile-fail test (constructing a `Change` or setting compatibility outside the crate) fails to compile, and the rule-table test maps every `Rule` variant to its table compatibility.
+- Membership rules fire only when both `--schema-membership-old` and `--schema-membership-new` are given; a synthetic shared-to-engine-only transition yields `SCHEMA.MEMBERSHIP.SHARED_REMOVED`.
 
 ## Required Validation
 
-Run the shared implementation gates in [README.md](README.md), the ARCH-RULE-014 gate from f.1, and the site regeneration check (new `diff` subcommand).
+Run the shared implementation gates in [README.md](README.md), the ARCH-RULE-014 tests from f.1, and the site regeneration check (new `diff` subcommand).
