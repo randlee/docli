@@ -1,0 +1,52 @@
+---
+id: f.3
+title: Schema pages
+status: planned
+branch: feature/phase-f-f3-schema-render
+worktree: ../docli-worktrees/feature/phase-f-f3-schema-render
+target: integrate/phase-f
+---
+
+# Sprint f.3 — Schema pages
+
+## Goal and closure
+
+Render the `schema/` subtree from a `SchemaSet`. Closes `REQ-DOCLI-SCHEMA-004` and `-005`.
+
+## Hard Dependencies
+
+- f.2
+
+## Deliverables
+
+Every deliverable in this sprint must be production-ready for the scope it claims; any stated non-closure remains open for its owning sprint.
+
+- **`src/render/schema.rs`** renders strings only. `ops` writes the files (ARCH-RULE-002 and ARCH-RULE-009).
+  - **`schema/index.html`:** one section per database. Lists its tables with comments and column counts, has an engine selector, and shows membership parity (shared tables, plus engine-only tables labelled with their engines).
+  - **`schema/<database>/<table>.html`:**
+    - a column table: name, type, nullable, default, comment, plus PK/FK/unique markers;
+    - indexes, constraints and triggers;
+    - outgoing and incoming relations, linking to the related table pages;
+    - collapsible DDL (`def`);
+    - **engine tabs:** one tab per engine that has the table. Differences between engines (type or nullability) are highlighted in a per-table "engine differences" list. A table that is missing from an engine shows "not present in <engine>".
+  - **Styling and behaviour:** the standalone reference styling shared with `errors/` (ADR-012), with search over table, column and comment, and the 0.4.0 wrap rules for long identifiers.
+- **File names** come from the ADR-012 slug function. `index` and `changes` are reserved, and collisions get stable hash suffixes. Tests cover table names `index` and `changes`, and two tables differing only in case.
+- **`#docli-data` on schema pages** is the serialized `SchemaSet` (`REQ-DOCLI-SCHEMA-005`). The CLI page's `#docli-data` is unchanged when schema inputs are present. Tests prove both.
+- **Envelope:** `outputs` lists every schema file with its size and sha256 in deterministic order, and `data.schema` gives `{databases, tables, engines}` counts.
+- **README:** a section with a sc-runtime example command; **CHANGELOG** `[Unreleased]` entry.
+
+## Out of Scope
+
+History and badges (f.5), and template-pack styling.
+
+## Acceptance Criteria
+
+- The sc-runtime fixture renders `schema/index.html` and `schema/widgets/widgets.html` with 3 engine tabs.
+- The synthetic fixture renders relations linking both directions, indexes and triggers.
+- Repeated runs are byte-identical.
+- Width sweep at 761/960/1440 for both fixtures: 0 offenders (scrollWidth > clientWidth or a right edge past the viewport).
+- Search and engine tabs work without network access, and the pages are readable with JS disabled (all engines shown stacked).
+
+## Required Validation
+
+Run the shared implementation gates in [README.md](README.md), plus the width sweep (headless Chrome, the script from #109 extended to `schema/`).
