@@ -10,4 +10,4 @@
 [sc-publish]
 repository = "https://github.com/randlee/sc-publish"
 # The org-blessed, consumer-qualified kit revision (full 40-character SHA).
-revision = "cbb9ce0858d168397421fa1d603a0ebfd5e19ac9"
+revision = "3c2e92b5613f6111d37130ccedec1d59be52ae8c"
