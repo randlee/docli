@@ -27,7 +27,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   #[non_exhaustive] pub enum DiffKind { Schema }
   #[non_exhaustive] pub enum ChangeOp { Added, Removed, Modified, Renamed }
   #[non_exhaustive] pub enum Compatibility { Compatible, Breaking, Unknown }
-  #[non_exhaustive] pub enum Rule { DatabaseAdded, DatabaseRemoved, /* one variant per table row */ Other }
+  // use serde_json::Value;
+  #[non_exhaustive] #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Rule { DatabaseAdded, DatabaseRemoved, /* one variant per table row */ Other }
   impl Rule {
       pub fn id(self) -> &'static str;              // e.g. "SCHEMA.COLUMN.ADDED_REQUIRED"
       pub fn compatibility(self) -> Compatibility;  // defined only in rules.rs (ARCH-RULE-014)
@@ -55,7 +56,16 @@ Every deliverable in this sprint must be production-ready for the scope it claim
                      old_name: &str, new_name: &str) -> DiffReport;   // pure, deterministic order
   ```
 
-  `Renames` is defined in f.4b; f.4a uses `Renames::default()` (no hints) and the matching hook that f.4b fills.
+- **Rename hint types** (`src/diff/renames.rs`), used by the matcher here; f.4b adds file loading, validation and the CLI:
+
+  ```rust
+  #[non_exhaustive] #[derive(Default, Debug)] pub struct Renames { tables: Vec<TableRename>, columns: Vec<ColumnRename> }
+  #[non_exhaustive] #[derive(Debug)] pub struct TableRename  { pub database: String, pub engine: Option<Engine>, pub from: String, pub to: String, pub between: Option<String> }
+  #[non_exhaustive] #[derive(Debug)] pub struct ColumnRename { pub database: String, pub engine: Option<Engine>, pub table: String, pub from: String, pub to: String, pub between: Option<String> }
+  impl Renames { pub(crate) fn new(tables: Vec<TableRename>, columns: Vec<ColumnRename>) -> Self; }
+  ```
+
+  The matcher applies the engine-scope and columns-of-renamed-tables semantics stated in f.4b to already-valid hints.
 
 - **Compared surface.** Only these are compared; everything else is ignored, not reported:
 
@@ -103,11 +113,11 @@ Every deliverable in this sprint must be production-ready for the scope it claim
 
 ## Out of Scope
 
-Rename hints, the `docli diff` command and `--fail-on` (f.4b); rendering changes (f.5); the `cli-model` and `error-catalog` kinds.
+Rename-file loading and validation, the `docli diff` command and `--fail-on` (f.4b); rendering changes (f.5); the `cli-model` and `error-catalog` kinds.
 
 ## Acceptance Criteria
 
-- Every rule id has a positive test, and a table test maps every `Rule` variant to its table compatibility.
+- Every rule id has a positive test (the two `.RENAMED` rules via hints built with `Renames::new`), and a table test maps every `Rule` variant to its table compatibility.
 - An unmatched difference in a compared attribute yields `SCHEMA.OTHER`/Unknown; differences in not-compared fields yield no change.
 - Adding an FK yields exactly one change (`SCHEMA.CONSTRAINT.ADDED`), not an extra relation or index change; adding a UNIQUE constraint with its backing index yields exactly one `SCHEMA.UNIQUE.ADDED`. Tested on the sc-runtime fixture shape (PK index `def` without the word UNIQUE).
 - Order is deterministic: by path, then attribute, then op, then rule id.

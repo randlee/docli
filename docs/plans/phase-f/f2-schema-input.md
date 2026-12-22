@@ -48,7 +48,8 @@ Every deliverable in this sprint must be production-ready for the scope it claim
   // TblsTrigger{name,def,comment,extra}
   // TblsRelation{table,columns,cardinality,parent_table,parent_columns,parent_cardinality,def,virtual,extra}
   #[non_exhaustive] pub struct Membership { pub shared: Vec<String>, #[serde(flatten)] pub extra: Map<String, Value> }
-  #[non_exhaustive] #[derive(Debug)] pub enum SchemaError   // hand-written Display/Error, like CatalogError (no thiserror) { /* Io, Parse{file}, Invalid{file,key,detail}, Parity{database,table,engine} */ }
+  // SchemaError: hand-written Display/Error, like CatalogError (no thiserror)
+  #[non_exhaustive] #[derive(Debug)] pub enum SchemaError { /* Io, Parse{file}, Invalid{file,key,detail}, Parity{database,table,engine} */ }
   pub fn load_dir(dir: &Path, membership: Option<&Path>) -> Result<SchemaSet, SchemaError>;
   pub fn load_files(files: &[(String /*database*/, Engine, PathBuf)], membership: Option<&Path>) -> Result<SchemaSet, SchemaError>;
   ```
