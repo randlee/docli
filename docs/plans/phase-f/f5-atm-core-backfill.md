@@ -34,7 +34,7 @@ Real tbls snapshots of atm-core's `mail.db` at seven tags, committed as fixtures
 
 ## Deliverables
 
-- **`scripts/backfill-atm-core-schema.sh <atm-core-repo> <out-dir> <tag>...`**, deterministic, failing loudly (never skipping a tag). Per tag: detached temp worktree; a small driver (written into the scratch worktree, never committed to atm-core) calling that tag's DB constructor on a fresh path, selected from a per-tag table citing file:line; pinned tbls to JSON; write `<out-dir>/<tag>/mail/sqlite.tbls.json`; remove the worktree.
+- **`scripts/backfill-atm-core-schema.sh <atm-core-repo> <out-dir> <tag>...`**, deterministic, failing loudly (never skipping a tag). Per tag: detached temp worktree; a small driver (written into the scratch worktree, never committed to atm-core) calling that tag's DB constructor on a fresh path, selected from a per-tag table citing file:line; pinned tbls to JSON with a committed tbls config setting `name: mail` and the DB at a fixed relative path, so no temp path reaches the output; write `<out-dir>/<tag>/mail/sqlite.tbls.json`; remove the worktree.
 - **tbls pin:** the version in sc-runtime's `template/tools/tbls.toml`; the script fails on a mismatch.
 - **Fixtures:** `fixtures/schema/atm-core/<tag>/mail/sqlite.tbls.json` for the seven tags, plus `fixtures/schema/atm-core/SOURCE.md` (tag SHAs, tbls version, command, date).
 - **Offer to atm-core** (message recorded in the PR): adopt a drift-gated snapshot test like sc-runtime's. Acceptance is atm-core's decision.

@@ -44,10 +44,10 @@ Sprint docs must not reopen them.
 
 | Need | The one implementation | Owner |
 |---|---|---|
-| Page and directory names | `search::slug` + `search::unique_anchor`, with a hash fallback for names that slug to empty and a reserved set; reproduces the 0.4.0 `errors/` file names exactly | f.2 |
-| HTML escaping | `templates::page::escape_html` | f.2 |
-| JSON in `<script>` | `templates::embed_json`, strict (`<` `>` `&` U+2028 U+2029 as `\uXXXX`), returning `Result` | f.2 |
-| Reference page styling | `render/reference_style.rs`, used by `errors/` and `schema/` | f.2 |
+| Page and directory names | `search::slug` + `search::unique_anchor`, with a hash fallback (`<prefix>-<sha8>`; prefix `error` for `errors/`, `t` for schema tables) for names that slug to empty and a reserved set; reproduces the 0.4.0 `errors/` file names exactly | f.2a |
+| HTML escaping | `templates::page::escape_html` | f.2a |
+| JSON in `<script>` | `templates::embed_json`, strict (`<` `>` `&` U+2028 U+2029 as `\uXXXX`), returning `Result`, for every embedded JSON script | f.2a |
+| Reference page styling | `render/reference_style.rs`, used by `errors/` and `schema/` | f.2a |
 | Safe names (databases, engines, labels) | `SafeName` newtype + `RESERVED_NAMES` constant (Windows device names) shared with the slug function | f.1 |
 | Input errors | `InputError { file, key, detail }`, one mapping to `DOCLI.INPUT_INVALID`; the 0.4.0 `CatalogError` moves onto it | f.1 |
 
@@ -72,14 +72,15 @@ Sprint docs must not reopen them.
 | Sprint | Doc | Delivers | Depends on |
 |--------|-----|----------|------------|
 | f.1 | [f1-schema-input.md](f1-schema-input.md) | Snapshot loading and validation, `SafeName`, `InputError` | plan merged |
-| f.2 | [f2-schema-render.md](f2-schema-render.md) | Schema pages and the shared page building blocks | f.1 |
+| f.2a | [f2a-shared-blocks.md](f2a-shared-blocks.md) | One shared copy of each page building block | plan merged |
+| f.2b | [f2b-schema-pages.md](f2b-schema-pages.md) | Schema pages | f.1, f.2a |
 | f.3 | [f3-diff.md](f3-diff.md) | Diff engine, rule table, `docli diff` | f.1 |
-| f.4 | [f4-history.md](f4-history.md) | Changes pages and badges | f.2, f.3 |
+| f.4 | [f4-history.md](f4-history.md) | Changes pages and badges | f.2b, f.3 |
 | f.5 | [f5-atm-core-backfill.md](f5-atm-core-backfill.md) | atm-core historical snapshots | plan merged (track B) |
 | f.6 | [f6-consumer-proof.md](f6-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.4, f.5 |
 | f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6 |
 
-**Tracks:** A: f.1 → (f.2 ∥ f.3) → f.4. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
+**Tracks:** A: f.1 → (f.2b ∥ f.3) → f.4, with f.2a from the start and before f.2b. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
 
 ## Gates (every sprint)
 
@@ -90,12 +91,12 @@ cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --no-fail-fast
 cargo build --no-default-features --lib
-git diff --check
+git diff --check integrate/phase-f...HEAD
 ```
 
 - **CI** green on all three OS jobs before a layer is accepted.
-- **Site regeneration:** sprints that change docli's own CLI (f.1, f.3, f.4) run `scripts/regenerate-site-cli.sh`, commit, rerun, and require `git diff --exit-code -- fixtures/repos/docli.json site/cli/` to be empty.
-- **.NET host gate** (Phase D README) for sprints that change `#docli-data` (f.2).
+- **Site regeneration:** sprints that change docli's own CLI (f.1, f.2a, f.3, f.4) run `scripts/regenerate-site-cli.sh`, commit, rerun, and require `git diff --exit-code -- fixtures/repos/docli.json site/cli/` to be empty.
+- **.NET host gate** (Phase D README) for sprints that change embedded JSON (f.2a).
 - **New public types** are `#[non_exhaustive]` and get constructors.
 - **Records:** each sprint adds its requirement rows (with its sprint as closer) and decision records to `docs/requirements.md` and `docs/architecture.md`, and its README and CHANGELOG entries.
 

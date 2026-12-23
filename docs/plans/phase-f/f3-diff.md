@@ -15,7 +15,7 @@ A pure schema differ with one closed rule table, kind-neutral report types, and 
 
 ## Hard Dependencies
 
-- f.1. f.2 runs in parallel.
+- f.1. f.2a and f.2b run in parallel.
 
 ## Deliverables
 
@@ -39,9 +39,11 @@ A pure schema differ with one closed rule table, kind-neutral report types, and 
     #[non_exhaustive] pub struct DiffSummary { pub breaking: usize, pub unknown: usize, pub compatible: usize }
     #[non_exhaustive] pub struct DiffReport { pub old: String, pub new: String, pub changes: Vec<Change>, pub summary: DiffSummary }
     // old/new are caller-supplied logical names (a label, or "old"/"new"); never paths.
+    // Serialized: Change = {path, op: "added"|"removed"|"modified", attribute, before, after, rule: id, compatibility: "compatible"|"breaking"|"unknown"};
+    // DiffReport = {old, new, changes, summary: {breaking, unknown, compatible}}.
     ```
 
-  - `src/diff/schema/` — the schema differ: `rules.rs` holds `pub const RULES: &[RuleRow]` (the only copy of the table) and the matcher in `mod.rs` exposes
+  - `src/diff/schema/` — the schema differ: `rules.rs` holds one named `pub const` per row (e.g. `COLUMN_ADDED_REQUIRED: RuleRow`) and `pub const RULES: &[&RuleRow]` listing them (the only copy of the table); the matcher refers to rows by const name, so a typo fails to compile and the matcher in `mod.rs` exposes
 
     ```rust
     pub fn diff_schema(old: &SchemaSet, new: &SchemaSet, old_name: &str, new_name: &str) -> DiffReport;  // pure, deterministic
@@ -84,7 +86,7 @@ A pure schema differ with one closed rule table, kind-neutral report types, and 
 - **CLI:** `docli diff --kind schema --old <DIR> --new <DIR> [--fail-on breaking|unknown] [--json]`. `--kind` is required and accepts only `schema` in this phase (a private clap value list, no public enum). Inputs load through f.1 (`ops` does IO). Human output: grouped summary. JSON: the standard envelope with `data: DiffReport`.
 - **`--fail-on`:** `breaking` fails when `summary.breaking > 0`; `unknown` when `breaking + unknown > 0`. The failure is `DOCLI.DIFF_GATE_FAILED` (kind validation, exit 2) with `details {summary, report}`. Without `--fail-on` the command exits 0.
 - **Fixtures:** synthetic before/after pairs, one per rule and per precedence case; real atm-core pairs from f.5 with pinned `summary` once it lands.
-- **Records:** `REQ-DOCLI-DIFF-001` (command, envelope) and `-002` (rule ids and compatibility from `RULES`, `--fail-on`) closed by f.3; ADR-011 "Change reports are typed and rule-classified: kind-neutral report types, one data table per differ, no heuristic renames; `Unknown` never reported as compatible"; ARCH-RULE-014 "Compatibility comes only from a `RuleRow`; `Change` fields are private"; `DOCLI.DIFF_GATE_FAILED` in the error contract. README "Comparing schema versions" with the rule table; CHANGELOG entry.
+- **Records:** `REQ-DOCLI-DIFF-001` (command, envelope) and `-002` (rule ids and compatibility from `RULES`, `--fail-on`) closed by f.3; ADR-011 "Change reports are typed and rule-classified: kind-neutral report types, one data table per differ, no heuristic renames; `Unknown` never reported as compatible"; ARCH-RULE-013 "Compatibility comes only from a `RuleRow`; `Change` fields are private"; `DOCLI.DIFF_GATE_FAILED` in the error contract. README "Comparing schema versions" with the rule table; CHANGELOG entry.
 
 ## Acceptance Criteria
 

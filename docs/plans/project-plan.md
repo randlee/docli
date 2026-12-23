@@ -119,7 +119,8 @@ Phase F authority is [phase-f/README.md](phase-f/README.md).
 | Sprint | Doc | Branch | Worktree |
 |--------|-----|--------|----------|
 | f.1 | [f1-schema-input.md](phase-f/f1-schema-input.md) | `feature/phase-f-f1-schema-input` | `../docli-worktrees/feature/phase-f-f1-schema-input` |
-| f.2 | [f2-schema-render.md](phase-f/f2-schema-render.md) | `feature/phase-f-f2-schema-render` | `../docli-worktrees/feature/phase-f-f2-schema-render` |
+| f.2a | [f2a-shared-blocks.md](phase-f/f2a-shared-blocks.md) | `feature/phase-f-f2a-shared-blocks` | `../docli-worktrees/feature/phase-f-f2a-shared-blocks` |
+| f.2b | [f2b-schema-pages.md](phase-f/f2b-schema-pages.md) | `feature/phase-f-f2b-schema-pages` | `../docli-worktrees/feature/phase-f-f2b-schema-pages` |
 | f.3 | [f3-diff.md](phase-f/f3-diff.md) | `feature/phase-f-f3-diff` | `../docli-worktrees/feature/phase-f-f3-diff` |
 | f.4 | [f4-history.md](phase-f/f4-history.md) | `feature/phase-f-f4-history` | `../docli-worktrees/feature/phase-f-f4-history` |
 | f.5 | [f5-atm-core-backfill.md](phase-f/f5-atm-core-backfill.md) | `feature/phase-f-f5-atm-core-backfill` | `../docli-worktrees/feature/phase-f-f5-atm-core-backfill` |

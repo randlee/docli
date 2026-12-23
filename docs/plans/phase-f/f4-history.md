@@ -15,7 +15,7 @@ Render version history from labelled snapshot directories.
 
 ## Hard Dependencies
 
-- f.2, f.3
+- f.2b, f.3
 
 ## Deliverables
 
@@ -34,7 +34,7 @@ Render version history from labelled snapshot directories.
 - A remove-then-re-add table shows both events.
 - Hostile labels (`../x`, `a/b`, `.hidden`, `a.`, `a..b`, `index`, `Index`, `con`, `V1` with `v1`, a history label equal to `--schema-label`, 65 characters) are rejected with `DOCLI.USAGE` and nothing is written.
 - A history whose oldest snapshot lacks a currently `shared` table renders without a parity error.
-- Output is byte-identical across runs; without `--schema-history`, f.2 output is byte-identical.
+- Output is byte-identical across runs; without `--schema-history`, f.2b output is byte-identical.
 - Width sweep at 761/960/1440: 0 offenders.
 
 ## Required Validation

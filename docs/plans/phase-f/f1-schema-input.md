@@ -11,7 +11,7 @@ target: integrate/phase-f
 
 ## Goal
 
-Load and validate tbls snapshots and an optional membership file into a typed `SchemaSet`. No rendering yet: a schema run validates and writes nothing until f.2.
+Load and validate tbls snapshots and an optional membership file into a typed `SchemaSet`. No rendering yet: a schema run validates and writes nothing until f.2b.
 
 ## Hard Dependencies
 
@@ -24,7 +24,7 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
   ```rust
   pub struct SafeName(String);            // validated; crate-private constructor
   impl SafeName { pub(crate) fn parse(s: &str, reserved: &[&str]) -> Result<SafeName, String>; pub fn as_str(&self) -> &str; }
-  pub(crate) const RESERVED_NAMES: &[&str] = &["con","prn","aux","nul","com1",/*..*/"com9","lpt1",/*..*/"lpt9"];
+  // reserved list: search::RESERVED_NAMES (f.2a); f.1 defines it there if f.1 lands first
 
   #[non_exhaustive] pub struct SchemaSet { pub databases: Vec<DatabaseSchema> }   // sorted by name
   #[non_exhaustive] pub struct DatabaseSchema {
@@ -60,8 +60,8 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
   // hand-written Display + std::error::Error
   ```
 
-  The 0.4.0 `CatalogError` is replaced by `InputError` (its message becomes `detail`; `file` and `key` filled where the catalog loader knows them). Catalog error output gains `file`/`key` details; existing catalog tests are updated for that stated reason only.
-- **Shape validation like the error catalog:** `ops` validates each snapshot against tbls's JSON Schema, vendored from the pinned tbls release with a source note, using the existing `jsonschema` path, before `parse_snapshot`. If the pinned tbls release publishes no JSON Schema, f.1 writes one covering the keys docli reads (required: schema `name`, `tables`; table `name`, `type`, `columns`; column `name`, `type`, `nullable`; index `name`, `def`; constraint `name`, `type`, `def`; trigger `name`, `def`; relation `table`, `columns`, `parent_table`, `parent_columns`), records that in the source note, and offers it upstream. `key` is the JSON Pointer the validator reports.
+  The 0.4.0 `CatalogError` is replaced by `InputError`: its message becomes `detail`, `file` is the catalog or overlay file, and `key` is the JSON Pointer for schema-validation failures and empty otherwise. Catalog error output gains these details; existing catalog tests are updated for that stated reason only.
+- **Shape validation like the error catalog:** `ops` validates each snapshot with the existing `jsonschema` path, before `parse_snapshot`, against `spec/tbls.schema.json_schema.json` vendored from the tbls release matching sc-runtime's pin (v1.97.0 at planning). The vendored copy has every `additionalProperties: false` removed so newer tbls keys are kept, not rejected; the source note records the tag, the upstream file's sha256 and that one edit. Its required keys are the contract (including constraint `table`, index `table` and `columns`, relation `def`). `key` is the JSON Pointer the validator reports; for a serde failure after validation it is the `serde_path_to_error` path (the parent path plus the field name for a missing key).
 - **`ops` does all IO** (under `render`): walks `--schema-dir`, reads files, parses `--schema-membership` TOML, calls the pure functions. `toml` stays optional.
 - **`generate` flags** (mapped in `cli`, validated in `ops`):
   - `--schema-dir <DIR>`: every `<DIR>/<database>/<engine>.tbls.json`. `.tbls.yml` and other files are ignored and listed in the envelope as `ignored`.
@@ -80,7 +80,7 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
 
 - The sc-runtime fixtures load: 1 database, 3 engines, parity passes.
 - Each rejection rule has a test asserting `DOCLI.INPUT_INVALID` or `DOCLI.USAGE`, its `details`, and no writes. Hostile names include `../x`, `a/b` (flag form), `changes`, `Changes`, `con`, `a.`, and `Mail` with `mail`.
-- Unknown keys at every tbls level survive deserialize → serialize → deserialize with `serde_json::Value` equality.
+- Unknown keys at every tbls level pass validation in an `ops` run and survive deserialize → serialize → deserialize with `serde_json::Value` equality; the sc-runtime fixtures validate with zero errors.
 - Serializing a `SchemaSet` loaded from two different absolute roots gives equal JSON containing neither root.
 - A schema-only run with stdin closed succeeds without reading stdin or writing a CLI page; a schema run plus `--error-catalog` writes no CLI page; an `--error-catalog`-only run behaves as in 0.4.0 except for the added `file`/`key` error details.
 - An invocation without schema flags produces the same CLI page and envelope as before.
