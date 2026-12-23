@@ -25,14 +25,14 @@ Render the `schema/` subtree with the f.2a building blocks (table pages use the 
   - Search over table, column and comment; the 0.4.0 wrap rules for long identifiers.
 - **`#docli-data` on schema pages** is the serialized `SchemaSet` (logical source names only). The CLI page's `#docli-data` is unchanged by schema inputs.
 - **Envelope:** `outputs` lists every schema file with size and sha256 in deterministic order; `data.schema` gives `{databases, tables, engines}` counts.
-- **Page and directory names:** database, engine and label directories and table files are the slug of the `SafeName` (one rule for files, links and `#docli-data` `href`s); two names with the same slug in one namespace are `DOCLI.INPUT_INVALID` (e.g. `a_b` and `a-b`).
+- **Page and directory names:** one rule for files, links and `#docli-data` `href`s. Database directories are the slug of the database `SafeName`; two databases with the same slug are `DOCLI.INPUT_INVALID` (e.g. `a_b` and `a-b`). Table files use `slug` + `unique_anchor` (`-2` suffixes, e.g. `Users` and `users`) with the `t` hash fallback. Engines are tabs, not directories.
 - **Records:** `REQ-DOCLI-SCHEMA-004` (pages) and `-005` (`#docli-data`, path-independent) closed by f.2b. README section with an sc-runtime example; CHANGELOG entry.
 
 ## Acceptance Criteria
 
 - The sc-runtime fixture renders `schema/index.html` and `schema/widgets/widgets.html` with 3 engine tabs; the synthetic fixture renders relations in both directions, indexes and triggers.
 - Repeated runs are byte-identical; renders from two different absolute roots are byte-identical and contain neither root.
-- An adversarial fixture (`</script><script>window.__x=1</script>`, `<img onerror>`, `&`, quotes, U+2028 in a table name, comment, DDL and unknown key) renders with no raw `</script` other than the page's own; headless Chrome loads every page and `window.__x` is undefined; with JS disabled the text shows literally.
+- `REQ-DOCLI-SCHEMA-008` on schema pages: an adversarial fixture (`</script><script>window.__x=1</script>`, `<img onerror>`, `&`, quotes, U+2028 in a table name, comment, DDL and unknown key) renders with no raw `</script` other than the page's own; headless Chrome loads every page and `window.__x` is undefined; with JS disabled the text shows literally.
 - Width sweep at 761/960/1440 for both fixtures: 0 offenders.
 
 ## Required Validation

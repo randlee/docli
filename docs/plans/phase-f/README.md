@@ -48,7 +48,7 @@ Sprint docs must not reopen them.
 | HTML escaping | `templates::page::escape_html` | f.2a |
 | JSON in `<script>` | `templates::embed_json`, strict (`<` `>` `&` U+2028 U+2029 as `\uXXXX`), returning `Result`, for every embedded JSON script | f.2a |
 | Reference page styling | `render/reference_style.rs`, used by `errors/` and `schema/` | f.2a |
-| Safe names (databases, engines, labels) | `SafeName` newtype + `RESERVED_NAMES` constant (Windows device names) shared with the slug function | f.1 |
+| Safe names (databases, engines, labels) | `SafeName` newtype (f.1), using `search::RESERVED_NAMES` (Windows device names; f.2a) shared with the slug function | f.1, f.2a |
 | Input errors | `InputError { file, key, detail }`, one mapping to `DOCLI.INPUT_INVALID`; the 0.4.0 `CatalogError` moves onto it | f.1 |
 
 ## Pipeline after Phase F

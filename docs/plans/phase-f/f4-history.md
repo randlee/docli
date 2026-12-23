@@ -20,7 +20,7 @@ Render version history from labelled snapshot directories.
 ## Deliverables
 
 - **`generate --schema-history <LABEL>=<DIR>`**, repeatable, oldest first. `--schema-dir` is the newest state, labelled by `--schema-label <LABEL>` (required with history).
-  - Labels are `SafeName`s (f.1) with `index` reserved, unique case-insensitively including the `--schema-label` value; otherwise `DOCLI.USAGE` before any write. A changes page is named by the label's slug.
+  - Labels are `SafeName`s (f.1) with `index` reserved, unique case-insensitively including the `--schema-label` value; otherwise `DOCLI.USAGE` before any write. A changes page is named by the label's slug; two labels with the same slug (e.g. `v1.0` and `v1-0`) are `DOCLI.USAGE`.
   - Historic states load with the f.1 loader but without membership parity: `--schema-membership` applies to the newest state only.
 - **`schema/changes/index.html`:** versions newest first with Breaking/Unknown/Compatible counts.
 - **`schema/changes/<label>.html`:** one page per consecutive pair (`diff_schema(prev, this, prev_label, this_label)`), grouped Breaking → Unknown → Compatible; each change shows rule id, path, before/after, and links to the current table page or names a removed table as text.

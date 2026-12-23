@@ -31,11 +31,11 @@ One copy of each page building block, used by the CLI page, `errors/` and (from 
   All callers change: `#docli-data`, `#docli-search` and `docli-site` on CLI pages (`templates/mod.rs` `model_json`, `search_json`, `site_json`), and the error catalog's `#docli-data`. The minijinja context closures propagate the error as a value. The `model_json`/`search_json`/`site_json` template context values change for custom template packs; the CHANGELOG says so.
 - **Styling:** `render/reference_style.rs` holds the generic reference styling plus per-subtree additions; the private `STYLE` in `render/error_catalog.rs` moves there.
 - **Site regeneration:** docli's own `site/cli/` and `fixtures/repos/docli.json` are regenerated for the escaping change.
-- **Records:** `REQ-DOCLI-SCHEMA-008` (escaping and strict embedding for every embedded JSON script) closed by f.2a; ADR-012 "Generated reference subtrees share one naming, escaping, embedding and styling implementation". CHANGELOG entry.
+- **Records:** `REQ-DOCLI-SCHEMA-008` (the shared escaper and strict embedder, used for every embedded JSON script) closed by f.2a; f.2b's adversarial test proves it on schema pages; ADR-012 "Generated reference subtrees share one naming, escaping, embedding and styling implementation". CHANGELOG entry.
 
 ## Acceptance Criteria
 
-- 0.4.0 `errors/` file names are unchanged.
+- 0.4.0 `errors/` file names are unchanged, and `errors/` pages differ from 0.4.0 only in the stylesheet text and the embedded-JSON escapes.
 - For every golden fixture, every embedded JSON script (`docli-data`, `docli-search`, `docli-site`, the error catalog's `docli-data`) parses to JSON equal to its 0.4.0 value; the golden diffs contain nothing else except the stylesheet text move.
 - Unit tests cover the five escaped characters, `</script`, `<!--`, and a serialization failure returned as an error.
 - Width sweep at 761/960/1440 over the CLI fixture and the sc-compose `errors/` render: 0 offenders.

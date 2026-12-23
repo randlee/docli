@@ -24,7 +24,7 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
   ```rust
   pub struct SafeName(String);            // validated; crate-private constructor
   impl SafeName { pub(crate) fn parse(s: &str, reserved: &[&str]) -> Result<SafeName, String>; pub fn as_str(&self) -> &str; }
-  // reserved list: search::RESERVED_NAMES (f.2a); f.1 defines it there if f.1 lands first
+  // reserved list: search::RESERVED_NAMES, owned by f.2a; f.1 uses it (f.1 merges after f.2a, or stacks on it)
 
   #[non_exhaustive] pub struct SchemaSet { pub databases: Vec<DatabaseSchema> }   // sorted by name
   #[non_exhaustive] pub struct DatabaseSchema {
@@ -38,7 +38,8 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
       pub tbls: TblsSchema,
   }
   // tbls types; every struct keeps unknown keys in #[serde(flatten)] extra: Map<String, Value>
-  #[non_exhaustive] pub struct TblsSchema { pub name: String, pub desc: Option<String>, pub tables: Vec<TblsTable>,
+  #[non_exhaustive] pub struct TblsSchema { pub name: Option<String>,   // optional in the tbls spec
+      pub desc: Option<String>, pub tables: Vec<TblsTable>,
       pub relations: Vec<TblsRelation>, pub driver: Option<Value>, pub extra: Map<String, Value> }
   // TblsTable{name,type,comment,columns,indexes,constraints,triggers,def,extra}
   // TblsColumn{name,type,nullable,default,comment,extra}
