@@ -251,7 +251,7 @@ fn index_escapes_untrusted_model_text_and_embedded_json() {
     let html = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(!html.contains("</script><img"));
     assert!(html.contains("&lt;img"));
-    assert!(html.contains("<\\/script>"));
+    assert!(html.contains("\\u003c/script\\u003e"));
 }
 
 #[test]
@@ -283,9 +283,31 @@ fn single_input_matches_track_a_except_identifier_layout() {
             std::str::from_utf8(&actual).unwrap(),
             pack != "cli-doc",
         );
+        let mut expected = String::from_utf8(track_a).unwrap();
+        for id in ["docli-data", "docli-search"] {
+            let marker = format!("<script id=\"{id}\" type=\"application/json\">");
+            let start = expected.find(&marker).expect("baseline JSON script") + marker.len();
+            let end = start + expected[start..].find("</script>").unwrap();
+            let value: Value = serde_json::from_str(&expected[start..end]).unwrap();
+            let rendered_start =
+                normalized.find(&marker).expect("generated JSON script") + marker.len();
+            let rendered_end =
+                rendered_start + normalized[rendered_start..].find("</script>").unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&normalized[rendered_start..rendered_end]).unwrap(),
+                value
+            );
+            let payload = expected[start..end]
+                .replace("<\\/", "</")
+                .replace('<', "\\u003c")
+                .replace('>', "\\u003e")
+                .replace('&', "\\u0026")
+                .replace('\u{2028}', "\\u2028")
+                .replace('\u{2029}', "\\u2029");
+            expected.replace_range(start..end, &payload);
+        }
         assert_eq!(
-            normalized.as_bytes(),
-            track_a,
+            normalized, expected,
             "unexpected single-input change for {pack}"
         );
     }
@@ -550,4 +572,44 @@ fn multi_cli_layout_css_covers_index_and_switcher_in_every_pack() {
             );
         }
     }
+}
+
+#[test]
+fn site_index_embeds_hostile_text_as_lossless_safe_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let a = temp.path().join("a.json");
+    let b = temp.path().join("b.json");
+    let hostile = "<>&\u{2028}\u{2029}</script><!--";
+    fs::write(
+        &a,
+        serde_json::to_vec(&json!({"name":"Alpha", "description":hostile})).unwrap(),
+    )
+    .unwrap();
+    write_model(&b, "Beta");
+    let out = temp.path().join("out");
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--json",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    let marker = "<script id=\"docli-site\" type=\"application/json\">";
+    let start = html.find(marker).unwrap() + marker.len();
+    let end = start + html[start..].find("</script>").unwrap();
+    let payload = &html[start..end];
+    for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+        assert!(!payload.contains(raw));
+    }
+    let site: Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(site["pages"][0]["description"], hostile);
 }

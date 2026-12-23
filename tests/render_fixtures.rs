@@ -189,19 +189,32 @@ fn contract_fixtures_match_renderer_bytes() {
     assert_inline_assets(&html);
     assert_markdown_sections(&model, &model.name, &markdown);
 
-    let data = serde_json::to_string(&model)
-        .expect("model json")
-        .replace("</", "<\\/");
-    let search = serde_json::to_string(&docli::search_index(&model))
-        .expect("search json")
-        .replace("</", "<\\/");
-    assert!(html.contains(&format!(
-        "<script id=\"docli-data\" type=\"application/json\">{data}</script>"
-    )));
-    assert!(html.contains(&format!(
-        "<script id=\"docli-search\" type=\"application/json\">{search}</script>"
-    )));
-
-    assert_eq!(html, read_fixture("index.html"));
+    let baseline = read_fixture("index.html");
+    for id in ["docli-data", "docli-search"] {
+        assert_eq!(
+            embedded_json(&html, id),
+            embedded_json(&baseline, id),
+            "{id} changed JSON values"
+        );
+    }
+    // Only the embedded JSON escapes may change from the 0.4.0 byte lock.
+    let mut expected = baseline;
+    for id in ["docli-data", "docli-search"] {
+        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
+        let start = expected.find(&opening).unwrap() + opening.len();
+        let end = start + expected[start..].find("</script>").unwrap();
+        let payload = expected[start..end]
+            .replace("<\\/", "</")
+            .replace('<', "\\u003c")
+            .replace('>', "\\u003e")
+            .replace('&', "\\u0026")
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029");
+        expected.replace_range(start..end, &payload);
+    }
+    assert_eq!(
+        html, expected,
+        "only embedded JSON escaping may differ from the 0.4.0 golden"
+    );
     assert_eq!(markdown, read_fixture("manual.md"));
 }

@@ -47,7 +47,7 @@ fn error_index_filters_hide_empty_class_and_crate_sections() {
         {"code":"A.OUTPUT","meaning":"alpha output","crate":"alpha","class":"OUTPUT","module":"module-b"},
         {"code":"B.INPUT","meaning":"beta input","crate":"beta","class":"INPUT","module":"module-b"}
     ])).unwrap();
-    let page = render_pages(&catalog).remove(0);
+    let page = render_pages(&catalog).unwrap().remove(0);
     let script = page
         .html
         .rsplit_once("<script>")

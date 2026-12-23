@@ -12,6 +12,16 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+### Changed
+
+- Embedded JSON in generated CLI and error pages escapes HTML-sensitive and
+  JavaScript line-separator characters while preserving the JSON values.
+  Custom template packs receive these strict serialized strings in
+  `model_json`, `search_json`, and `site_json`.
+- `render::error_catalog::render_pages` returns a `Result` so callers can
+  handle embedded JSON serialization errors.
+
+
 ## [0.4.0] — 2026-12-20
 
 ### Changed (breaking)

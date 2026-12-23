@@ -1,10 +1,11 @@
 //! Static HTML for catalog-wide error reference pages.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::render::reference_style::{BASE, ERROR};
+use crate::search::{reference_name, RESERVED_NAMES};
+use crate::templates::page::escape_html as escape;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
-use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use crate::schema::ErrorCodeSpec;
 
@@ -19,14 +20,28 @@ pub struct ErrorPage {
 }
 
 /// Render an index and one page per error code.
-pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Vec<ErrorPage> {
+pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Result<Vec<ErrorPage>, serde_json::Error> {
     if catalog.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let filenames = filenames(catalog);
+    let mut used: BTreeSet<String> = RESERVED_NAMES
+        .iter()
+        .copied()
+        .chain(["index"])
+        .map(str::to_owned)
+        .collect();
+    let filenames: BTreeMap<String, String> = catalog
+        .iter()
+        .map(|entry| {
+            (
+                entry.code.clone(),
+                format!("{}.html", reference_name(&entry.code, "error", &mut used)),
+            )
+        })
+        .collect();
     let mut pages = vec![ErrorPage {
         filename: "index.html".into(),
-        html: render_index(catalog, &filenames),
+        html: render_index(catalog, &filenames)?,
         kind: "error-index",
     }];
     pages.extend(catalog.iter().map(|entry| ErrorPage {
@@ -34,10 +49,13 @@ pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Vec<ErrorPage> {
         html: render_entry(entry),
         kind: "error-entry",
     }));
-    pages
+    Ok(pages)
 }
 
-fn render_index(catalog: &[ErrorCodeSpec], filenames: &BTreeMap<String, String>) -> String {
+fn render_index(
+    catalog: &[ErrorCodeSpec],
+    filenames: &BTreeMap<String, String>,
+) -> Result<String, serde_json::Error> {
     let mut groups = BTreeMap::<String, BTreeMap<String, Vec<&ErrorCodeSpec>>>::new();
     let mut modules = BTreeSet::new();
     for entry in catalog {
@@ -115,19 +133,27 @@ fn render_index(catalog: &[ErrorCodeSpec], filenames: &BTreeMap<String, String>)
         }
         groups_html.push_str("</section>");
     }
-    let data = serde_json::to_value(catalog).expect("ErrorCodeSpec values are serializable");
-    format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title><style>{STYLE}</style></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
+    #[derive(serde::Serialize)]
+    struct CatalogData<'a> {
+        error_catalog: &'a [ErrorCodeSpec],
+    }
+    let style = format!("{BASE}{ERROR}");
+    let data = crate::templates::embed_json(&CatalogData {
+        error_catalog: catalog,
+    })?;
+    Ok(format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title><style>{style}</style></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
         groups_html = groups_html,
         module_options = modules
             .iter()
             .map(|module| format!("<option value=\"{}\">{}</option>", escape(module), escape(module)))
             .collect::<String>(),
-        data = crate::templates::embed_json(&json!({"error_catalog": data})),
-    )
+        data = data,
+    ))
 }
 
 fn render_entry(entry: &ErrorCodeSpec) -> String {
+    let style = format!("{BASE}{ERROR}");
     let severity = entry.severity.as_deref().unwrap_or("unspecified");
     let placeholders = entry
         .placeholders
@@ -204,7 +230,7 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
         .map(|description| format!("<p class=\"class-description\">{}</p>", escape(description)))
         .unwrap_or_default();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title><style>{STYLE}</style></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title><style>{style}</style></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
         code = escape(&entry.code),
         crate_name = escape(entry.crate_name.as_deref().unwrap_or("Unspecified crate")),
         class = escape(entry.class.as_deref().unwrap_or("Unclassified")),
@@ -216,43 +242,6 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
             format!("<section><h2>Message placeholders</h2><dl>{placeholder_html}</dl></section>")
         },
     )
-}
-
-fn filenames(catalog: &[ErrorCodeSpec]) -> BTreeMap<String, String> {
-    let mut filenames = BTreeMap::new();
-    let mut used = HashSet::from(["index.html".to_owned()]);
-    for entry in catalog {
-        let slug = slug(&entry.code);
-        let mut filename = format!("{slug}.html");
-        let mut suffix = 2usize;
-        while !used.insert(filename.clone()) {
-            filename = format!("{slug}-{suffix}.html");
-            suffix += 1;
-        }
-        filenames.insert(entry.code.clone(), filename);
-    }
-    filenames
-}
-
-fn slug(value: &str) -> String {
-    let mut out = String::new();
-    let mut dash = false;
-    for ch in value.chars() {
-        if ch.is_ascii_alphanumeric() {
-            if dash && !out.is_empty() {
-                out.push('-');
-            }
-            out.push(ch.to_ascii_lowercase());
-            dash = false;
-        } else {
-            dash = true;
-        }
-    }
-    if out.is_empty() {
-        format!("error-{:x}", Sha256::digest(value.as_bytes()))[..14].to_owned()
-    } else {
-        out
-    }
 }
 
 fn metadata_row(out: &mut String, label: &str, value: Option<&str>) {
@@ -354,21 +343,6 @@ fn render_inline_markdown(markdown: &str) -> String {
         .to_owned()
 }
 
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-const STYLE: &str = r#"
-:root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif;--surface:#fff;--ink:#18212a;--muted:#536273;--line:#d7e0e8;--accent:#176b87;--severity-error:#b42318;--severity-warning:#805400;--severity-info:#006c8e}
-@media(prefers-color-scheme:dark){:root{--surface:#131a20;--ink:#e8eef3;--muted:#b0bdc8;--line:#35424d;--accent:#78cbe5;--severity-error:#ff7166;--severity-warning:#ffd166;--severity-info:#80d8f0}}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}a{color:var(--accent)}.error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--severity-error)}.severity-warning{color:var(--severity-warning)}.severity-info{color:var(--severity-info)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
-"#;
-
 const SEARCH_SCRIPT: &str = r#"const search=document.getElementById('error-search');const moduleFilter=document.getElementById('module-filter');const noMatches=document.getElementById('no-error-matches');function filterRows(){const query=search.value.trim().toLowerCase();const module=moduleFilter.value;const rows=document.querySelectorAll('[data-error-row]');let visibleCount=0;for(const row of rows){row.hidden=!row.dataset.search.includes(query)||(module!==''&&row.dataset.module!==module);if(!row.hidden)visibleCount++;}for(const section of document.querySelectorAll('[data-error-class]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-row]')).some(row=>!row.hidden);for(const section of document.querySelectorAll('[data-error-crate]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-class]')).some(group=>!group.hidden);noMatches.hidden=visibleCount!==0;}search.addEventListener('input',filterRows);moduleFilter.addEventListener('change',filterRows);"#;
 
 #[cfg(test)]
@@ -390,7 +364,7 @@ mod tests {
             "hint":"inspect {name}"
         }))
         .unwrap();
-        let pages = render_pages(&[entry]);
+        let pages = render_pages(&[entry]).unwrap();
         assert_eq!(pages.len(), 2);
         let detail = &pages[1].html;
         assert!(detail.contains("<code class=\"error-placeholder\">{name}</code>"));
@@ -404,6 +378,24 @@ mod tests {
     }
 
     #[test]
+    fn error_index_embeds_hostile_catalog_losslessly() {
+        let hostile = "<>&\u{2028}\u{2029}</script><!--";
+        let entry: ErrorCodeSpec =
+            serde_json::from_value(json!({"code":"HOSTILE", "meaning":hostile})).unwrap();
+        let pages = render_pages(&[entry]).unwrap();
+        let html = &pages[0].html;
+        let marker = "<script id=\"docli-data\" type=\"application/json\">";
+        let start = html.find(marker).unwrap() + marker.len();
+        let end = start + html[start..].find("</script>").unwrap();
+        let payload = &html[start..end];
+        for c in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+            assert!(!payload.contains(c));
+        }
+        let data: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(data["error_catalog"][0]["meaning"], hostile);
+    }
+
+    #[test]
     fn long_error_codes_wrap_in_headings_messages_and_lists() {
         let entry: ErrorCodeSpec = serde_json::from_value(json!({
             "code":"ERR_EXTRACT_XML_CHILD_STRUCTURE_MISMATCH_WITH_EXTRA_LONG_SUFFIX",
@@ -411,7 +403,7 @@ mod tests {
             "severity":"error"
         }))
         .unwrap();
-        let pages = render_pages(&[entry]);
+        let pages = render_pages(&[entry]).unwrap();
         assert!(pages.iter().all(|page| page
             .html
             .contains("h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}")));
@@ -423,7 +415,7 @@ mod tests {
             "code":"SAFE", "meaning":"example", "description":
               "[ok](https://example.com) [mail](mailto:a@example.com) [relative](../guide) [fragment](#part) [bad](javascript:alert) ![bad image](data:image/png;base64,AAAA) [vb](vbscript:run)"
         })).unwrap();
-        for page in render_pages(&[entry]) {
+        for page in render_pages(&[entry]).unwrap() {
             assert!(page.html.contains("href=\"https://example.com\""));
             assert!(page.html.contains("href=\"mailto:a@example.com\""));
             assert!(page.html.contains("href=\"../guide\""));
@@ -443,7 +435,7 @@ mod tests {
             {"code":"C.OTHER","meaning":"c","crate":"a-crate","class":"OUTPUT","module":"module-c","severity":"info"}
         ]))
         .unwrap();
-        let pages = render_pages(&catalog);
+        let pages = render_pages(&catalog).unwrap();
         let index = &pages[0].html;
         let a_crate = index.find("<h2>a-crate</h2>").unwrap();
         let z_crate = index.find("<h2>z-crate</h2>").unwrap();
@@ -479,7 +471,7 @@ mod tests {
             }
         ]))
         .unwrap();
-        let pages = render_pages(&catalog);
+        let pages = render_pages(&catalog).unwrap();
         let index = &pages[0].html;
         let severity = index.find("<th scope=\"col\">Severity</th>").unwrap();
         let code = index.find("<th scope=\"col\">Code</th>").unwrap();
