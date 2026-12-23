@@ -15,7 +15,7 @@ One copy of each page building block, used by the CLI page, `errors/` and (from 
 
 ## Hard Dependencies
 
-- Plan merged. Runs beside f.1.
+- Plan merged; `integrate/phase-f` created. First sprint of track A.
 
 ## Deliverables
 

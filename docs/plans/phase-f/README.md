@@ -71,7 +71,7 @@ Sprint docs must not reopen them.
 
 | Sprint | Doc | Delivers | Depends on |
 |--------|-----|----------|------------|
-| f.1 | [f1-schema-input.md](f1-schema-input.md) | Snapshot loading and validation, `SafeName`, `InputError` | plan merged |
+| f.1 | [f1-schema-input.md](f1-schema-input.md) | Snapshot loading and validation, `SafeName`, `InputError` | f.2a (uses `RESERVED_NAMES`) |
 | f.2a | [f2a-shared-blocks.md](f2a-shared-blocks.md) | One shared copy of each page building block | plan merged |
 | f.2b | [f2b-schema-pages.md](f2b-schema-pages.md) | Schema pages | f.1, f.2a |
 | f.3 | [f3-diff.md](f3-diff.md) | Diff engine, rule table, `docli diff` | f.1 |
@@ -80,7 +80,7 @@ Sprint docs must not reopen them.
 | f.6 | [f6-consumer-proof.md](f6-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.4, f.5 |
 | f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6 |
 
-**Tracks:** A: f.1 → (f.2b ∥ f.3) → f.4, with f.2a from the start and before f.2b. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
+**Tracks:** A: f.2a → f.1 → (f.2b ∥ f.3) → f.4. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
 
 ## Gates (every sprint)
 

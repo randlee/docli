@@ -15,7 +15,7 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
 
 ## Hard Dependencies
 
-- Plan merged; `integrate/phase-f` created.
+- f.2a (`search::RESERVED_NAMES`).
 
 ## Deliverables
 
@@ -24,7 +24,7 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
   ```rust
   pub struct SafeName(String);            // validated; crate-private constructor
   impl SafeName { pub(crate) fn parse(s: &str, reserved: &[&str]) -> Result<SafeName, String>; pub fn as_str(&self) -> &str; }
-  // reserved list: search::RESERVED_NAMES, owned by f.2a; f.1 uses it (f.1 merges after f.2a, or stacks on it)
+  // reserved list: search::RESERVED_NAMES, owned by f.2a
 
   #[non_exhaustive] pub struct SchemaSet { pub databases: Vec<DatabaseSchema> }   // sorted by name
   #[non_exhaustive] pub struct DatabaseSchema {
