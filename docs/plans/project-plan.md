@@ -27,7 +27,8 @@ Operator guide: [`.plan-hardening/README.md`](../../.plan-hardening/README.md).
 | B | `integrate/phase-b` | [phase-b/README.md](phase-b/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
 | C | — | [phase-c/README.md](phase-c/README.md) | Retired redirect. No Phase C release |
 | D | `integrate/phase-d` | [phase-d/README.md](phase-d/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
-| E | `integrate/phase-e` | [phase-e/README.md](phase-e/README.md) | Feature execution complete; phase-end QA and merge to `develop` in progress |
+| E | `integrate/phase-e` | [phase-e/README.md](phase-e/README.md) | Complete (merged to `develop`; released 0.3.0) |
+| F | `integrate/phase-f` | [phase-f/README.md](phase-f/README.md) | Planning (`plan/phase-f`); target 0.5.0 |
 
 ## Branch model (every phase)
 
@@ -112,3 +113,16 @@ Phase E authority is [phase-e/README.md](phase-e/README.md).
 | e.9a | [e9a-cross-resolution.md](phase-e/e9a-cross-resolution.md) | `feature/phase-e-e9a-cross-resolution` | `../docli-worktrees/feature/phase-e-e9a-cross-resolution` |
 | e.9b | [e9b-cli-switcher.md](phase-e/e9b-cli-switcher.md) | `feature/phase-e-e9b-cli-switcher` | `../docli-worktrees/feature/phase-e-e9b-cli-switcher` |
 | e.10 | [e10-phase-close.md](phase-e/e10-phase-close.md) | `feature/phase-e-e10-phase-close` | `../docli-worktrees/feature/phase-e-e10-phase-close` |
+
+Phase F authority is [phase-f/README.md](phase-f/README.md).
+
+| Sprint | Doc | Branch | Worktree |
+|--------|-----|--------|----------|
+| f.1 | [f1-schema-input.md](phase-f/f1-schema-input.md) | `feature/phase-f-f1-schema-input` | `../docli-worktrees/feature/phase-f-f1-schema-input` |
+| f.2a | [f2a-shared-blocks.md](phase-f/f2a-shared-blocks.md) | `feature/phase-f-f2a-shared-blocks` | `../docli-worktrees/feature/phase-f-f2a-shared-blocks` |
+| f.2b | [f2b-schema-pages.md](phase-f/f2b-schema-pages.md) | `feature/phase-f-f2b-schema-pages` | `../docli-worktrees/feature/phase-f-f2b-schema-pages` |
+| f.3 | [f3-diff.md](phase-f/f3-diff.md) | `feature/phase-f-f3-diff` | `../docli-worktrees/feature/phase-f-f3-diff` |
+| f.4 | [f4-history.md](phase-f/f4-history.md) | `feature/phase-f-f4-history` | `../docli-worktrees/feature/phase-f-f4-history` |
+| f.5 | [f5-atm-core-backfill.md](phase-f/f5-atm-core-backfill.md) | `feature/phase-f-f5-atm-core-backfill` | `../docli-worktrees/feature/phase-f-f5-atm-core-backfill` |
+| f.6 | [f6-consumer-proof.md](phase-f/f6-consumer-proof.md) | `feature/phase-f-f6-consumer-proof` | `../docli-worktrees/feature/phase-f-f6-consumer-proof` |
+| f.7 | [f7-phase-close.md](phase-f/f7-phase-close.md) | `feature/phase-f-f7-phase-close` | `../docli-worktrees/feature/phase-f-f7-phase-close` |
