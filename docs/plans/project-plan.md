@@ -118,13 +118,10 @@ Phase F authority is [phase-f/README.md](phase-f/README.md).
 
 | Sprint | Doc | Branch | Worktree |
 |--------|-----|--------|----------|
-| f.0 | [f0-integrate-branch.md](phase-f/f0-integrate-branch.md) | `integrate/phase-f` | `../docli-worktrees/integrate/phase-f` |
-| f.1 | [f1-normative-baselines.md](phase-f/f1-normative-baselines.md) | `feature/phase-f-f1-baselines` | `../docli-worktrees/feature/phase-f-f1-baselines` |
-| f.2 | [f2-schema-input.md](phase-f/f2-schema-input.md) | `feature/phase-f-f2-schema-input` | `../docli-worktrees/feature/phase-f-f2-schema-input` |
-| f.3 | [f3-schema-render.md](phase-f/f3-schema-render.md) | `feature/phase-f-f3-schema-render` | `../docli-worktrees/feature/phase-f-f3-schema-render` |
-| f.4a | [f4a-diff-engine.md](phase-f/f4a-diff-engine.md) | `feature/phase-f-f4a-diff-engine` | `../docli-worktrees/feature/phase-f-f4a-diff-engine` |
-| f.4b | [f4b-diff-cli.md](phase-f/f4b-diff-cli.md) | `feature/phase-f-f4b-diff-cli` | `../docli-worktrees/feature/phase-f-f4b-diff-cli` |
-| f.5 | [f5-history.md](phase-f/f5-history.md) | `feature/phase-f-f5-history` | `../docli-worktrees/feature/phase-f-f5-history` |
-| f.6 | [f6-atm-core-backfill.md](phase-f/f6-atm-core-backfill.md) | `feature/phase-f-f6-atm-core-backfill` | `../docli-worktrees/feature/phase-f-f6-atm-core-backfill` |
-| f.7 | [f7-consumer-proof.md](phase-f/f7-consumer-proof.md) | `feature/phase-f-f7-consumer-proof` | `../docli-worktrees/feature/phase-f-f7-consumer-proof` |
-| f.8 | [f8-phase-close.md](phase-f/f8-phase-close.md) | `feature/phase-f-f8-phase-close` | `../docli-worktrees/feature/phase-f-f8-phase-close` |
+| f.1 | [f1-schema-input.md](phase-f/f1-schema-input.md) | `feature/phase-f-f1-schema-input` | `../docli-worktrees/feature/phase-f-f1-schema-input` |
+| f.2 | [f2-schema-render.md](phase-f/f2-schema-render.md) | `feature/phase-f-f2-schema-render` | `../docli-worktrees/feature/phase-f-f2-schema-render` |
+| f.3 | [f3-diff.md](phase-f/f3-diff.md) | `feature/phase-f-f3-diff` | `../docli-worktrees/feature/phase-f-f3-diff` |
+| f.4 | [f4-history.md](phase-f/f4-history.md) | `feature/phase-f-f4-history` | `../docli-worktrees/feature/phase-f-f4-history` |
+| f.5 | [f5-atm-core-backfill.md](phase-f/f5-atm-core-backfill.md) | `feature/phase-f-f5-atm-core-backfill` | `../docli-worktrees/feature/phase-f-f5-atm-core-backfill` |
+| f.6 | [f6-consumer-proof.md](phase-f/f6-consumer-proof.md) | `feature/phase-f-f6-consumer-proof` | `../docli-worktrees/feature/phase-f-f6-consumer-proof` |
+| f.7 | [f7-phase-close.md](phase-f/f7-phase-close.md) | `feature/phase-f-f7-phase-close` | `../docli-worktrees/feature/phase-f-f7-phase-close` |
