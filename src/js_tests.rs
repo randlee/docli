@@ -231,7 +231,7 @@ fn javascript_see_also_panel() {
     let end = start + html[start..].find("</script>").unwrap();
     let embedded_source = &html[start..end];
     assert!(!embedded_source.contains("</script>"));
-    assert!(embedded_source.contains("<\\/script>"));
+    assert!(embedded_source.contains("\\u003c/script\\u003e"));
     let projected: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
     assert_eq!(
         projected["see_also"][2]["label"],

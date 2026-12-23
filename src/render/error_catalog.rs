@@ -378,6 +378,32 @@ mod tests {
     }
 
     #[test]
+    fn reserved_names_and_collisions_use_shared_unique_names() {
+        let catalog: Vec<ErrorCodeSpec> = serde_json::from_value(json!([
+            {"code":"INDEX", "meaning":"index"},
+            {"code":"CON", "meaning":"device"},
+            {"code":"a.b", "meaning":"first"},
+            {"code":"a-b", "meaning":"second"}
+        ]))
+        .unwrap();
+        let names: Vec<_> = render_pages(&catalog)
+            .unwrap()
+            .into_iter()
+            .map(|page| page.filename)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "index.html",
+                "index-2.html",
+                "con-2.html",
+                "a-b.html",
+                "a-b-2.html"
+            ]
+        );
+    }
+
+    #[test]
     fn error_index_embeds_hostile_catalog_losslessly() {
         let hostile = "<>&\u{2028}\u{2029}</script><!--";
         let entry: ErrorCodeSpec =
