@@ -48,7 +48,7 @@ Sprint docs must not reopen them.
 | HTML escaping | `templates::page::escape_html` | f.2a |
 | JSON in `<script>` | `templates::embed_json`, strict (`<` `>` `&` U+2028 U+2029 as `\uXXXX`), returning `Result`, for every embedded JSON script | f.2a |
 | Reference page styling | `render/reference_style.rs`, used by `errors/` and `schema/` | f.2a |
-| Safe names (databases, engines, labels) | `SafeName` newtype (f.1), using `search::RESERVED_NAMES` (Windows device names; f.2a) shared with the slug function | f.1, f.2a |
+| Safe names (databases, engines, labels) | `SafeName` newtype (f.1), using `search::RESERVED_NAMES` (Windows device names; added by f.1, reused by f.2a's slug function) | f.1, f.2a |
 | Input errors | `InputError { file, key, detail }`, one mapping to `DOCLI.INPUT_INVALID`; the 0.4.0 `CatalogError` moves onto it | f.1 |
 
 ## Pipeline after Phase F
@@ -71,7 +71,7 @@ Sprint docs must not reopen them.
 
 | Sprint | Doc | Delivers | Depends on |
 |--------|-----|----------|------------|
-| f.1 | [f1-schema-input.md](f1-schema-input.md) | Snapshot loading and validation, `SafeName`, `InputError` | f.2a (uses `RESERVED_NAMES`) |
+| f.1 | [f1-schema-input.md](f1-schema-input.md) | Snapshot loading and validation, `SafeName`, `InputError` | plan merged |
 | f.2a | [f2a-shared-blocks.md](f2a-shared-blocks.md) | One shared copy of each page building block | plan merged |
 | f.2b | [f2b-schema-pages.md](f2b-schema-pages.md) | Schema pages | f.1, f.2a |
 | f.3 | [f3-diff.md](f3-diff.md) | Diff engine, rule table, `docli diff` | f.1 |
@@ -80,7 +80,7 @@ Sprint docs must not reopen them.
 | f.6 | [f6-consumer-proof.md](f6-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.4, f.5 |
 | f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6 |
 
-**Tracks:** A: f.2a → f.1 → (f.2b ∥ f.3) → f.4. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
+**Tracks:** f.1, f.2a and f.5 start together. f.3 follows f.1; f.2b follows f.1 and f.2a; f.4 follows f.2b and f.3. f.1 only adds `RESERVED_NAMES` to `search.rs` and f.2a does the slug refactor there, so their overlap is one constant. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
 
 ## Gates (every sprint)
 

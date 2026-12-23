@@ -15,11 +15,11 @@ One copy of each page building block, used by the CLI page, `errors/` and (from 
 
 ## Hard Dependencies
 
-- Plan merged; `integrate/phase-f` created. First sprint of track A.
+- Plan merged; `integrate/phase-f` created. Runs beside f.1 and f.5; whichever merges second rebases over the shared `search.rs` constant.
 
 ## Deliverables
 
-- **Names:** page and directory names use `search::slug` and `search::unique_anchor`, plus a hash fallback `<prefix>-<sha8>` when the slug is empty (`error` for `errors/`, reproducing 0.4.0), and a reserved set (`index` plus `RESERVED_NAMES`, defined here as `pub(crate) const` in `search.rs` and reused by f.1's `SafeName`). `render/error_catalog::slug` and `filenames` are deleted. A test pins the 0.4.0 `errors/` file names for the sc-compose catalog fixture, unchanged.
+- **Names:** page and directory names use `search::slug` and `search::unique_anchor`, plus a hash fallback `<prefix>-<sha8>` when the slug is empty (`error` for `errors/`, reproducing 0.4.0), and a reserved set (`index` plus `RESERVED_NAMES`, the `pub(crate) const` in `search.rs` that f.1 adds for `SafeName`; if f.2a merges first it adds the same constant and f.1 reuses it). `render/error_catalog::slug` and `filenames` are deleted. A test pins the 0.4.0 `errors/` file names for the sc-compose catalog fixture, unchanged.
 - **Escaping:** `templates::page::escape_html` is the only HTML escaper; `render/error_catalog::escape` is deleted.
 - **Embedding:** `templates::embed_json` becomes strict and fallible:
 

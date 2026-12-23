@@ -15,7 +15,7 @@ Render the `schema/` subtree with the f.2a building blocks (table pages use the 
 
 ## Hard Dependencies
 
-- f.1 (which includes f.2a)
+- f.1, f.2a
 
 ## Deliverables
 

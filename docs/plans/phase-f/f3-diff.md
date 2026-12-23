@@ -15,7 +15,7 @@ A pure schema differ with one closed rule table, kind-neutral report types, and 
 
 ## Hard Dependencies
 
-- f.1. f.2a and f.2b run in parallel.
+- f.1. Runs beside f.2b.
 
 ## Deliverables
 
