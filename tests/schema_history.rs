@@ -653,6 +653,14 @@ fn lifecycle_badges_and_removed_column_tombstones_are_scoped() {
     assert!(tombstones.contains("only_a"));
     assert!(!tombstones.contains("legacy"));
     assert_eq!(badge_texts(tombstones), ["removed in v2"]);
+    let only_a = tombstones
+        .split("<li>only_a")
+        .nth(1)
+        .unwrap()
+        .split("</li>")
+        .next()
+        .unwrap();
+    assert_eq!(badge_texts(only_a), ["removed in v2"]);
     assert!(tombstone_section(engine_panel(&node, "postgres")).is_none());
     let other = fs::read_to_string(out.join("schema/alpha/other.html")).unwrap();
     assert!(tombstone_section(engine_panel(&other, "sqlite")).is_none());
@@ -663,6 +671,15 @@ fn lifecycle_badges_and_removed_column_tombstones_are_scoped() {
         table_badges(&cyc, "cyc"),
         ["removed in v2", "added in v3", "changed in v5"]
     );
+    let cyc_sqlite = engine_panel(&cyc, "sqlite");
+    let added_column = cyc_sqlite
+        .split("<code>new_one</code>")
+        .nth(1)
+        .unwrap()
+        .split("</td>")
+        .next()
+        .unwrap();
+    assert_eq!(badge_texts(added_column), ["added in v4"]);
     let multi = fs::read_to_string(out.join("schema/alpha/multi.html")).unwrap();
     assert_eq!(
         table_badges(&multi, "multi"),
