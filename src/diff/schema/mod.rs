@@ -37,6 +37,10 @@ pub fn diff_schema(old: &SchemaSet, new: &SchemaSet, old_name: &str, new_name: &
             _ => unreachable!(),
         }
     }
+    sort_changes(&mut changes);
+    DiffReport::new(old_name.to_owned(), new_name.to_owned(), changes)
+}
+fn sort_changes(changes: &mut [Change]) {
     changes.sort_by(|a, b| {
         a.path()
             .cmp(b.path())
@@ -44,7 +48,6 @@ pub fn diff_schema(old: &SchemaSet, new: &SchemaSet, old_name: &str, new_name: &
             .then_with(|| op_order(a.op()).cmp(&op_order(b.op())))
             .then_with(|| a.rule_id().cmp(b.rule_id()))
     });
-    DiffReport::new(old_name.to_owned(), new_name.to_owned(), changes)
 }
 fn diff_database(a: &DatabaseSchema, b: &DatabaseSchema, db: &str, out: &mut Vec<Change>) {
     let old = keyed(&a.engines, |x| x.engine.as_str());
@@ -226,103 +229,101 @@ fn diff_constraints_and_unique(
     path: &[String],
     out: &mut Vec<Change>,
 ) {
-    let old_constraints = keyed(&a.constraints, |x| x.name.as_str());
-    let new_constraints = keyed(&b.constraints, |x| x.name.as_str());
-    // Unique constraints and their backing indexes are one logical unique key.
-    let old_unique = unique_constraints(&a.constraints);
-    let new_unique = unique_constraints(&b.constraints);
-    for name in union_keys(&old_unique, &new_unique) {
+    let old_named = named_constraints(&a.constraints);
+    let new_named = named_constraints(&b.constraints);
+    for name in union_keys(&old_named, &new_named) {
+        let x = old_named.get(name).copied();
+        let y = new_named.get(name).copied();
         let mut p = path.to_vec();
-        p.extend(["unique".into(), name.into()]);
-        match (old_unique.get(name), new_unique.get(name)) {
-            (None, Some(_)) => push(out, p, ChangeOp::Added, None, None, None, &r::UNIQUE_ADDED),
-            (Some(_), None) => push(
-                out,
-                p,
-                ChangeOp::Removed,
-                None,
-                None,
-                None,
-                &r::UNIQUE_REMOVED,
-            ),
+        let unique_path = x.is_some_and(is_unique_constraint)
+            && y.is_some_and(is_unique_constraint)
+            || x.is_none() && y.is_some_and(is_unique_constraint)
+            || y.is_none() && x.is_some_and(is_unique_constraint);
+        p.extend([
+            if unique_path { "unique" } else { "constraints" }.into(),
+            name.into(),
+        ]);
+        match (x, y) {
+            (None, Some(c)) => push_constraint(out, p, c, ChangeOp::Added),
+            (Some(c), None) => push_constraint(out, p, c, ChangeOp::Removed),
             (Some(x), Some(y)) => {
-                if x.kind != y.kind {
+                if normalized_constraint_kind(&x.kind) != normalized_constraint_kind(&y.kind) {
                     scalar(
                         out,
                         &p,
                         Some("type"),
                         Some(&x.kind),
                         Some(&y.kind),
-                        &r::CONSTRAINT_MODIFIED,
-                    )
-                }
-                if x.def != y.def {
-                    scalar(
-                        out,
-                        &p,
-                        Some("def"),
-                        x.def.as_ref(),
-                        y.def.as_ref(),
-                        &r::CONSTRAINT_MODIFIED,
-                    )
+                        &r::OTHER,
+                    );
+                } else if x.def != y.def {
+                    let rule = if is_classified_constraint(x) {
+                        &r::CONSTRAINT_MODIFIED
+                    } else {
+                        &r::OTHER
+                    };
+                    scalar(out, &p, Some("def"), x.def.as_ref(), y.def.as_ref(), rule);
                 }
             }
             _ => unreachable!(),
         }
     }
-    for name in union_keys(&old_constraints, &new_constraints) {
-        let x = old_constraints.get(name).copied();
-        let y = new_constraints.get(name).copied();
-        let is_unique = x.is_some_and(is_unique_constraint) || y.is_some_and(is_unique_constraint);
-        if is_unique {
-            continue;
+
+    // tbls uses "-" (and some versions use an empty name) for anonymous
+    // constraints. Compare those as multisets so duplicate definitions and
+    // count-only changes remain visible. A changed anonymous definition is a
+    // removal plus an addition because it has no stable identity.
+    let old_unnamed = unnamed_constraint_counts(&a.constraints);
+    let new_unnamed = unnamed_constraint_counts(&b.constraints);
+    for key in old_unnamed
+        .keys()
+        .chain(new_unnamed.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let old_count = old_unnamed.get(key).map_or(0, |(count, _)| *count);
+        let new_count = new_unnamed.get(key).map_or(0, |(count, _)| *count);
+        let constraint = new_unnamed
+            .get(key)
+            .or_else(|| old_unnamed.get(key))
+            .expect("key came from one count map")
+            .1;
+        let name = if constraint.name.is_empty() { "" } else { "-" };
+        let collection = if is_unique_constraint(constraint) {
+            "unique"
+        } else {
+            "constraints"
+        };
+        for _ in old_count..new_count {
+            let mut p = path.to_vec();
+            p.extend([collection.into(), name.into()]);
+            push_constraint(out, p, constraint, ChangeOp::Added);
         }
-        let mut p = path.to_vec();
-        p.extend(["constraints".into(), name.into()]);
-        match (x, y) {
-            (None, Some(c)) if is_supported_constraint(c) => push(
-                out,
-                p,
-                ChangeOp::Added,
-                None,
-                None,
-                None,
-                &r::CONSTRAINT_ADDED,
-            ),
-            (Some(c), None) if is_supported_constraint(c) => push(
-                out,
-                p,
-                ChangeOp::Removed,
-                None,
-                None,
-                None,
-                &r::CONSTRAINT_REMOVED,
-            ),
-            (Some(x), Some(y)) if is_supported_constraint(x) || is_supported_constraint(y) => {
-                if x.kind != y.kind {
-                    scalar(
-                        out,
-                        &p,
-                        Some("type"),
-                        Some(&x.kind),
-                        Some(&y.kind),
-                        &r::CONSTRAINT_MODIFIED,
-                    )
-                }
-                if x.def != y.def {
-                    scalar(
-                        out,
-                        &p,
-                        Some("def"),
-                        x.def.as_ref(),
-                        y.def.as_ref(),
-                        &r::CONSTRAINT_MODIFIED,
-                    )
-                }
-            }
-            _ => {}
+        for _ in new_count..old_count {
+            let mut p = path.to_vec();
+            p.extend([collection.into(), name.into()]);
+            push_constraint(out, p, constraint, ChangeOp::Removed);
         }
     }
+}
+
+fn push_constraint(
+    out: &mut Vec<Change>,
+    path: Vec<String>,
+    constraint: &TblsConstraint,
+    op: ChangeOp,
+) {
+    let rule = match (
+        is_unique_constraint(constraint),
+        is_supported_constraint(constraint),
+        op,
+    ) {
+        (true, _, ChangeOp::Added) => &r::UNIQUE_ADDED,
+        (true, _, ChangeOp::Removed) => &r::UNIQUE_REMOVED,
+        (_, true, ChangeOp::Added) => &r::CONSTRAINT_ADDED,
+        (_, true, ChangeOp::Removed) => &r::CONSTRAINT_REMOVED,
+        _ => &r::OTHER,
+    };
+    push(out, path, op, None, None, None, rule);
 }
 fn diff_indexes(a: &TblsTable, b: &TblsTable, path: &[String], out: &mut Vec<Change>) {
     let old_backing = backing_indexes(a);
@@ -408,15 +409,51 @@ fn diff_triggers(a: &TblsTable, b: &TblsTable, path: &[String], out: &mut Vec<Ch
 
 fn is_unique_constraint(c: &TblsConstraint) -> bool {
     matches!(
-        c.kind.to_ascii_uppercase().as_str(),
+        normalized_constraint_kind(&c.kind).as_str(),
         "PRIMARY KEY" | "UNIQUE"
     )
 }
 fn is_supported_constraint(c: &TblsConstraint) -> bool {
     matches!(
-        c.kind.to_ascii_uppercase().as_str(),
-        "FOREIGN KEY" | "FOREIGN_KEY" | "CHECK"
+        normalized_constraint_kind(&c.kind).as_str(),
+        "FOREIGN KEY" | "CHECK"
     )
+}
+fn is_classified_constraint(c: &TblsConstraint) -> bool {
+    is_unique_constraint(c) || is_supported_constraint(c)
+}
+fn normalized_constraint_kind(kind: &str) -> String {
+    kind.trim().to_ascii_uppercase().replace('_', " ")
+}
+fn normalized_constraint_def(def: Option<&str>) -> Option<String> {
+    def.map(|value| value.trim().to_owned())
+}
+fn is_unnamed_constraint(c: &TblsConstraint) -> bool {
+    c.name.is_empty() || c.name == "-"
+}
+fn named_constraints(constraints: &[TblsConstraint]) -> BTreeMap<&str, &TblsConstraint> {
+    constraints
+        .iter()
+        .filter(|c| !is_unnamed_constraint(c))
+        .map(|c| (c.name.as_str(), c))
+        .collect()
+}
+type UnnamedConstraintKey = (String, Option<String>);
+fn unnamed_constraint_counts(
+    constraints: &[TblsConstraint],
+) -> BTreeMap<UnnamedConstraintKey, (usize, &TblsConstraint)> {
+    let mut counts = BTreeMap::new();
+    for constraint in constraints.iter().filter(|c| is_unnamed_constraint(c)) {
+        let key = (
+            normalized_constraint_kind(&constraint.kind),
+            normalized_constraint_def(constraint.def.as_deref()),
+        );
+        counts
+            .entry(key)
+            .and_modify(|(count, _)| *count += 1)
+            .or_insert((1, constraint));
+    }
+    counts
 }
 fn is_unique_index(i: &TblsIndex) -> bool {
     i.def
@@ -434,12 +471,6 @@ fn backing_indexes(table: &TblsTable) -> BTreeSet<String> {
                 .any(|c| i.name == c.name || i.columns == c.columns)
         })
         .map(|i| i.name.clone())
-        .collect()
-}
-fn unique_constraints(c: &[TblsConstraint]) -> BTreeMap<&str, &TblsConstraint> {
-    c.iter()
-        .filter(|x| is_unique_constraint(x))
-        .map(|x| (x.name.as_str(), x))
         .collect()
 }
 fn keyed<T>(items: &[T], key: impl Fn(&T) -> &str) -> BTreeMap<&str, &T> {
@@ -508,6 +539,7 @@ fn op_order(op: ChangeOp) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diff::report::Compatibility;
     use crate::schema_snapshot::{parse_snapshot, DatabaseSchema, SafeName};
     use serde_json::{json, Value};
 
@@ -931,9 +963,238 @@ mod tests {
             let report = diff_schema(&old, &new, "old", "new");
             assert_eq!(report.changes.len(), 1, "{expected}");
             assert_eq!(report.changes[0].rule_id(), expected);
+            assert_eq!(
+                report.changes[0].compatibility(),
+                expected_compatibility(expected),
+                "{expected}"
+            );
             reached.insert(expected);
         }
         assert_eq!(reached, ids);
+    }
+
+    fn expected_compatibility(id: &str) -> Compatibility {
+        match id {
+            "SCHEMA.DATABASE.ADDED"
+            | "SCHEMA.ENGINE.ADDED"
+            | "SCHEMA.TABLE.ADDED"
+            | "SCHEMA.COLUMN.ADDED_NULLABLE"
+            | "SCHEMA.COLUMN.ADDED_DEFAULTED"
+            | "SCHEMA.COLUMN.NULLABLE_RELAXED"
+            | "SCHEMA.COLUMN.COMMENT_CHANGED"
+            | "SCHEMA.TABLE.COMMENT_CHANGED"
+            | "SCHEMA.INDEX.ADDED"
+            | "SCHEMA.INDEX.REMOVED"
+            | "SCHEMA.INDEX.MODIFIED"
+            | "SCHEMA.UNIQUE.REMOVED"
+            | "SCHEMA.CONSTRAINT.REMOVED" => Compatibility::Compatible,
+            "SCHEMA.DATABASE.REMOVED"
+            | "SCHEMA.ENGINE.REMOVED"
+            | "SCHEMA.TABLE.REMOVED"
+            | "SCHEMA.COLUMN.ADDED_REQUIRED"
+            | "SCHEMA.COLUMN.REMOVED"
+            | "SCHEMA.COLUMN.NULLABLE_TIGHTENED"
+            | "SCHEMA.UNIQUE.ADDED"
+            | "SCHEMA.CONSTRAINT.ADDED" => Compatibility::Breaking,
+            "SCHEMA.TABLE.TYPE_CHANGED"
+            | "SCHEMA.COLUMN.TYPE_CHANGED"
+            | "SCHEMA.COLUMN.DEFAULT_CHANGED"
+            | "SCHEMA.CONSTRAINT.MODIFIED"
+            | "SCHEMA.TRIGGER.ADDED"
+            | "SCHEMA.TRIGGER.REMOVED"
+            | "SCHEMA.TRIGGER.MODIFIED"
+            | "SCHEMA.OTHER" => Compatibility::Unknown,
+            _ => panic!("missing expected compatibility for {id}"),
+        }
+    }
+
+    #[test]
+    fn unnamed_constraints_are_compared_as_multisets() {
+        let named_check = |defs: &[&str]| {
+            set(vec![table(
+                vec![],
+                defs.iter()
+                    .map(|def| constraint("-", "CHECK", Some(def), &["x"]))
+                    .collect(),
+                vec![],
+                vec![],
+                json!({}),
+            )])
+        };
+        let check_a = named_check(&["CHECK (a > 0)"]);
+        let check_b = named_check(&["CHECK (b > 0)"]);
+        let check_ab = named_check(&["CHECK (a > 0)", "CHECK (b > 0)"]);
+        let check_abc = named_check(&["CHECK (a > 0)", "CHECK (b > 0)", "CHECK (c > 0)"]);
+        let check_aa = named_check(&["CHECK (a > 0)", "CHECK (a > 0)"]);
+
+        let cases = [
+            (&check_b, &check_ab, ChangeOp::Added),
+            (&check_ab, &check_b, ChangeOp::Removed),
+            (&check_ab, &check_abc, ChangeOp::Added),
+            (&check_a, &check_aa, ChangeOp::Added),
+        ];
+        for (old, new, op) in cases {
+            let report = diff_schema(old, new, "old", "new");
+            assert_eq!(report.changes.len(), 1);
+            let expected_rule = match op {
+                ChangeOp::Added => "SCHEMA.CONSTRAINT.ADDED",
+                ChangeOp::Removed => "SCHEMA.CONSTRAINT.REMOVED",
+                ChangeOp::Modified => unreachable!(),
+            };
+            assert_eq!(report.changes[0].rule_id(), expected_rule);
+            assert_eq!(
+                report.changes[0].compatibility(),
+                expected_compatibility(expected_rule)
+            );
+            assert_eq!(report.changes[0].op(), op);
+        }
+
+        let edited = diff_schema(&check_a, &check_b, "old", "new");
+        assert_eq!(edited.changes.len(), 2);
+        assert_eq!(
+            edited
+                .changes
+                .iter()
+                .map(Change::rule_id)
+                .collect::<Vec<_>>(),
+            ["SCHEMA.CONSTRAINT.ADDED", "SCHEMA.CONSTRAINT.REMOVED"]
+        );
+        assert_eq!(edited.summary.breaking, 1);
+        assert_eq!(edited.summary.compatible, 1);
+
+        let empty_after = named_check(&[]);
+        let removed = diff_schema(&check_a, &empty_after, "old", "new");
+        assert_eq!(removed.changes.len(), 1);
+        assert_eq!(removed.changes[0].rule_id(), "SCHEMA.CONSTRAINT.REMOVED");
+        assert_eq!(
+            removed.changes[0].compatibility(),
+            Compatibility::Compatible
+        );
+
+        let literal_spaces = named_check(&["CHECK (value = 'a  b')"]);
+        let one_literal_space = named_check(&["CHECK (value = 'a b')"]);
+        let meaningful_space_change =
+            diff_schema(&literal_spaces, &one_literal_space, "old", "new");
+        assert_eq!(meaningful_space_change.changes.len(), 2);
+    }
+
+    #[test]
+    fn unsupported_constraint_kinds_are_unknown_changes() {
+        let no_constraints = set(vec![table(vec![], vec![], vec![], vec![], json!({}))]);
+        let exclude = set(vec![table(
+            vec![],
+            vec![constraint(
+                "ex",
+                "EXCLUDE",
+                Some("EXCLUDE USING gist"),
+                &["x"],
+            )],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let added = diff_schema(&no_constraints, &exclude, "old", "new");
+        assert_eq!(added.changes.len(), 1);
+        assert_eq!(added.changes[0].rule_id(), "SCHEMA.OTHER");
+        assert_eq!(added.changes[0].compatibility(), Compatibility::Unknown);
+
+        let removed = diff_schema(&exclude, &no_constraints, "old", "new");
+        assert_eq!(removed.changes.len(), 1);
+        assert_eq!(removed.changes[0].rule_id(), "SCHEMA.OTHER");
+        assert_eq!(removed.changes[0].compatibility(), Compatibility::Unknown);
+
+        let foreign_key = set(vec![table(
+            vec![],
+            vec![constraint(
+                "same",
+                "FOREIGN KEY",
+                Some("FOREIGN KEY (x)"),
+                &["x"],
+            )],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let unique = set(vec![table(
+            vec![],
+            vec![constraint("same", "UNIQUE", Some("UNIQUE (x)"), &["x"])],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let changed_kind = diff_schema(&foreign_key, &unique, "old", "new");
+        assert_eq!(changed_kind.changes.len(), 1);
+        assert_eq!(changed_kind.changes[0].rule_id(), "SCHEMA.OTHER");
+        assert_eq!(
+            changed_kind.changes[0].compatibility(),
+            Compatibility::Unknown
+        );
+    }
+
+    #[test]
+    fn constraint_and_index_near_misses_keep_classification() {
+        let no_constraints = set(vec![table(vec![], vec![], vec![], vec![], json!({}))]);
+        let foreign_key_spelling = set(vec![table(
+            vec![],
+            vec![constraint(
+                "fk",
+                "FOREIGN_KEY",
+                Some("FOREIGN KEY (x)"),
+                &["x"],
+            )],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let fk = diff_schema(&no_constraints, &foreign_key_spelling, "old", "new");
+        assert_eq!(fk.changes.len(), 1);
+        assert_eq!(fk.changes[0].rule_id(), "SCHEMA.CONSTRAINT.ADDED");
+        assert_eq!(fk.changes[0].compatibility(), Compatibility::Breaking);
+
+        let unique_index = set(vec![table(
+            vec![],
+            vec![],
+            vec![json!({"name":"u_x","def":"CREATE UNIQUE INDEX u_x","columns":["x"]})],
+            vec![],
+            json!({}),
+        )]);
+        let removed_index = diff_schema(&unique_index, &no_constraints, "old", "new");
+        assert_eq!(removed_index.changes.len(), 1);
+        assert_eq!(removed_index.changes[0].rule_id(), "SCHEMA.UNIQUE.REMOVED");
+        assert_eq!(
+            removed_index.changes[0].compatibility(),
+            Compatibility::Compatible
+        );
+
+        let named_constraint = set(vec![table(
+            vec![],
+            vec![constraint(
+                "same",
+                "FOREIGN KEY",
+                Some("FOREIGN KEY (x)"),
+                &["x"],
+            )],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let same_name_index = set(vec![table(
+            vec![],
+            vec![constraint(
+                "same",
+                "FOREIGN KEY",
+                Some("FOREIGN KEY (x)"),
+                &["x"],
+            )],
+            vec![json!({"name":"same","def":"CREATE INDEX same","columns":["unrelated"]})],
+            vec![],
+            json!({}),
+        )]);
+        assert!(
+            diff_schema(&named_constraint, &same_name_index, "old", "new")
+                .changes
+                .is_empty()
+        );
     }
 
     #[test]
@@ -995,6 +1256,51 @@ mod tests {
         let mut expected = actual.clone();
         expected.sort();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn change_order_uses_path_attribute_operation_and_rule_id() {
+        static RULE_A: RuleRow = RuleRow::new("A.RULE", Compatibility::Unknown, "a");
+        static RULE_Z: RuleRow = RuleRow::new("Z.RULE", Compatibility::Unknown, "z");
+        let change = |path: &[&str], attribute: &str, op, rule| {
+            Change::build(
+                path.iter().map(|part| (*part).to_owned()).collect(),
+                op,
+                Some(attribute.to_owned()),
+                None,
+                None,
+                rule,
+            )
+        };
+        let mut changes = vec![
+            change(&["a"], "z", ChangeOp::Modified, &RULE_Z),
+            change(&["a"], "a", ChangeOp::Modified, &RULE_Z),
+            change(&["a"], "a", ChangeOp::Modified, &RULE_A),
+            change(&["a"], "a", ChangeOp::Added, &RULE_A),
+            change(&["b"], "a", ChangeOp::Added, &RULE_A),
+        ];
+        sort_changes(&mut changes);
+        let actual = changes
+            .iter()
+            .map(|change| {
+                (
+                    change.path().to_vec(),
+                    change.attribute().unwrap().to_owned(),
+                    change.op(),
+                    change.rule_id(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            [
+                (vec!["a".into()], "a".into(), ChangeOp::Added, "A.RULE"),
+                (vec!["a".into()], "a".into(), ChangeOp::Modified, "A.RULE"),
+                (vec!["a".into()], "a".into(), ChangeOp::Modified, "Z.RULE"),
+                (vec!["a".into()], "z".into(), ChangeOp::Modified, "Z.RULE"),
+                (vec!["b".into()], "a".into(), ChangeOp::Added, "A.RULE"),
+            ]
+        );
     }
 
     #[test]
