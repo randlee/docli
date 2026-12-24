@@ -508,3 +508,233 @@ fn incomplete_or_malformed_history_options_are_usage_errors() {
         assert!(!out.exists());
     }
 }
+
+fn lifecycle_state(root: &Path, version: usize) -> PathBuf {
+    fn col(name: &str, kind: &str) -> Value {
+        json!({"name":name,"type":kind,"nullable":true})
+    }
+    fn with_columns(name: &str, columns: Vec<Value>) -> Value {
+        json!({"name":name,"type":"table","columns":columns})
+    }
+    fn write_engine(root: &Path, db: &str, engine: &str, tables: Vec<Value>) {
+        let dir = root.join(db);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(format!("{engine}.tbls.json")),
+            serde_json::to_vec(&json!({"name":db,"tables":tables})).unwrap(),
+        )
+        .unwrap();
+    }
+    let mut columns = vec![col("id", "int")];
+    if version == 1 {
+        columns.extend([col("legacy", "int"), col("only_a", "int")]);
+    }
+    if version >= 3 {
+        columns.push(col(
+            "legacy",
+            match version {
+                3 => "int",
+                4 => "text",
+                _ => "blob",
+            },
+        ));
+    }
+    let mut sqlite = vec![
+        with_columns("node", columns),
+        table("other", "int"),
+        table("multi", "int"),
+    ];
+    if version != 2 {
+        let mut cyc_columns = vec![col("id", "int")];
+        if version >= 4 {
+            cyc_columns.push(col("new_one", "int"));
+        }
+        if version >= 5 {
+            cyc_columns.push(col("new_two", "int"));
+        }
+        sqlite.push(with_columns("cyc", cyc_columns));
+    }
+    if version == 2 {
+        sqlite.push(table("cyc2", "int"));
+    }
+    let mut postgres = vec![table("node", "int"), table("other", "int")];
+    if matches!(version, 2 | 4 | 5) {
+        postgres.push(table("multi", "int"));
+    }
+    let mut mysql = vec![table("node", "int"), table("other", "int")];
+    if version >= 4 {
+        mysql.push(table("multi", "int"));
+    }
+    write_engine(root, "alpha", "sqlite", sqlite);
+    write_engine(root, "alpha", "postgres", postgres);
+    write_engine(root, "alpha", "mysql", mysql);
+    write_engine(root, "beta", "sqlite", vec![table("node", "int")]);
+    root.to_owned()
+}
+fn badge_texts(html: &str) -> Vec<String> {
+    html.split("<span class=\"schema-badge\">")
+        .skip(1)
+        .map(|part| {
+            part.split_once('>')
+                .unwrap()
+                .1
+                .split_once("</a>")
+                .unwrap()
+                .0
+                .to_owned()
+        })
+        .collect()
+}
+fn table_badges(html: &str, name: &str) -> Vec<String> {
+    let prefix = format!("<h2>{name}</h2>");
+    badge_texts(
+        html.split(&prefix)
+            .nth(1)
+            .unwrap()
+            .split("<div data-tabs>")
+            .next()
+            .unwrap(),
+    )
+}
+fn engine_panel<'a>(html: &'a str, engine: &str) -> &'a str {
+    html.split(&format!("<h3>{engine}</h3>"))
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap()
+}
+fn tombstone_section(panel: &str) -> Option<&str> {
+    panel
+        .split("<h3>Removed columns</h3><ul>")
+        .nth(1)
+        .map(|s| s.split("</ul>").next().unwrap())
+}
+#[test]
+fn lifecycle_badges_and_removed_column_tombstones_are_scoped() {
+    let temp = tempfile::tempdir().unwrap();
+    let versions: Vec<_> = (1..=5)
+        .map(|n| lifecycle_state(&temp.path().join(format!("state{n}")), n))
+        .collect();
+    let mut args: Vec<String> = vec!["generate".into()];
+    for (i, root) in versions[..4].iter().enumerate() {
+        args.extend([
+            "--schema-history".into(),
+            format!("v{}={}", i + 1, root.display()),
+        ]);
+    }
+    let out = temp.path().join("out");
+    args.extend([
+        "--schema-dir".into(),
+        versions[4].display().to_string(),
+        "--schema-label".into(),
+        "v5".into(),
+        "--html".into(),
+        out.display().to_string(),
+        "--json".into(),
+    ]);
+    let response = command(&args.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(response["ok"], true, "{response}");
+    let node = fs::read_to_string(out.join("schema/alpha/node.html")).unwrap();
+    assert_eq!(table_badges(&node, "node"), ["changed in v5"]);
+    let sqlite = engine_panel(&node, "sqlite");
+    let legacy = sqlite
+        .split("<code>legacy</code>")
+        .nth(1)
+        .unwrap()
+        .split("</td>")
+        .next()
+        .unwrap();
+    assert_eq!(
+        badge_texts(legacy),
+        ["removed in v2", "added in v3", "changed in v5"]
+    );
+    let tombstones = tombstone_section(sqlite).unwrap();
+    assert!(tombstones.contains("only_a"));
+    assert!(!tombstones.contains("legacy"));
+    assert_eq!(badge_texts(tombstones), ["removed in v2"]);
+    assert!(tombstone_section(engine_panel(&node, "postgres")).is_none());
+    let other = fs::read_to_string(out.join("schema/alpha/other.html")).unwrap();
+    assert!(tombstone_section(engine_panel(&other, "sqlite")).is_none());
+    let beta = fs::read_to_string(out.join("schema/beta/node.html")).unwrap();
+    assert!(tombstone_section(engine_panel(&beta, "sqlite")).is_none());
+    let cyc = fs::read_to_string(out.join("schema/alpha/cyc.html")).unwrap();
+    assert_eq!(
+        table_badges(&cyc, "cyc"),
+        ["removed in v2", "added in v3", "changed in v5"]
+    );
+    let multi = fs::read_to_string(out.join("schema/alpha/multi.html")).unwrap();
+    assert_eq!(
+        table_badges(&multi, "multi"),
+        ["added in v2", "removed in v3", "added in v4"]
+    );
+    let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    assert!(index.contains("<a href=\"changes/index.html\">Schema changes</a>"));
+    let removed = index
+        .split("<h2>Removed tables</h2>")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    assert!(removed.contains("alpha.cyc2"));
+    assert!(!removed.contains("alpha.cyc "));
+    assert_eq!(badge_texts(removed), ["added in v2", "removed in v3"]);
+}
+
+#[test]
+fn history_requires_directory_even_with_explicit_schema_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let (old, _, new) = fixture(temp.path());
+    let out = temp.path().join("out");
+    let history = format!("v1={}", old.display());
+    let schema = format!("db/sqlite={}", new.join("db/sqlite.tbls.json").display());
+    let cases = vec![
+        vec![
+            "generate",
+            "--schema-history",
+            &history,
+            "--schema-label",
+            "v2",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-history",
+            &history,
+            "--schema-label",
+            "v2",
+            "--schema",
+            &schema,
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-history",
+            &history,
+            "--schema-label",
+            "v2",
+            "--schema",
+            &schema,
+            "--schema-dir",
+            new.to_str().unwrap(),
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+    ];
+    for args in cases {
+        let response = command(&args);
+        assert_eq!(response["error"]["code"], "DOCLI.USAGE", "{response}");
+        assert_eq!(
+            response["error"]["details"]["cause"],
+            "--schema-history requires --schema-dir as the newest state",
+            "{response}"
+        );
+        assert!(!out.exists());
+    }
+}
