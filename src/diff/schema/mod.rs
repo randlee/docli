@@ -1010,17 +1010,18 @@ mod tests {
 
     #[test]
     fn unnamed_constraints_are_compared_as_multisets() {
-        let named_check = |defs: &[&str]| {
+        let checks_named = |name: &str, defs: &[&str]| {
             set(vec![table(
                 vec![],
                 defs.iter()
-                    .map(|def| constraint("-", "CHECK", Some(def), &["x"]))
+                    .map(|def| constraint(name, "CHECK", Some(def), &["x"]))
                     .collect(),
                 vec![],
                 vec![],
                 json!({}),
             )])
         };
+        let named_check = |defs: &[&str]| checks_named("-", defs);
         let check_a = named_check(&["CHECK (a > 0)"]);
         let check_b = named_check(&["CHECK (b > 0)"]);
         let check_ab = named_check(&["CHECK (a > 0)", "CHECK (b > 0)"]);
@@ -1076,6 +1077,25 @@ mod tests {
         let meaningful_space_change =
             diff_schema(&literal_spaces, &one_literal_space, "old", "new");
         assert_eq!(meaningful_space_change.changes.len(), 2);
+
+        let padded = named_check(&["  CHECK (a > 0)  "]);
+        let trimmed = named_check(&["CHECK (a > 0)"]);
+        assert!(diff_schema(&padded, &trimmed, "old", "new")
+            .changes
+            .is_empty());
+
+        let empty_name_pair = checks_named("", &["CHECK (a > 0)", "CHECK (b > 0)"]);
+        let empty_name_single = checks_named("", &["CHECK (a > 0)"]);
+        let empty_name_removed = diff_schema(&empty_name_pair, &empty_name_single, "old", "new");
+        assert_eq!(empty_name_removed.changes.len(), 1);
+        assert_eq!(
+            empty_name_removed.changes[0].rule_id(),
+            "SCHEMA.CONSTRAINT.REMOVED"
+        );
+        assert_eq!(
+            empty_name_removed.changes[0].compatibility(),
+            Compatibility::Compatible
+        );
     }
 
     #[test]
