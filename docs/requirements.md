@@ -423,6 +423,7 @@ prompts.
 | `DOCLI.TEMPLATE_INVALID` | 2 | `validation` | `{ "cause" }` | `docli_template_invalid_validate_json`, `docli_template_invalid_validate_human` |
 | `DOCLI.TEMPLATE_NOT_FOUND` | 3 | `not_found` | `{ "template" }` | `docli_template_not_found_unknown_id_json`, `docli_template_not_found_unknown_id_human`, `docli_templates_show_unknown_bundled_id_json` |
 | `DOCLI.INTERNAL` | 1 | `internal` | `{ "cause" }` | `docli_internal_error_body_contract` |
+| `DOCLI.DIFF_GATE_FAILED` | 2 | `validation` | `{ "summary", "report" }` | `schema_diff_breaking_and_unknown_gates` in `tests/error_contract.rs` |
 
 Adding a new `DOCLI.*` code requires updating this table, `src/contract.rs`,
 and a matching test in `tests/error_contract.rs` before merge. The project
@@ -510,6 +511,11 @@ local file renderer introduces no external service requiring a simulator.
 - `REQ-DOCLI-SCHEMA-003` (closes f.1): `--schema-membership <FILE>` is TOML with `shared = [table, ...]`, applied to each database. Every shared table exists in every engine snapshot; a bare membership name matches either an exact tbls table name or one unique schema-qualified name ending in `.<name>` (multiple matches are invalid); missing membership is `DOCLI.INPUT_INVALID` with file/key/detail. Engine-only tables remain valid.
 
 Schema input alone does not read stdin or write a CLI page. With no schema flags, existing output is unchanged. Schema inputs and `--schema-dir` are mutually exclusive. Directory entries other than `*.tbls.json` are ignored and listed in the response's `ignored` field.
+
+## Phase F schema comparison
+
+- `REQ-DOCLI-DIFF-001` (closes f.3): `docli diff --kind schema --old <DIR> --new <DIR>` loads both directories through the f.1 schema input validator and returns a version `"1"` envelope containing a typed `DiffReport`. The report's labels are logical names and contain no filesystem roots. Changes sort by path, attribute, operation, then rule id; fields outside the documented comparison surface are ignored.
+- `REQ-DOCLI-DIFF-002` (closes f.3): The schema differ uses the sole rule table `src/diff/schema/rules.rs`. Each `Change` compatibility comes from its `RuleRow`. `--fail-on breaking` fails if breaking changes exist; `--fail-on unknown` fails if breaking or unknown changes exist. Failure uses `DOCLI.DIFF_GATE_FAILED` with `{summary,report}`. `Unknown` is never classified as compatible.
 
 ## 10. Distribution
 

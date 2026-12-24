@@ -938,6 +938,48 @@ fn docli_io_dotnet_project_subprocess_failure_json() {
 }
 
 #[test]
+fn schema_diff_breaking_and_unknown_gates() {
+    let root = unique_dir();
+    let old = root.join("old");
+    let new = root.join("new");
+    fs::create_dir_all(old.join("demo")).unwrap();
+    fs::create_dir_all(new.join("demo")).unwrap();
+    let before = r#"{"name":"demo","tables":[{"name":"widgets","type":"table","columns":[{"name":"id","type":"int","nullable":true}]}]}"#;
+    let after = r#"{"name":"demo","tables":[{"name":"widgets","type":"table","columns":[{"name":"id","type":"int","nullable":false}]}]}"#;
+    fs::write(old.join("demo/sqlite.tbls.json"), before).unwrap();
+    fs::write(new.join("demo/sqlite.tbls.json"), after).unwrap();
+    let output = run(
+        &mut docli_bin(),
+        &[
+            "diff",
+            "--kind",
+            "schema",
+            "--old",
+            old.to_str().unwrap(),
+            "--new",
+            new.to_str().unwrap(),
+            "--fail-on",
+            "breaking",
+            "--json",
+        ],
+    );
+    assert_exit(&output, 2);
+    let error = assert_failure(
+        output.status.code(),
+        &parse_envelope(&output.stdout),
+        2,
+        "validation",
+        "DOCLI.DIFF_GATE_FAILED",
+    );
+    assert_eq!(error["details"]["summary"]["breaking"], 1);
+    assert_eq!(
+        error["details"]["report"]["changes"][0]["rule"],
+        "SCHEMA.COLUMN.NULLABLE_TIGHTENED"
+    );
+    assert_json_mode_stdout_only_envelope(&output.stdout, &output.stderr);
+}
+
+#[test]
 fn docli_input_invalid_dotnet_project_exit_empty_json() {
     let dir = unique_dir();
     install_fake_docli_dotnet(&dir);

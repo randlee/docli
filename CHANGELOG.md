@@ -14,6 +14,8 @@ Release and channel checklists for maintainers are in
 
 ### Added
 
+- `docli diff --kind schema` compares validated tbls snapshots with typed,
+  rule-classified changes and optional breaking/unknown compatibility gates.
 - Schema snapshot validation from tbls JSON through `--schema-dir` and repeatable
   `--schema`, with optional shared-table membership parity checks.
 

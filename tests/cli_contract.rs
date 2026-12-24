@@ -720,6 +720,10 @@ fn error_kind_and_code_serialize_to_contract_strings() {
         serde_json::to_string(&docli::contract::ErrorCode::Internal).unwrap(),
         "\"DOCLI.INTERNAL\""
     );
+    assert_eq!(
+        serde_json::to_string(&docli::contract::ErrorCode::DiffGateFailed).unwrap(),
+        "\"DOCLI.DIFF_GATE_FAILED\""
+    );
 }
 
 #[test]

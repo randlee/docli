@@ -357,6 +357,13 @@ on library-built models so no duplicate key is emitted. `html::render` uses a
 default `RenderContext` and emits null resolved hrefs, intentionally differing
 from the `ops` path with resolution.
 
+### ADR-011 — Schema change reports are typed and rule-classified
+
+Schema diffs use kind-neutral `DiffReport` and `Change` types. One closed
+`RuleRow` table per differ owns rule IDs and compatibility. The matcher names
+rows directly, does not infer renames, and never reports `Unknown` as
+compatible. Change fields are private so callers cannot invent compatibility.
+
 ## Architectural rules (`arch-qa`)
 
 These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
@@ -375,6 +382,7 @@ These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
 | **ARCH-RULE-010** | ADR-005 | The `dotnet/` tree may serialize `CliModel` JSON and walk `System.CommandLine`. It must not render HTML or Markdown, embed template packs, or define a second renderer. HTML bytes for that JSON come from the Rust `docli generate` path. arch-qa runs the three ARCH-RULE-010 gate commands listed directly under this table. |
 | **ARCH-RULE-011** | ADR-007 | Planned e.2/f.1: `src/schema.rs`, `src/clap_model.rs`, `src/search.rs`, and `src/schema_snapshot.rs` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
 | **ARCH-RULE-012** | ADR-008 | Planned e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |
+| **ARCH-RULE-013** | ADR-011 | A schema `Change` gets compatibility only from its `RuleRow`; fields stay private and schema matcher references named constants in the sole schema rule table. |
 
 ### Planned ARCH-RULE-012 parity gate (e.6)
 

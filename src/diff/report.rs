@@ -26,8 +26,16 @@ pub struct RuleRow {
     pub summary: &'static str,
 }
 impl RuleRow {
-    pub const fn new(id: &'static str, compatibility: Compatibility, summary: &'static str) -> Self {
-        Self { id, compatibility, summary }
+    pub const fn new(
+        id: &'static str,
+        compatibility: Compatibility,
+        summary: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            compatibility,
+            summary,
+        }
     }
 }
 

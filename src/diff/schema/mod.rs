@@ -228,8 +228,6 @@ fn diff_constraints_and_unique(
 ) {
     let old_constraints = keyed(&a.constraints, |x| x.name.as_str());
     let new_constraints = keyed(&b.constraints, |x| x.name.as_str());
-    let old_backing = backing_indexes(a);
-    let new_backing = backing_indexes(b);
     // Unique constraints and their backing indexes are one logical unique key.
     let old_unique = unique_constraints(&a.constraints);
     let new_unique = unique_constraints(&b.constraints);
@@ -325,8 +323,6 @@ fn diff_constraints_and_unique(
             _ => {}
         }
     }
-    // Keep these sets live here: they are the precedence rule used by index diffing.
-    let _ = (old_backing, new_backing);
 }
 fn diff_indexes(a: &TblsTable, b: &TblsTable, path: &[String], out: &mut Vec<Change>) {
     let old_backing = backing_indexes(a);
@@ -435,7 +431,7 @@ fn backing_indexes(table: &TblsTable) -> BTreeSet<String> {
             table
                 .constraints
                 .iter()
-                .any(|c| is_unique_constraint(c) && (i.name == c.name || i.columns == c.columns))
+                .any(|c| i.name == c.name || i.columns == c.columns)
         })
         .map(|i| i.name.clone())
         .collect()
@@ -512,9 +508,542 @@ fn op_order(op: ChangeOp) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema_snapshot::{parse_snapshot, DatabaseSchema, SafeName};
+    use serde_json::{json, Value};
+
+    fn set(tables: Vec<Value>) -> SchemaSet {
+        let db = SafeName::parse("demo", &[]).unwrap();
+        let engine = SafeName::parse("sqlite", &[]).unwrap();
+        let snapshot =
+            parse_snapshot(&json!({"tables": tables}).to_string(), &db, &engine).unwrap();
+        SchemaSet {
+            databases: vec![DatabaseSchema {
+                name: db,
+                engines: vec![snapshot],
+                membership: None,
+            }],
+        }
+    }
+
+    fn empty_database() -> SchemaSet {
+        SchemaSet { databases: vec![] }
+    }
+
+    fn empty_engine() -> SchemaSet {
+        let db = SafeName::parse("demo", &[]).unwrap();
+        SchemaSet {
+            databases: vec![DatabaseSchema {
+                name: db,
+                engines: vec![],
+                membership: None,
+            }],
+        }
+    }
+
+    fn table(
+        columns: Vec<Value>,
+        constraints: Vec<Value>,
+        mut indexes: Vec<Value>,
+        triggers: Vec<Value>,
+        extra: Value,
+    ) -> Value {
+        for index in &mut indexes {
+            index["table"] = json!("widgets");
+            index["columns"] = index.get("columns").cloned().unwrap_or_else(|| json!([]));
+        }
+        let mut base = json!({"name":"widgets", "columns":columns, "constraints":constraints, "indexes":indexes, "triggers":triggers});
+        if let (Some(dst), Some(src)) = (base.as_object_mut(), extra.as_object()) {
+            dst.extend(src.clone());
+        }
+        base
+    }
+
+    fn col(
+        name: &str,
+        kind: &str,
+        nullable: Option<bool>,
+        default: Option<Value>,
+        comment: Option<&str>,
+    ) -> Value {
+        let mut value = json!({"name":name, "type":kind});
+        if let Some(v) = nullable {
+            value["nullable"] = json!(v);
+        }
+        if let Some(v) = default {
+            value["default"] = v;
+        }
+        if let Some(v) = comment {
+            value["comment"] = json!(v);
+        }
+        value
+    }
+
+    fn constraint(name: &str, kind: &str, def: Option<&str>, columns: &[&str]) -> Value {
+        let mut value = json!({"name":name, "type":kind, "table":"widgets", "columns":columns});
+        if let Some(v) = def {
+            value["def"] = json!(v);
+        }
+        value
+    }
+
     #[test]
-    fn rule_ids_are_unique() {
+    fn rule_ids_are_unique_and_every_rule_has_a_positive_fixture() {
+        let empty = set(vec![]);
+        let base_table = table(vec![], vec![], vec![], vec![], json!({}));
+        let base = set(vec![base_table.clone()]);
+        let cases = vec![
+            (empty_database(), base.clone(), "SCHEMA.DATABASE.ADDED"),
+            (base.clone(), empty_database(), "SCHEMA.DATABASE.REMOVED"),
+            (empty_engine(), base.clone(), "SCHEMA.ENGINE.ADDED"),
+            (base.clone(), empty_engine(), "SCHEMA.ENGINE.REMOVED"),
+            (empty.clone(), base.clone(), "SCHEMA.TABLE.ADDED"),
+            (base.clone(), empty, "SCHEMA.TABLE.REMOVED"),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({"type":"table"}),
+                )]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({"type":"view"}),
+                )]),
+                "SCHEMA.TABLE.TYPE_CHANGED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.ADDED_NULLABLE",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![col("x", "int", Some(false), Some(json!(0)), None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.ADDED_DEFAULTED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![col("x", "int", Some(false), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.ADDED_REQUIRED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                "SCHEMA.COLUMN.REMOVED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(false), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.NULLABLE_RELAXED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "int", Some(false), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.NULLABLE_TIGHTENED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "text", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.TYPE_CHANGED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), Some(json!(0)), None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "int", Some(true), Some(json!(1)), None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.DEFAULT_CHANGED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, Some("a"))],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, Some("b"))],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.COLUMN.COMMENT_CHANGED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({"comment":"a"}),
+                )]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({"comment":"b"}),
+                )]),
+                "SCHEMA.TABLE.COMMENT_CHANGED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"ix","def":"CREATE INDEX ix"})],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.INDEX.ADDED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"ix","def":"CREATE INDEX ix"})],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                "SCHEMA.INDEX.REMOVED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"ix","def":"CREATE INDEX ix"})],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"ix","def":"CREATE INDEX ix(a)"})],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.INDEX.MODIFIED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![],
+                    vec![constraint("uq", "UNIQUE", Some("UNIQUE(x)"), &["x"])],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.UNIQUE.ADDED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![constraint("uq", "UNIQUE", Some("UNIQUE(x)"), &["x"])],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                "SCHEMA.UNIQUE.REMOVED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![],
+                    vec![constraint(
+                        "fk",
+                        "FOREIGN KEY",
+                        Some("FOREIGN KEY(x)"),
+                        &["x"],
+                    )],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.CONSTRAINT.ADDED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![constraint("fk", "CHECK", Some("CHECK(x > 0)"), &["x"])],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                "SCHEMA.CONSTRAINT.REMOVED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![constraint("fk", "CHECK", Some("CHECK(x > 0)"), &["x"])],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![],
+                    vec![constraint("fk", "CHECK", Some("CHECK(x > 1)"), &["x"])],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.CONSTRAINT.MODIFIED",
+            ),
+            (
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"tr","def":"CREATE TRIGGER tr"})],
+                    json!({}),
+                )]),
+                "SCHEMA.TRIGGER.ADDED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"tr","def":"CREATE TRIGGER tr"})],
+                    json!({}),
+                )]),
+                set(vec![table(vec![], vec![], vec![], vec![], json!({}))]),
+                "SCHEMA.TRIGGER.REMOVED",
+            ),
+            (
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"tr","def":"CREATE TRIGGER tr"})],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![json!({"name":"tr","def":"CREATE TRIGGER tr2"})],
+                    json!({}),
+                )]),
+                "SCHEMA.TRIGGER.MODIFIED",
+            ),
+            (
+                set(vec![table(
+                    vec![col("x", "int", Some(true), None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                set(vec![table(
+                    vec![col("x", "int", None, None, None)],
+                    vec![],
+                    vec![],
+                    vec![],
+                    json!({}),
+                )]),
+                "SCHEMA.OTHER",
+            ),
+        ];
+        assert_eq!(rules::RULES.len(), cases.len());
         let ids = rules::RULES.iter().map(|r| r.id).collect::<BTreeSet<_>>();
         assert_eq!(ids.len(), rules::RULES.len());
+        let mut reached = BTreeSet::new();
+        for (old, new, expected) in cases {
+            let report = diff_schema(&old, &new, "old", "new");
+            assert_eq!(report.changes.len(), 1, "{expected}");
+            assert_eq!(report.changes[0].rule_id(), expected);
+            reached.insert(expected);
+        }
+        assert_eq!(reached, ids);
+    }
+
+    #[test]
+    fn ignored_fields_and_relation_changes_are_not_reported() {
+        let before = json!({"desc":"old", "driver":{"x":1}, "tables":[{"name":"widgets","type":"table","def":"a","comment":"same","columns":[{"name":"x","type":"int","nullable":true,"extra1":1}],"triggers":[{"name":"tr","def":"same","comment":"old"}],"extra1":1}],"relations":[{"table":"widgets","def":"old"}],"extra1":1});
+        let after = json!({"desc":"new", "driver":{"x":2}, "tables":[{"name":"widgets","type":"table","def":"b","comment":"same","columns":[{"name":"x","type":"int","nullable":true,"extra1":2}],"triggers":[{"name":"tr","def":"same","comment":"new"}],"extra2":1}],"relations":[{"table":"different","def":"new"}],"extra2":1});
+        let db = SafeName::parse("demo", &[]).unwrap();
+        let engine = SafeName::parse("sqlite", &[]).unwrap();
+        let old = parse_snapshot(&before.to_string(), &db, &engine).unwrap();
+        let new = parse_snapshot(&after.to_string(), &db, &engine).unwrap();
+        let make = |snapshot| SchemaSet {
+            databases: vec![DatabaseSchema {
+                name: db.clone(),
+                engines: vec![snapshot],
+                membership: None,
+            }],
+        };
+        assert!(diff_schema(&make(old), &make(new), "old", "new")
+            .changes
+            .is_empty());
+    }
+
+    #[test]
+    fn self_diff_is_empty_and_changes_have_stable_path_attribute_order() {
+        let snapshot = set(vec![table(
+            vec![
+                col("z", "int", Some(true), None, Some("old")),
+                col("a", "int", Some(true), None, None),
+            ],
+            vec![],
+            vec![],
+            vec![],
+            json!({"comment":"old"}),
+        )]);
+        assert!(diff_schema(&snapshot, &snapshot, "same", "same")
+            .changes
+            .is_empty());
+        let changed = set(vec![table(
+            vec![
+                col("z", "text", Some(false), Some(json!(3)), Some("new")),
+                col("a", "text", Some(false), None, None),
+            ],
+            vec![],
+            vec![],
+            vec![],
+            json!({"comment":"new"}),
+        )]);
+        let report = diff_schema(&snapshot, &changed, "old", "new");
+        let actual = report
+            .changes
+            .iter()
+            .map(|change| {
+                (
+                    change.path().to_vec(),
+                    change.attribute().unwrap_or("").to_owned(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut expected = actual.clone();
+        expected.sort();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn fk_and_unique_backing_indexes_emit_one_logical_change() {
+        let before = set(vec![table(vec![], vec![], vec![], vec![], json!({}))]);
+        let after = set(vec![table(
+            vec![],
+            vec![
+                constraint("fk", "FOREIGN KEY", Some("FOREIGN KEY(x)"), &["x"]),
+                constraint("widgets_pk", "PRIMARY KEY", None, &["id"]),
+            ],
+            vec![
+                json!({"name":"fk","columns":["x"],"def":"CREATE INDEX fk"}),
+                json!({"name":"widgets_pk","columns":["id"],"def":"CREATE INDEX widgets_pk"}),
+            ],
+            vec![],
+            json!({}),
+        )]);
+        let report = diff_schema(&before, &after, "old", "new");
+        assert_eq!(
+            report
+                .changes
+                .iter()
+                .map(Change::rule_id)
+                .collect::<Vec<_>>(),
+            ["SCHEMA.CONSTRAINT.ADDED", "SCHEMA.UNIQUE.ADDED"]
+        );
+    }
+
+    #[test]
+    fn readme_rule_table_matches_the_single_rule_table() {
+        let readme = include_str!("../../../README.md");
+        let documented = readme
+            .lines()
+            .filter(|line| line.starts_with("| `SCHEMA."))
+            .map(|line| {
+                let cells = line.split('|').map(str::trim).collect::<Vec<_>>();
+                (cells[1].trim_matches('`').to_owned(), cells[2].to_owned())
+            })
+            .collect::<Vec<_>>();
+        let actual = rules::RULES
+            .iter()
+            .map(|rule| {
+                (
+                    rule.id.to_owned(),
+                    format!("`{:?}`", rule.compatibility).to_ascii_lowercase(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(documented, actual);
     }
 }
