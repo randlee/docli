@@ -1,0 +1,78 @@
+{
+  "name": "hostile",
+  "tables": [
+    {
+      "name": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "type": "table",
+      "comment": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "x_unknown": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "columns": [
+        {
+          "name": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "type": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "nullable": false,
+          "default": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "comment": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "table": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "columns": [
+            "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+          ],
+          "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "comment": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "type": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "table": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "columns": [
+            "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+          ],
+          "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+          "comment": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+        }
+      ]
+    },
+    {
+      "name": "target",
+      "type": "table",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "nullable": false
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "table": "target",
+      "parent_table": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "columns": [],
+      "parent_columns": []
+    },
+    {
+      "table": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "parent_table": "target",
+      "def": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028",
+      "columns": [],
+      "parent_columns": []
+    }
+  ],
+  "x_top": "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u2028"
+}

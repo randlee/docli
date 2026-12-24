@@ -8,9 +8,10 @@ fn load_through_f1(
     path: PathBuf,
     database: &str,
 ) -> docli::contract::Envelope<docli::ops::GenerateResponse> {
+    let out = tempfile::tempdir().unwrap();
     generate(GenerateRequest {
         inputs: vec![],
-        html_dir: None,
+        html_dir: Some(out.path().to_path_buf()),
         html_file: None,
         up_href: None,
         up_label: None,
