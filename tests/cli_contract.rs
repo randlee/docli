@@ -455,6 +455,8 @@ fn ops_generate_writes_index_html_in_tmp() {
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
         html_dir: Some(tmp.clone()),
         preview: false,
         template: None,

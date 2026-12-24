@@ -30,6 +30,8 @@ fn load_through_f1(
         schema_dir: None,
         schema_files: vec![(database.to_owned(), "sqlite".to_owned(), path)],
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
         strict_links: false,
     })
 }

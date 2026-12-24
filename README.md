@@ -126,6 +126,13 @@ target/debug/docli generate --schema widgets/sqlite=tests/fixtures/schema/widget
   --html "$work/site" --json
 NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" DOCLI_EXPECT_HOSTILE=1 \
   node scripts/check-argument-layout.cjs --schema "$work/site"
+
+target/debug/docli generate \
+  --schema-history v1.2.0=fixtures/schema/atm-core/v1.2.0 \
+  --schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2 \
+  --html "$work/history" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
+  node scripts/check-argument-layout.cjs --schema "$work/history"
 ```
 
 
@@ -202,6 +209,28 @@ docli generate --schema widgets/sqlite=tests/fixtures/schema/widgets/sqlite.tbls
 When using a directory, include only databases intended for the same membership
 file; alternatively copy the `widgets` fixture into a dedicated schema directory.
 Schema pages work offline and show engine sections stacked when JavaScript is off.
+
+To include version history, pass older directories in chronological order and
+label the current directory. Each directory has the same `<database>/<engine>.tbls.json`
+layout. For example, the checked-in atm-core snapshots can be rendered with:
+
+```sh
+docli generate \
+  --schema-history v1.2.0=fixtures/schema/atm-core/v1.2.0 \
+  --schema-history v1.2.2=fixtures/schema/atm-core/v1.2.2 \
+  --schema-history v1.4.2=fixtures/schema/atm-core/v1.4.2 \
+  --schema-history v1.5.0=fixtures/schema/atm-core/v1.5.0 \
+  --schema-history v1.6.0=fixtures/schema/atm-core/v1.6.0 \
+  --schema-history v1.7.0=fixtures/schema/atm-core/v1.7.0 \
+  --schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2 \
+  --html site/reference --json
+```
+
+The changes index lists each consecutive comparison newest first. Table and
+column badges link to the changes, and the schema index lists removed tables.
+Labels must be distinct safe names with distinct slugs; `index` and Windows
+device names are reserved. `--schema-membership` applies only to the current
+snapshot. Generated history is self-contained and works offline.
 
 To add sc-error documentation to a generated site, repeat `--error-catalog`
 for base catalogs and `--error-overlay` for adapter overlays, or use

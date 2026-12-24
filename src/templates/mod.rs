@@ -1294,6 +1294,8 @@ mod tests {
             schema_dir: None,
             schema_files: Vec::new(),
             schema_membership: None,
+            schema_history: Vec::new(),
+            schema_label: None,
         });
         assert!(generated.ok);
         let html = std::fs::read_to_string(html_dir.join("index.html")).unwrap();

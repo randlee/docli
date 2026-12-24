@@ -105,6 +105,10 @@ pub struct GenerateRequest {
     pub schema_files: Vec<(String, String, PathBuf)>,
     /// Membership TOML applied to each database.
     pub schema_membership: Option<PathBuf>,
+    /// Older schema directories in chronological order, paired with labels.
+    pub schema_history: Vec<(String, PathBuf)>,
+    /// Label for the current schema directory when history is supplied.
+    pub schema_label: Option<String>,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
 }
@@ -672,6 +676,8 @@ pub fn diff_schema_dirs(
             schema_dir: Some(dir.to_path_buf()),
             schema_files: Vec::new(),
             schema_membership: None,
+            schema_history: Vec::new(),
+            schema_label: None,
             strict_links: false,
         })
         .map(|(set, _)| set)
@@ -710,6 +716,48 @@ fn schema_input_file(root: Option<&Path>, path: &Path) -> String {
 }
 
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+    if req.schema_history.is_empty() != req.schema_label.is_none() {
+        return Err(ErrorBody::usage(
+            "--schema-history and --schema-label must be supplied together",
+        ));
+    }
+    if !req.schema_history.is_empty() {
+        if req.schema_dir.is_none() || !req.schema_files.is_empty() {
+            return Err(ErrorBody::usage(
+                "--schema-history requires --schema-dir as the newest state",
+            ));
+        }
+        let mut names = std::collections::BTreeSet::new();
+        let mut slugs = std::collections::BTreeSet::new();
+        let mut reserved = crate::search::RESERVED_NAMES.to_vec();
+        reserved.push("index");
+        for label in req
+            .schema_history
+            .iter()
+            .map(|(label, _)| label)
+            .chain(req.schema_label.iter())
+        {
+            crate::schema_snapshot::SafeName::parse(label, &reserved).map_err(|e| {
+                ErrorBody::usage(format!("invalid schema history label {label:?}: {e}"))
+            })?;
+            if !names.insert(label.to_ascii_lowercase())
+                || !slugs.insert(crate::search::slug(label))
+            {
+                return Err(ErrorBody::usage(format!(
+                    "duplicate or colliding schema history label {label:?}"
+                )));
+            }
+        }
+        if req
+            .schema_history
+            .iter()
+            .any(|(_, path)| path.as_os_str().is_empty())
+        {
+            return Err(ErrorBody::usage(
+                "--schema-history requires a non-empty directory",
+            ));
+        }
+    }
     if req.schema_dir.is_some() && !req.schema_files.is_empty() {
         return Err(ErrorBody::usage(
             "Pass either --schema-dir or --schema, not both",
@@ -764,22 +812,47 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
     let (schema_pages, schema_counts, ignored) = if has_schema_input {
         let (schemas, ignored) = load_schema_inputs(&req)?;
-        let (pages, counts) =
-            render::schema::render_pages(&schemas).map_err(|error| match error {
-                render::schema::SchemaRenderError::Collision {
-                    database,
-                    other,
-                    slug,
-                    file,
-                } => ErrorBody::committed_input_invalid(
-                    &file,
-                    "",
-                    &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
-                ),
-                render::schema::SchemaRenderError::Json(error) => {
-                    ErrorBody::internal(error.to_string())
-                }
-            })?;
+        let mut versions = Vec::new();
+        for (label, dir) in &req.schema_history {
+            let mut historic = req.clone();
+            historic.schema_dir = Some(dir.clone());
+            historic.schema_files.clear();
+            historic.schema_membership = None;
+            historic.schema_history.clear();
+            historic.schema_label = None;
+            let (set, _) = load_schema_inputs(&historic)?;
+            versions.push((label.clone(), set));
+        }
+        let mut history = Vec::new();
+        if let Some(label) = &req.schema_label {
+            versions.push((label.clone(), schemas.clone()));
+            for pair in versions.windows(2) {
+                history.push(render::schema::HistoryEntry {
+                    label: pair[1].0.clone(),
+                    report: crate::diff::diff_schema(
+                        &pair[0].1, &pair[1].1, &pair[0].0, &pair[1].0,
+                    ),
+                });
+            }
+        }
+        let (pages, counts) = render::schema::render_pages_with_history(
+            &schemas, &versions, &history,
+        )
+        .map_err(|error| match error {
+            render::schema::SchemaRenderError::Collision {
+                database,
+                other,
+                slug,
+                file,
+            } => ErrorBody::committed_input_invalid(
+                &file,
+                "",
+                &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
+            ),
+            render::schema::SchemaRenderError::Json(error) => {
+                ErrorBody::internal(error.to_string())
+            }
+        })?;
         let counts =
             serde_json::to_value(counts).map_err(|error| ErrorBody::internal(error.to_string()))?;
         (pages, Some(counts), ignored)
@@ -2375,6 +2448,8 @@ mod tests {
                 schema_dir: Some(root),
                 schema_files: vec![],
                 schema_membership: None,
+                schema_history: Vec::new(),
+                schema_label: None,
                 strict_links: false,
             }
         }

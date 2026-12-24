@@ -73,6 +73,8 @@ fn generate_request(
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
         strict_links: false,
     }
 }

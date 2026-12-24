@@ -198,6 +198,8 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
     };
     assert!(generate(req).error.is_some());
     let req = ShowRequest {

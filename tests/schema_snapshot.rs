@@ -50,6 +50,8 @@ fn request(out: &Path, dir: PathBuf, membership: Option<PathBuf>) -> GenerateReq
         schema_dir: Some(dir),
         schema_files: vec![],
         schema_membership: membership,
+        schema_history: Vec::new(),
+        schema_label: None,
         strict_links: false,
     }
 }

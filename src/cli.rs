@@ -148,6 +148,12 @@ pub struct SchemaInputArgs {
     /// Optional membership TOML applied to every database.
     #[arg(long = "schema-membership", value_name = "FILE")]
     pub schema_membership: Option<PathBuf>,
+    /// Older schema snapshot directory, labelled and ordered oldest first (repeatable).
+    #[arg(long = "schema-history", value_name = "LABEL=DIR", action = clap::ArgAction::Append)]
+    pub schema_history: Vec<String>,
+    /// Label for the current --schema-dir snapshot.
+    #[arg(long = "schema-label", value_name = "LABEL")]
+    pub schema_label: Option<String>,
 }
 
 /// `templates` subcommand.
@@ -211,6 +217,8 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 schema_dir,
                 schema,
                 schema_membership,
+                schema_history,
+                schema_label,
             } = *schema_input;
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
@@ -238,7 +246,12 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 .collect();
             if let Some(csproj) = dotnet_project {
                 inputs.push(InputSource::DotnetProject(csproj));
-            } else if inputs.is_empty() && schema_dir.is_none() && schema.is_empty() {
+            } else if inputs.is_empty()
+                && schema_dir.is_none()
+                && schema.is_empty()
+                && schema_history.is_empty()
+                && schema_label.is_none()
+            {
                 inputs.push(InputSource::Stdin);
             }
             let schema_files = schema
@@ -258,6 +271,23 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 })
                 .collect::<Result<Vec<_>, _>>();
             let schema_files = match schema_files {
+                Ok(v) => v,
+                Err(message) => finish::<(), _>(
+                    cli.json,
+                    Envelope::failure(ErrorBody::usage(message)),
+                    |_| {},
+                ),
+            };
+            let schema_history = schema_history
+                .into_iter()
+                .map(|spec| {
+                    let (label, path) = spec.split_once('=').ok_or_else(|| {
+                        format!("invalid --schema-history {spec:?}; expected LABEL=DIR")
+                    })?;
+                    Ok((label.to_owned(), PathBuf::from(path)))
+                })
+                .collect::<Result<Vec<_>, String>>();
+            let schema_history = match schema_history {
                 Ok(v) => v,
                 Err(message) => finish::<(), _>(
                     cli.json,
@@ -286,6 +316,8 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 schema_dir,
                 schema_files,
                 schema_membership,
+                schema_history,
+                schema_label,
                 strict_links,
             };
             let envelope = generate(request);
