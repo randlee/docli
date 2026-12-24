@@ -10,6 +10,7 @@ pub mod clap_model;
 pub mod cli;
 #[cfg(feature = "render")]
 pub mod contract;
+pub mod diff;
 #[cfg(feature = "render")]
 pub mod error_catalog;
 pub mod input_error;

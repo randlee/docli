@@ -8,8 +8,8 @@ use serde::Serialize;
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::ops::{
-    generate, parse_template_selector, parse_theme_json, show, templates_list, templates_show,
-    templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
+    diff_schema_dirs, generate, parse_template_selector, parse_theme_json, show, templates_list,
+    templates_show, templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
     TemplatesListResponse, TemplatesShowResponse, TemplatesValidateResponse,
 };
 
@@ -100,6 +100,21 @@ pub enum Command {
         /// Markdown file to inspect.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
+    },
+    /// Compare committed schema snapshot directories.
+    Diff {
+        /// Diff kind supported by this version.
+        #[arg(long, required = true, value_parser = ["schema"])]
+        kind: String,
+        /// Older schema snapshot directory.
+        #[arg(long, value_name = "DIR")]
+        old: PathBuf,
+        /// Newer schema snapshot directory.
+        #[arg(long, value_name = "DIR")]
+        new: PathBuf,
+        /// Fail on incompatible or unknown changes.
+        #[arg(long, value_parser = ["breaking", "unknown"])]
+        fail_on: Option<String>,
     },
     /// Discover and validate HTML template packs.
     Templates {
@@ -328,6 +343,15 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             });
             finish(cli.json, envelope, |data| print_artifacts(&data.artifacts));
         }
+        Command::Diff {
+            kind: _,
+            old,
+            new,
+            fail_on,
+        } => {
+            let envelope = diff_schema_dirs(&old, &new, fail_on.as_deref());
+            finish(cli.json, envelope, print_diff);
+        }
         Command::Templates { action } => match action {
             TemplatesAction::List => {
                 finish(cli.json, templates_list(), print_templates_list);
@@ -374,6 +398,40 @@ fn print_templates_list(data: &TemplatesListResponse) {
             "{} {} {} {}",
             template.id, template.name, template.version, template.path
         );
+    }
+}
+
+fn print_diff(data: &crate::diff::report::DiffReport) {
+    println!(
+        "{} -> {}: {} breaking, {} unknown, {} compatible",
+        data.old, data.new, data.summary.breaking, data.summary.unknown, data.summary.compatible
+    );
+    for (heading, compatibility) in [
+        ("Breaking", crate::diff::report::Compatibility::Breaking),
+        ("Unknown", crate::diff::report::Compatibility::Unknown),
+        ("Compatible", crate::diff::report::Compatibility::Compatible),
+    ] {
+        let changes = data
+            .changes
+            .iter()
+            .filter(|c| c.compatibility() == compatibility)
+            .collect::<Vec<_>>();
+        if changes.is_empty() {
+            continue;
+        }
+        println!("\n{heading}:");
+        for change in changes {
+            println!(
+                "  {} {} [{}]{}",
+                format!("{:?}", change.op()).to_ascii_lowercase(),
+                change.path().join("/"),
+                change.rule_id(),
+                change
+                    .attribute()
+                    .map(|a| format!(" ({a})"))
+                    .unwrap_or_default()
+            );
+        }
     }
 }
 
