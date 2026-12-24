@@ -296,7 +296,7 @@ Named constraints match by name. Unnamed constraints (`-` or an empty name)
 match by trimmed, uppercased type (underscores become spaces) and trimmed
 definition counts, preserving internal definition whitespace and case. Adding
 or removing duplicate constraints is reported once per extra occurrence.
-Changing an unnamed definition is reported as a removal and an addition.
+For unnamed constraints, one surplus old and one surplus new definition of the same type are paired as a single unknown modification. Larger or cross-type surplus sets stay as additions and removals because their pairing is ambiguous.
 Snapshot validation errors name files relative to an opened schema directory.
 If the directory itself cannot be opened, `details.file` preserves the path
 supplied to the command. Constraint changes without a classified rule are reported as

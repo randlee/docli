@@ -106,15 +106,13 @@ fn atm_core_v1_2_to_v1_7_2_has_pinned_schema_diff_summary() {
         String::from_utf8_lossy(&output.stdout)
     );
     let result = envelope(&output);
-    // The previous 13/1/51 pin lost four of the five new unnamed CHECKs on
-    // tasks because name-keying retained one "-" entry. The team_roster CHECK
-    // widening was one unknown modification; multiset identity correctly
-    // emits a breaking addition and compatible removal instead. Those changes
-    // explain the new +5 breaking, -1 unknown, +1 compatible, +5 total delta.
-    assert_eq!(result["data"]["summary"]["breaking"], 18);
-    assert_eq!(result["data"]["summary"]["unknown"], 0);
-    assert_eq!(result["data"]["summary"]["compatible"], 52);
-    assert_eq!(result["data"]["changes"].as_array().unwrap().len(), 70);
+    // Relative to the QA-2 18/0/52 pin, pairing the team_roster 1:1 CHECK
+    // edit replaces one breaking add and one compatible removal with one
+    // unknown modification: -1 breaking, +1 unknown, -1 compatible, -1 total.
+    assert_eq!(result["data"]["summary"]["breaking"], 17);
+    assert_eq!(result["data"]["summary"]["unknown"], 1);
+    assert_eq!(result["data"]["summary"]["compatible"], 51);
+    assert_eq!(result["data"]["changes"].as_array().unwrap().len(), 69);
     let changes = result["data"]["changes"].as_array().unwrap();
     let task_checks = changes
         .iter()
@@ -142,10 +140,84 @@ fn atm_core_v1_2_to_v1_7_2_has_pinned_schema_diff_summary() {
         .collect::<Vec<_>>();
     assert_eq!(
         roster_check_changes,
-        [
-            ("SCHEMA.CONSTRAINT.ADDED", "breaking"),
-            ("SCHEMA.CONSTRAINT.REMOVED", "compatible")
-        ]
+        [("SCHEMA.CONSTRAINT.MODIFIED", "unknown")]
+    );
+}
+
+#[test]
+fn atm_core_team_roster_widening_is_unknown_not_breaking() {
+    // Source audit: v1.2.2 allowed four harness strings at
+    // crates/atm-storage-rusqlite/src/shared_db.rs:80; v1.4.2 adds hermes and
+    // python-graft at the same file's line 72. This widens the CHECK.
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/schema/atm-core");
+    let temp = tempfile::tempdir().unwrap();
+    let old_dir = temp.path().join("old/mail");
+    let new_dir = temp.path().join("new/mail");
+    fs::create_dir_all(&old_dir).unwrap();
+    fs::create_dir_all(&new_dir).unwrap();
+
+    let read_snapshot = |tag: &str| {
+        let path = fixtures.join(tag).join("mail/sqlite.tbls.json");
+        serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap()
+    };
+    let old_snapshot = read_snapshot("v1.2.2");
+    let new_roster = read_snapshot("v1.4.2")["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|table| table["name"] == "team_roster")
+        .unwrap()
+        .clone();
+    let mut new_snapshot = old_snapshot.clone();
+    let roster_index = new_snapshot["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|table| table["name"] == "team_roster")
+        .unwrap();
+    new_snapshot["tables"][roster_index] = new_roster;
+    fs::write(
+        old_dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&old_snapshot).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        new_dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&new_snapshot).unwrap(),
+    )
+    .unwrap();
+
+    let raw = run(&temp.path().join("old"), &temp.path().join("new"), None);
+    assert!(
+        raw.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&raw.stdout),
+        String::from_utf8_lossy(&raw.stderr)
+    );
+    let report = envelope(&raw)["data"].clone();
+    assert_eq!(report["summary"]["breaking"], 0);
+    assert_eq!(report["summary"]["unknown"], 1);
+    assert_eq!(report["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(report["changes"][0]["rule"], "SCHEMA.CONSTRAINT.MODIFIED");
+    assert_eq!(report["changes"][0]["compatibility"], "unknown");
+    assert_eq!(report["changes"][0]["attribute"], "def");
+
+    let breaking_gate = run(
+        &temp.path().join("old"),
+        &temp.path().join("new"),
+        Some("breaking"),
+    );
+    assert!(breaking_gate.status.success());
+
+    let unknown_gate = run(
+        &temp.path().join("old"),
+        &temp.path().join("new"),
+        Some("unknown"),
+    );
+    assert_eq!(unknown_gate.status.code(), Some(2));
+    assert_eq!(
+        envelope(&unknown_gate)["error"]["code"],
+        "DOCLI.DIFF_GATE_FAILED"
     );
 }
 
@@ -234,6 +306,12 @@ fn schema_diff_cli_usage_missing_root_and_human_output_are_contractual() {
 #[test]
 fn atm_core_release_pairs_pin_summaries_and_table_changes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/schema/atm-core");
+    // Code evidence: tasks and task_ack_transitions were created at v1.2.0
+    // in crates/atm-rusqlite/src/shared_db.rs:70,77 and removed in v1.2.2.
+    // The replay tables existed in v1.2.2 at
+    // crates/atm-storage-rusqlite/src/shared_db.rs:60,68 and are absent in
+    // v1.4.2, whose shared_db.rs proceeds to team_roster at line 68.
+    // tasks return in v1.6.0 at crates/atm-storage-rusqlite/src/task_store.rs:17.
     let pairs = [
         (
             "v1.2.0",
@@ -247,7 +325,7 @@ fn atm_core_release_pairs_pin_summaries_and_table_changes() {
         (
             "v1.2.2",
             "v1.4.2",
-            [3, 0, 28, 31],
+            [2, 1, 27, 30],
             vec![
                 (
                     "daemon_remote_replay_states",
@@ -422,10 +500,7 @@ fn atm_core_release_pairs_pin_summaries_and_table_changes() {
                 .collect::<Vec<_>>();
             assert_eq!(
                 roster_check_rules,
-                [
-                    ("SCHEMA.CONSTRAINT.ADDED", "breaking"),
-                    ("SCHEMA.CONSTRAINT.REMOVED", "compatible")
-                ]
+                [("SCHEMA.CONSTRAINT.MODIFIED", "unknown")]
             );
         }
         if old == "v1.5.0" && new == "v1.6.0" {
