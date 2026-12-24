@@ -19,6 +19,7 @@ pub(crate) enum SchemaRenderError {
         database: String,
         other: String,
         slug: String,
+        file: String,
     },
     Json(serde_json::Error),
 }
@@ -114,6 +115,11 @@ pub(crate) fn render_pages(
                 database: db.name.as_str().into(),
                 other,
                 slug: directory,
+                file: db
+                    .engines
+                    .first()
+                    .map(|e| e.source.clone())
+                    .unwrap_or_default(),
             });
         }
         let mut used: BTreeSet<String> = RESERVED_NAMES
@@ -331,31 +337,30 @@ fn render_table(
     body.push_str("<h3>Relations</h3><ul>");
     for relation in &engine.tbls.relations {
         let parent = relation.parent_table.as_deref().unwrap_or("");
-        let (direction, other) = if relation.table == table.name {
-            ("outgoing", parent)
-        } else if parent == table.name {
-            ("incoming", relation.table.as_str())
-        } else {
-            continue;
-        };
-        if let Some(href) = links.get(table_key(db, engine, other)) {
-            let file = href.rsplit('/').next().unwrap_or(href);
-            write!(
-                body,
-                "<li>{direction}: <a href=\"{}\">{}</a> — {}</li>",
-                esc(file),
-                esc(other),
-                esc(&relation.def)
-            )
-            .unwrap();
-        } else {
-            write!(
-                body,
-                "<li>{direction}: {} — {}</li>",
-                esc(other),
-                esc(&relation.def)
-            )
-            .unwrap();
+        let directions = [
+            (relation.table == table.name, "outgoing", parent),
+            (parent == table.name, "incoming", relation.table.as_str()),
+        ];
+        for (_, direction, other) in directions.into_iter().filter(|(matches, _, _)| *matches) {
+            if let Some(href) = links.get(table_key(db, engine, other)) {
+                let file = href.rsplit('/').next().unwrap_or(href);
+                write!(
+                    body,
+                    "<li>{direction}: <a href=\"{}\">{}</a> — {}</li>",
+                    esc(file),
+                    esc(other),
+                    esc(&relation.def)
+                )
+                .unwrap();
+            } else {
+                write!(
+                    body,
+                    "<li>{direction}: {} — {}</li>",
+                    esc(other),
+                    esc(&relation.def)
+                )
+                .unwrap();
+            }
         }
     }
     body.push_str("</ul>");
@@ -366,5 +371,56 @@ fn render_table(
             esc(ddl)
         )
         .unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema_snapshot::{SafeName, TblsSchema};
+
+    #[test]
+    fn renderer_escapes_unvalidated_internal_inputs() {
+        // These values cannot pass the public SafeName, tbls schema, or relation validation.
+        let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
+        let mut raw: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/schema/hostile/sqlite.tbls.json"
+        ))
+        .unwrap();
+        raw["tables"][0]["columns"][0]["default"] = serde_json::json!({"x": hostile});
+        raw["relations"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"table":"target", "parent_table":hostile, "def":hostile}));
+        // Make the final relation unlinked at this boundary, without modifying the valid fixture.
+        raw["relations"][2]["parent_table"] = serde_json::json!(format!("unlinked-{hostile}"));
+        let snapshot: TblsSchema = serde_json::from_value(raw).unwrap();
+        let db = DatabaseSchema {
+            name: SafeName::unchecked_for_renderer_test(hostile),
+            engines: vec![EngineSnapshot {
+                engine: SafeName::unchecked_for_renderer_test(hostile),
+                source: "logical".into(),
+                tbls: snapshot,
+            }],
+            membership: None,
+        };
+        let (pages, _) = render_pages(&SchemaSet {
+            databases: vec![db],
+        })
+        .unwrap_or_else(|_| panic!("render failed"));
+        for page in pages {
+            assert_eq!(
+                page.html.matches("</script").count(),
+                2,
+                "{}",
+                page.path.display()
+            );
+            assert!(!page.html.contains(hostile));
+            assert!(
+                !page.html.contains("<img onerror"),
+                "{}",
+                page.path.display()
+            );
+        }
     }
 }

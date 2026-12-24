@@ -22,6 +22,10 @@ impl SafeName {
             Err(format!("invalid or reserved name {s:?}"))
         }
     }
+    #[cfg(test)]
+    pub(crate) fn unchecked_for_renderer_test(value: &str) -> Self {
+        Self(value.to_owned())
+    }
     pub fn as_str(&self) -> &str {
         &self.0
     }

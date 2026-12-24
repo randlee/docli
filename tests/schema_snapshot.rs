@@ -298,7 +298,7 @@ fn unsafe_explicit_schema_names_are_usage_errors() {
         None,
     );
     req.schema_dir = None;
-    for database in ["../x", "a/b", "a."] {
+    for database in ["../x", "a/b", "a.", "<script>"] {
         req.schema_files = vec![(
             database.into(),
             "sqlite".into(),
@@ -309,6 +309,14 @@ fn unsafe_explicit_schema_names_are_usage_errors() {
         assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.USAGE");
         assert!(!temp.path().join("out").exists());
     }
+    req.schema_files = vec![(
+        "db".into(),
+        "<script>".into(),
+        fixtures().join("synthetic/sqlite.tbls.json"),
+    )];
+    let result = generate(req);
+    assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.USAGE");
+    assert!(!temp.path().join("out").exists());
 }
 
 #[test]
@@ -525,15 +533,10 @@ fn schema_pages_render_relations_and_details() {
 #[test]
 fn schema_pages_escape_hostile_snapshot_values() {
     let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
-    let mut raw: Value = serde_json::from_str(
-        &fs::read_to_string(fixtures().join("synthetic/sqlite.tbls.json")).unwrap(),
+    let raw: Value = serde_json::from_str(
+        &fs::read_to_string(fixtures().join("hostile/sqlite.tbls.json")).unwrap(),
     )
     .unwrap();
-    raw["tables"][0]["name"] = hostile.into();
-    raw["tables"][0]["comment"] = hostile.into();
-    raw["tables"][0]["def"] = hostile.into();
-    raw["tables"][0]["x_unknown"] = hostile.into();
-    raw["relations"] = serde_json::json!([]);
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().join("schema");
     fs::create_dir_all(dir.join("synthetic")).unwrap();
@@ -548,6 +551,7 @@ fn schema_pages_escape_hostile_snapshot_values() {
     for report in result.data.unwrap().outputs {
         let html = fs::read_to_string(report.path).unwrap();
         assert_eq!(html.matches("</script").count(), 2);
+        assert!(!html.contains(hostile));
         assert!(!html.contains("<img onerror"));
         assert_eq!(
             embedded_data(&html)["databases"][0]["engines"][0]["tbls"]["tables"][0]["name"],
@@ -570,7 +574,13 @@ fn schema_directory_slug_collision_is_rejected_before_writes() {
     }
     let out = temp.path().join("out");
     let result = run(&out, dir, None);
-    assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.INPUT_INVALID");
+    let error = result.error.unwrap();
+    assert_eq!(error.code.as_str(), "DOCLI.INPUT_INVALID");
+    assert_eq!(error.details["file"], "a_b/sqlite.tbls.json");
+    assert_eq!(
+        error.details["detail"],
+        r#"databases "a-b" and "a_b" both map to directory "a-b""#
+    );
     assert!(!out.exists());
 }
 
@@ -579,7 +589,7 @@ fn schema_filenames_and_href_mapping_share_collision_rules() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().join("schema/db");
     fs::create_dir_all(&dir).unwrap();
-    let tables: Vec<_> = ["Users", "users", "index", "!!!"]
+    let tables: Vec<_> = ["Users", "users", "index", "!!!", "con"]
         .into_iter()
         .map(|name| serde_json::json!({"name": name, "type": "table", "columns": []}))
         .collect();
@@ -597,6 +607,7 @@ fn schema_filenames_and_href_mapping_share_collision_rules() {
     assert_eq!(links["Users"], "db/users.html");
     assert_eq!(links["users"], "db/users-2.html");
     assert_eq!(links["index"], "db/index-2.html");
+    assert_eq!(links["con"], "db/con-2.html");
     assert!(links["!!!"].as_str().unwrap().starts_with("db/t-"));
     for href in links.values() {
         let href = href.as_str().unwrap();
@@ -629,4 +640,23 @@ fn mixed_schema_inputs_leave_cli_page_unchanged() {
     let mixed = fs::read_to_string(temp.path().join("mixed/index.html")).unwrap();
     assert_eq!(embedded_data(&plain), embedded_data(&mixed));
     assert_eq!(plain, mixed);
+}
+
+#[test]
+fn self_referential_relation_is_both_incoming_and_outgoing() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema/db");
+    fs::create_dir_all(&dir).unwrap();
+    let raw = serde_json::json!({"name":"db","tables":[{"name":"node","type":"table","columns":[{"name":"id","type":"integer","nullable":false}]}],"relations":[{"table":"node","parent_table":"node","columns":[],"parent_columns":[],"def":"node.parent = node.id"}]});
+    fs::write(
+        dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&raw).unwrap(),
+    )
+    .unwrap();
+    let out = temp.path().join("out");
+    let result = run(&out, temp.path().join("schema"), None);
+    assert!(result.ok, "{:?}", result.error);
+    let html = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
+    assert!(html.contains("outgoing: <a href=\"node.html\">node</a>"));
+    assert!(html.contains("incoming: <a href=\"node.html\">node</a>"));
 }

@@ -712,10 +712,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                     database,
                     other,
                     slug,
+                    file,
                 } => ErrorBody::committed_input_invalid(
-                    &database,
+                    &file,
                     "",
-                    &format!("database slug {slug:?} collides with {other:?}"),
+                    &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
                 ),
                 render::schema::SchemaRenderError::Json(error) => {
                     ErrorBody::internal(error.to_string())

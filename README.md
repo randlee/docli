@@ -109,6 +109,26 @@ cargo test --test error_contract
 The agent preview workflow is
 [AGENT-PREVIEW.md](docs/templates/AGENT-PREVIEW.md).
 
+The optional schema browser gate needs Node.js, `playwright-core` and Chrome.
+It checks every generated schema page at 761, 960 and 1440 pixels, engine
+switching, search, JavaScript-disabled rendering and the hostile fixture. Set
+`DOCLI_CHROME` to your Chrome executable and run from the repository root:
+
+```sh
+work="$(mktemp -d)"
+npm install --prefix "$work" playwright-core
+cargo build --bin docli
+target/debug/docli generate --schema widgets/sqlite=tests/fixtures/schema/widgets/sqlite.tbls.json \
+  --schema widgets/mysql=tests/fixtures/schema/widgets/mysql.tbls.json \
+  --schema widgets/postgres=tests/fixtures/schema/widgets/postgres.tbls.json \
+  --schema synthetic/sqlite=tests/fixtures/schema/synthetic/sqlite.tbls.json \
+  --schema hostile/sqlite=tests/fixtures/schema/hostile/sqlite.tbls.json \
+  --html "$work/site" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" DOCLI_EXPECT_HOSTILE=1 \
+  node scripts/check-argument-layout.cjs --schema "$work/site"
+```
+
+
 ## Usage
 
 ```sh
