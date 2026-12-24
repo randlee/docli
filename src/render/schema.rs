@@ -395,19 +395,29 @@ mod tests {
         // Make the final relation unlinked at this boundary, without modifying the valid fixture.
         raw["relations"][2]["parent_table"] = serde_json::json!(format!("unlinked-{hostile}"));
         let snapshot: TblsSchema = serde_json::from_value(raw).unwrap();
+        let missing_engine = format!("{hostile}-missing");
         let db = DatabaseSchema {
             name: SafeName::unchecked_for_renderer_test(hostile),
-            engines: vec![EngineSnapshot {
-                engine: SafeName::unchecked_for_renderer_test(hostile),
-                source: "logical".into(),
-                tbls: snapshot,
-            }],
+            engines: vec![
+                EngineSnapshot {
+                    engine: SafeName::unchecked_for_renderer_test(hostile),
+                    source: "logical".into(),
+                    tbls: snapshot,
+                },
+                EngineSnapshot {
+                    engine: SafeName::unchecked_for_renderer_test(&missing_engine),
+                    source: "missing".into(),
+                    tbls: serde_json::from_value(serde_json::json!({"tables":[]})).unwrap(),
+                },
+            ],
             membership: None,
         };
         let (pages, _) = render_pages(&SchemaSet {
             databases: vec![db],
         })
         .unwrap_or_else(|_| panic!("render failed"));
+        let missing_notice = format!("<p>not present in {}</p>", esc(&missing_engine));
+        assert!(pages.iter().any(|page| page.html.contains(&missing_notice)));
         for page in pages {
             assert_eq!(
                 page.html.matches("</script").count(),
