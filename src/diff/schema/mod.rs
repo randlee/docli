@@ -442,7 +442,7 @@ fn unique_constraints(c: &[TblsConstraint]) -> BTreeMap<&str, &TblsConstraint> {
         .map(|x| (x.name.as_str(), x))
         .collect()
 }
-fn keyed<'a, T>(items: &'a [T], key: impl Fn(&T) -> &str) -> BTreeMap<&'a str, &'a T> {
+fn keyed<T>(items: &[T], key: impl Fn(&T) -> &str) -> BTreeMap<&str, &T> {
     items.iter().map(|v| (key(v), v)).collect()
 }
 fn union_keys<'a, T, U>(a: &BTreeMap<&'a str, &T>, b: &BTreeMap<&'a str, &U>) -> Vec<&'a str> {
