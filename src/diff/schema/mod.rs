@@ -1135,6 +1135,18 @@ mod tests {
             assert!(report.changes[0]
                 .path()
                 .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+
+            let old = checks_named(name, &["CHECK (a > 0)", "CHECK (b > 0)"]);
+            let new = checks_named(name, &["CHECK (a > 0)"]);
+            let report = diff_schema(&old, &new, "old", "new");
+            let removed = report
+                .changes
+                .iter()
+                .find(|change| change.rule_id() == "SCHEMA.CONSTRAINT.REMOVED")
+                .expect("one unnamed check is removed");
+            assert!(removed
+                .path()
+                .ends_with(&["constraints".to_owned(), "-".to_owned()]));
         }
 
         let unique_constraints = |name: &str, def: &str| {
