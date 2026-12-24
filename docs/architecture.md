@@ -44,6 +44,7 @@ Docli.CommandLineAdapter.FromCommand produces CliModel JSON and does not call ht
 | Search index | `src/search.rs` | `SearchEntry`, `search_index`, `matching_anchors` |
 | Input model | `src/schema.rs` | `CliModel`, `OptionSpec`, `ArgumentSpec` |
 | clap adapter | `src/clap_model.rs` | `from_clap` |
+| tbls schema snapshot input | `src/schema_snapshot.rs` | `SchemaSet`, `parse_snapshot`, `check_set` |
 
 A later MCP wrapper calls `ops` directly — `generate`, `show`, and
 `templates_list` / `templates_show` / `templates_validate` (no argv re-parse,
@@ -65,7 +66,21 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
 | [ADR-007](#adr-007--renderer-is-an-optional-default-on-cargo-feature) | Renderer is an optional, default-on cargo feature | Planned (e.2) |
 | [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Planned (e.5–e.7) |
 | [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Planned (e.7–e.9b) |
+| [ADR-010](#adr-010--documentation-inputs-are-committed-snapshots) | Documentation inputs are committed snapshots | Planned (f.1) |
 | [ADR-012](#adr-012--generated-reference-subtrees-share-building-blocks) | Shared reference-page building blocks | Accepted (f.2a) |
+
+### ADR-010 — Documentation inputs are committed snapshots
+
+**Status**: Planned (f.1)
+**Requirements**: `REQ-DOCLI-SCHEMA-001`, `REQ-DOCLI-SCHEMA-002`, `REQ-DOCLI-SCHEMA-003`
+
+Docli consumes committed files produced by the consumer. For database schema documentation, tbls JSON is the single schema interchange format; no second schema format is planned. Producers own database creation, migration execution, tbls invocation and drift checks. Docli does not connect to a database, run migrations, invoke tbls or parse source code. Snapshot shape is checked with the vendored tbls JSON Schema, with `additionalProperties: false` removed so forward-compatible keys are preserved. Schema snapshot parsing and validation are adapter-side data logic and compile without `render`; filesystem reads stay in `ops`.
+
+**Consequences**
+
+- Schema names and unknown JSON values are preserved by the typed snapshot model.
+- `InputError` is the shared file/key/detail error shape for committed catalog and schema inputs.
+- f.1 records tbls v1.97.0 and the SHA-256 of the upstream schema in its fixture source note.
 
 ### ADR-001 — Operations are the library boundary
 
@@ -371,7 +386,7 @@ These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
 | **ARCH-RULE-008** | ADR-001 | Widening `cli` visibility or moving argv parsing into `ops` requires a new ADR and requirements update. |
 | **ARCH-RULE-009** | ADR-004 | `default` and `cli-doc` are embedded with `include_dir`; `quarto-docs` and `fancytree-nav` are loaded from disk. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Planned e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
 | **ARCH-RULE-010** | ADR-005 | The `dotnet/` tree may serialize `CliModel` JSON and walk `System.CommandLine`. It must not render HTML or Markdown, embed template packs, or define a second renderer. HTML bytes for that JSON come from the Rust `docli generate` path. arch-qa runs the three ARCH-RULE-010 gate commands listed directly under this table. |
-| **ARCH-RULE-011** | ADR-007 | Planned e.2: `src/schema.rs`, `src/clap_model.rs`, and `src/search.rs` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
+| **ARCH-RULE-011** | ADR-007 | Planned e.2/f.1: `src/schema.rs`, `src/clap_model.rs`, `src/search.rs`, and `src/schema_snapshot.rs` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
 | **ARCH-RULE-012** | ADR-008 | Planned e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |
 
 ### Planned ARCH-RULE-012 parity gate (e.6)

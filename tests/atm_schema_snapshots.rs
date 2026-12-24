@@ -1,6 +1,61 @@
 //! Contract checks on real tbls output generated from atm-core release tags.
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use docli::ops::{generate, GenerateRequest};
+
+fn load_through_f1(
+    path: PathBuf,
+    database: &str,
+) -> docli::contract::Envelope<docli::ops::GenerateResponse> {
+    generate(GenerateRequest {
+        inputs: vec![],
+        html_dir: None,
+        html_file: None,
+        up_href: None,
+        up_label: None,
+        no_up_link: false,
+        preview: false,
+        template: None,
+        theme: None,
+        markdown: None,
+        index_name: None,
+        index_title: None,
+        no_index: false,
+        cross_links: false,
+        error_catalogs: vec![],
+        error_overlays: vec![],
+        error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: vec![(database.to_owned(), "sqlite".to_owned(), path)],
+        schema_membership: None,
+        strict_links: false,
+    })
+}
+
+#[test]
+fn all_seven_atm_core_snapshots_load_through_f1() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/schema/atm-core");
+    let tags = [
+        "v1.2.0", "v1.2.2", "v1.4.2", "v1.5.0", "v1.6.0", "v1.7.0", "v1.7.2",
+    ];
+    let failures = tags
+        .iter()
+        .filter_map(|tag| {
+            let result = load_through_f1(root.join(tag).join("mail/sqlite.tbls.json"), tag);
+            if result.ok {
+                None
+            } else {
+                Some(format!("{tag}: {:?}", result.error))
+            }
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        failures.is_empty(),
+        "f.1 rejected committed atm-core snapshots:\n{}",
+        failures.join("\n")
+    );
+}
 
 fn snapshot(tag: &str) -> serde_json::Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))

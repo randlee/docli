@@ -162,6 +162,14 @@ same generation. Unresolved targets remain text and appear in JSON
 `data.unresolved_links`; human output reports them on stderr. Pass
 `--strict-links` to reject unresolved targets before writing any files.
 
+To validate committed tbls schema snapshots, use `--schema-dir schema` (files
+at `schema/<database>/<engine>.tbls.json`) or repeat
+`--schema <database>/<engine>=<FILE>`. A `--schema-membership FILE` TOML may
+list `shared = ["table_name"]`; each listed table must appear in every engine
+snapshot for that database. Unknown tbls fields are preserved. This schema-only
+validation reads no stdin and writes no CLI page; non-JSON directory entries
+are returned in `data.ignored`. The vendored tbls schema is pinned to v1.97.0.
+
 To add sc-error documentation to a generated site, repeat `--error-catalog`
 for base catalogs and `--error-overlay` for adapter overlays, or use
 `--error-catalog-dir` for a directory containing `*.errors.json` and

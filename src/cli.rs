@@ -79,6 +79,9 @@ pub enum Command {
         /// Reject unresolved internal links before writing output.
         #[arg(long)]
         strict_links: bool,
+        /// Schema snapshot inputs.
+        #[command(flatten)]
+        schema_input: Box<SchemaInputArgs>,
         /// Output path for the Markdown reference.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -117,6 +120,19 @@ pub struct ErrorCatalogArgs {
     /// Read catalog and overlay JSON files from a directory.
     #[arg(long = "error-catalog-dir", value_name = "DIR")]
     pub error_catalog_dir: Option<PathBuf>,
+}
+
+#[derive(clap::Args)]
+pub struct SchemaInputArgs {
+    /// Directory containing <database>/<engine>.tbls.json snapshots.
+    #[arg(long = "schema-dir", value_name = "DIR")]
+    pub schema_dir: Option<PathBuf>,
+    /// Explicit schema input: <database>/<engine>=<FILE> (repeatable).
+    #[arg(long = "schema", value_name = "DATABASE/ENGINE=FILE", action = clap::ArgAction::Append)]
+    pub schema: Vec<String>,
+    /// Optional membership TOML applied to every database.
+    #[arg(long = "schema-membership", value_name = "FILE")]
+    pub schema_membership: Option<PathBuf>,
 }
 
 /// `templates` subcommand.
@@ -174,7 +190,13 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             cross_links,
             error_catalog,
             strict_links,
+            schema_input,
         } => {
+            let SchemaInputArgs {
+                schema_dir,
+                schema,
+                schema_membership,
+            } = *schema_input;
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
                     Ok(template) => Some(template),
@@ -201,9 +223,33 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 .collect();
             if let Some(csproj) = dotnet_project {
                 inputs.push(InputSource::DotnetProject(csproj));
-            } else if inputs.is_empty() {
+            } else if inputs.is_empty() && schema_dir.is_none() && schema.is_empty() {
                 inputs.push(InputSource::Stdin);
             }
+            let schema_files = schema
+                .into_iter()
+                .map(|spec| {
+                    let Some((name, path)) = spec.split_once('=') else {
+                        return Err(format!(
+                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                        ));
+                    };
+                    let Some((database, engine)) = name.split_once('/') else {
+                        return Err(format!(
+                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                        ));
+                    };
+                    Ok((database.to_owned(), engine.to_owned(), PathBuf::from(path)))
+                })
+                .collect::<Result<Vec<_>, _>>();
+            let schema_files = match schema_files {
+                Ok(v) => v,
+                Err(message) => finish::<(), _>(
+                    cli.json,
+                    Envelope::failure(ErrorBody::usage(message)),
+                    |_| {},
+                ),
+            };
             let request = GenerateRequest {
                 inputs,
                 html_dir: html,
@@ -222,6 +268,9 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 error_catalogs: error_catalog.error_catalogs,
                 error_overlays: error_catalog.error_overlays,
                 error_catalog_dir: error_catalog.error_catalog_dir,
+                schema_dir,
+                schema_files,
+                schema_membership,
                 strict_links,
             };
             let envelope = generate(request);

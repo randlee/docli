@@ -299,7 +299,7 @@ prompts.
   | Code | Kind | When |
   |---|---|---|
   | `DOCLI.USAGE` | `validation` | unknown command or invalid flags |
-  | `DOCLI.INPUT_INVALID` | `validation` | model JSON is missing, empty, or does not match the input model; also empty, non-UTF-8, or non-CliModel stdout from `docli generate --dotnet-project`, and a `docli-dotnet project` exit 2 whose stderr reports an empty or invalid JSON export |
+  | `DOCLI.INPUT_INVALID` | `validation` | model JSON is missing, empty, or does not match the input model; also committed error catalogs, overlays, and tbls schema inputs that cannot be read or validated; empty, non-UTF-8, or non-CliModel stdout from `docli generate --dotnet-project`; and a `docli-dotnet project` exit 2 whose stderr reports an empty or invalid JSON export |
   | `DOCLI.INPUT_NOT_FOUND` | `not_found` | `--input` path does not exist |
   | `DOCLI.OUTPUT_NOT_FOUND` | `not_found` | `show` was asked for an artifact that is not on disk |
   | `DOCLI.IO` | `dependency` | reading or writing a file failed; also a missing `docli-dotnet` tool, a failure to start `docli-dotnet` or `dotnet`, a `docli-dotnet project` child that exceeds the project deadline, or a non-zero `docli-dotnet project` exit other than exit 2 whose stderr reports an empty or invalid JSON export |
@@ -421,7 +421,7 @@ prompts.
 | Code | Exit | `kind` | `details` (required keys) | Covered by |
 |------|------|--------|---------------------------|------------|
 | `DOCLI.USAGE` | 2 | `validation` | `{ "cause" }` | `docli_usage_unknown_command_json`, `docli_usage_invalid_flag_json`, `docli_usage_show_without_paths_json`, `docli_usage_show_without_paths_human`, `docli_usage_preview_with_html_json` |
-| `DOCLI.INPUT_INVALID` | 2 | `validation` | `{}` or `{ "cause" }`; planned e.3b/e.8 semantic or shape errors: `{ "command_path", "kind", "message" }`; planned e.9a strict links: `{ "unresolved_links" }` | `docli_input_invalid_parse_error_json`, `docli_input_invalid_empty_file_json`, `docli_stdin_empty_is_input_invalid`, `docli_input_invalid_human`, `docli_input_invalid_theme_json`, `docli_input_invalid_dotnet_project_stdout_json`, `docli_input_invalid_dotnet_project_exit_empty_json`, `docli_input_invalid_dotnet_project_exit_parse_json`; planned e.3b/e.8 model shape/semantic error-contract families and e.9a strict-link error-contract family |
+| `DOCLI.INPUT_INVALID` | 2 | `validation` | `{}` or `{ "cause" }`; committed catalog, overlay, and schema input failures use `{ "cause", "file", "key", "detail" }`, with `cause` equal to `detail`; planned e.3b/e.8 semantic or shape errors: `{ "command_path", "kind", "message" }`; planned e.9a strict links: `{ "unresolved_links" }` | `docli_input_invalid_parse_error_json`, `docli_input_invalid_empty_file_json`, `docli_stdin_empty_is_input_invalid`, `docli_input_invalid_human`, `docli_input_invalid_theme_json`, `docli_input_invalid_dotnet_project_stdout_json`, `docli_input_invalid_dotnet_project_exit_empty_json`, `docli_input_invalid_dotnet_project_exit_parse_json`; planned e.3b/e.8 model shape/semantic error-contract families and e.9a strict-link error-contract family |
 | `DOCLI.INPUT_NOT_FOUND` | 3 | `not_found` | `{ "path" }` | `docli_input_not_found_json`, `docli_input_not_found_human` |
 | `DOCLI.OUTPUT_NOT_FOUND` | 3 | `not_found` | `{ "artifacts": [{ "path", "exists" }] }` | `docli_output_not_found_single_html_json`, `docli_output_not_found_html_and_markdown_json`, `docli_output_not_found_human` |
 | `DOCLI.IO` | 4 | `dependency` | `{ "cause" }`; optional `{ "outputs_written" }` after partial write | `docli_io_generate_html_dir_not_writable_json`, `docli_io_generate_partial_write_lists_outputs_written_json`, `docli_io_show_unreadable_index_json`, `docli_io_show_unreadable_index_human`, `docli_io_dotnet_project_subprocess_failure_json`, `docli_io_dotnet_project_non_validation_exit_stays_io`, `dotnet_project_timeout_is_driven_by_controlled_wait` |
@@ -508,6 +508,14 @@ above describe distinct causes of the same input error, not separate CLI/MCP
 payloads; `tests/error_contract.rs` remains the gate for each variant. This
 local file renderer introduces no external service requiring a simulator.
 
+## Phase F schema snapshot inputs
+
+- `REQ-DOCLI-SCHEMA-001` (closes f.1): `generate` loads tbls JSON from `--schema-dir <DIR>` (`<database>/<engine>.tbls.json`) or repeatable `--schema <database>/<engine>=<FILE>`. Unknown tbls keys at every supported level are preserved. Snapshot `source` values are logical paths and contain no checkout or absolute root.
+- `REQ-DOCLI-SCHEMA-002` (closes f.1): Inputs are validated against the vendored tbls v1.97.0 JSON Schema; unknown properties remain allowed. Database/engine names are 1–64 ASCII letters, digits, dot, underscore or hyphen; first and last characters are alphanumeric, `..` is forbidden, Windows device names are reserved case-insensitively, database names additionally reserve `index` and `changes`, and names are unique case-insensitively. Tables are unique per snapshot and relation targets must exist. Invalid explicit flag names return `DOCLI.USAGE`; invalid directory names and snapshot shape errors return `DOCLI.INPUT_INVALID` with `{cause,file,key,detail}`, where `file` is a forward-slash logical path relative to `--schema-dir`, `key` is a JSON Pointer, and `cause` preserves the 0.4.0 detail field. Validation completes before writes.
+- `REQ-DOCLI-SCHEMA-003` (closes f.1): `--schema-membership <FILE>` is TOML with `shared = [table, ...]`, applied to each database. Every shared table exists in every engine snapshot; a bare membership name matches either an exact tbls table name or one unique schema-qualified name ending in `.<name>` (multiple matches are invalid); missing membership is `DOCLI.INPUT_INVALID` with file/key/detail. Engine-only tables remain valid.
+
+Schema input alone does not read stdin or write a CLI page. With no schema flags, existing output is unchanged. Schema inputs and `--schema-dir` are mutually exclusive. Directory entries other than `*.tbls.json` are ignored and listed in the response's `ignored` field.
+
 ## 10. Distribution
 
 - `REQ-DOCLI-DIST-001`: every implementation is licensed MIT.
@@ -539,6 +547,9 @@ substitute for those sections.
 | `REQ-DOCLI-NET-001` | .NET renderer stays later. Phase D does not close this id. | section 5 | — |
 | `REQ-DOCLI-NET-002` | System.CommandLine tree to CliModel JSON; Rust renders | section 5 | ADR-005 |
 | `REQ-DOCLI-PY-001` | Python adapter and generator (later) | section 5 | — |
+| `REQ-DOCLI-SCHEMA-001` | tbls snapshot loading and unknown-key preservation | Phase F schema snapshot inputs | ADR-010 |
+| `REQ-DOCLI-SCHEMA-002` | Snapshot shape and safe-name validation | Phase F schema snapshot inputs | ADR-010 |
+| `REQ-DOCLI-SCHEMA-003` | Shared-table membership parity | Phase F schema snapshot inputs | ADR-010 |
 | `REQ-DOCLI-HTML-001` | Self-contained single-file HTML with hash routes | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-002` | Two-pane tree and detail layout | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-003` | Indented tree, selection, and expand/collapse | section 6 | ADR-002 |

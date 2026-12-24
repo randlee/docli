@@ -1,7 +1,7 @@
 ---
 id: f.1
 title: Schema snapshot loading and validation
-status: planned
+status: complete
 branch: feature/phase-f-f1-schema-input
 worktree: ../docli-worktrees/feature/phase-f-f1-schema-input
 target: integrate/phase-f
@@ -54,14 +54,14 @@ Load and validate tbls snapshots and an optional membership file into a typed `S
   ```
 
   Each tbls struct gets a constructor.
-- **`InputError`** in `src/input_error.rs`, one shape for committed-file inputs, mapped once to `DOCLI.INPUT_INVALID` with `details {file, key, detail}`:
+- **`InputError`** in `src/input_error.rs`, one shape for committed-file inputs, mapped once to `DOCLI.INPUT_INVALID` with `details {cause, file, key, detail}`; `cause` preserves the 0.4.0 wire field and equals `detail`:
 
   ```rust
   #[non_exhaustive] #[derive(Debug)] pub struct InputError { pub file: String, pub key: String, pub detail: String }
   // hand-written Display + std::error::Error
   ```
 
-  The 0.4.0 `CatalogError` is replaced by `InputError`: its message becomes `detail`, `file` is the catalog or overlay file, and `key` is the JSON Pointer for schema-validation failures and empty otherwise. Catalog error output gains these details; existing catalog tests are updated for that stated reason only.
+  The 0.4.0 `CatalogError` is replaced by `InputError`: its message becomes `detail`, `file` is the catalog or overlay file, and `key` is the JSON Pointer for schema-validation failures and empty otherwise. Schema directory errors use a forward-slash logical path relative to the directory root. Catalog error output gains these details while retaining `cause`; existing catalog tests are updated for that stated reason only.
 - **Shape validation like the error catalog:** `ops` validates each snapshot with the existing `jsonschema` path, before `parse_snapshot`, against `spec/tbls.schema.json_schema.json` vendored from the tbls release matching sc-runtime's pin (v1.97.0 at planning). The vendored copy has every `additionalProperties: false` removed so newer tbls keys are kept, not rejected; the source note records the tag, the upstream file's sha256 and that one edit. Its required keys are the contract (including constraint `table`, index `table` and `columns`, relation `def`). `key` is the JSON Pointer the validator reports; for a serde failure after validation it is the `serde_path_to_error` path (the parent path plus the field name for a missing key).
 - **`ops` does all IO** (under `render`): walks `--schema-dir`, reads files, parses `--schema-membership` TOML, calls the pure functions. `toml` stays optional.
 - **`generate` flags** (mapped in `cli`, validated in `ops`):

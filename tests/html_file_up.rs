@@ -195,6 +195,9 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
         error_catalogs: Vec::new(),
         error_overlays: Vec::new(),
         error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
     };
     assert!(generate(req).error.is_some());
     let req = ShowRequest {

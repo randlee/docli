@@ -12,11 +12,13 @@ pub mod cli;
 pub mod contract;
 #[cfg(feature = "render")]
 pub mod error_catalog;
+pub mod input_error;
 #[cfg(feature = "render")]
 pub mod ops;
 #[cfg(feature = "render")]
 pub mod render;
 pub mod schema;
+pub mod schema_snapshot;
 pub mod search;
 #[cfg(feature = "render")]
 pub mod templates;
