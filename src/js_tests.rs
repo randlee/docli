@@ -226,6 +226,8 @@ fn javascript_see_also_panel() {
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
     });
     assert!(generated.ok);
     let html = std::fs::read_to_string(output.join("index.html")).unwrap();
@@ -338,6 +340,8 @@ fn assert_cross_links() {
             schema_dir: None,
             schema_files: Vec::new(),
             schema_membership: None,
+            schema_history: Vec::new(),
+            schema_label: None,
         });
         assert!(result.ok, "{pack}");
         let html = std::fs::read_to_string(out.join("alpha.html")).unwrap();
@@ -417,6 +421,8 @@ fn javascript_anchor_parity() {
                 schema_dir: None,
                 schema_files: Vec::new(),
                 schema_membership: None,
+                schema_history: Vec::new(),
+                schema_label: None,
             });
             assert!(result.ok);
             let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -518,6 +524,8 @@ fn index_anchors_match_search_helpers() {
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
     });
     let data = response.data.unwrap();
     let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -617,6 +625,8 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             schema_dir: None,
             schema_files: Vec::new(),
             schema_membership: None,
+            schema_history: Vec::new(),
+            schema_label: None,
         });
         assert!(result.ok);
         let page =
@@ -696,6 +706,8 @@ fn assert_cross_cli_fixture_parity() {
         schema_dir: None,
         schema_files: Vec::new(),
         schema_membership: None,
+        schema_history: Vec::new(),
+        schema_label: None,
     });
     assert!(result.ok);
     let html = std::fs::read_to_string(out.join("demo.html")).unwrap();
