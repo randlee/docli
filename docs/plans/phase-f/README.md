@@ -78,7 +78,8 @@ Sprint docs must not reopen them.
 | f.4 | [f4-history.md](f4-history.md) | Changes pages and badges | f.2b, f.3 |
 | f.5 | [f5-atm-core-backfill.md](f5-atm-core-backfill.md) | atm-core historical snapshots | plan merged (track B) |
 | f.6 | [f6-consumer-proof.md](f6-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.4, f.5 |
-| f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6 |
+| f.6b | [f6b-schema-ux.md](f6b-schema-ux.md) | Schema page UX redesign, site style parity, input-completeness warnings | f.6 |
+| f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6b |
 
 **Tracks:** f.1, f.2a and f.5 start together. f.3 follows f.1; f.2b follows f.1 and f.2a; f.4 follows f.2b and f.3. f.1 only adds `RESERVED_NAMES` to `search.rs` and f.2a does the slug refactor there, so their overlap is one constant. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
 
