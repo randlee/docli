@@ -140,6 +140,9 @@ pub struct GenerateResponse {
     /// Non-snapshot files encountered while walking a schema input directory.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored: Vec<String>,
+    /// Database, logical table and engine counts when schema inputs are present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<serde_json::Value>,
     /// Named pages for multi-input generation; omitted for a single input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
@@ -701,26 +704,68 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         req.error_catalog_dir.as_deref(),
     )
     .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
-    let ignored = if has_schema_input {
-        let (_schemas, ignored) = load_schema_inputs(&req)?;
-        if req.inputs.is_empty() {
-            return Ok(GenerateResponse {
-                operation: "generate",
-                input: "schema snapshots".into(),
-                model_name: String::new(),
-                html_dir: req.html_dir.unwrap_or_else(|| PathBuf::from("site/cli")),
-                preview_dir: None,
-                outputs: Vec::new(),
-                ignored,
-                pages: None,
-                index: None,
-                unresolved_links: Vec::new(),
-            });
-        }
-        ignored
+    let (schema_pages, schema_counts, ignored) = if has_schema_input {
+        let (schemas, ignored) = load_schema_inputs(&req)?;
+        let (pages, counts) =
+            render::schema::render_pages(&schemas).map_err(|error| match error {
+                render::schema::SchemaRenderError::Collision {
+                    database,
+                    other,
+                    slug,
+                } => ErrorBody::committed_input_invalid(
+                    &database,
+                    "",
+                    &format!("database slug {slug:?} collides with {other:?}"),
+                ),
+                render::schema::SchemaRenderError::Json(error) => {
+                    ErrorBody::internal(error.to_string())
+                }
+            })?;
+        let counts =
+            serde_json::to_value(counts).map_err(|error| ErrorBody::internal(error.to_string()))?;
+        (pages, Some(counts), ignored)
     } else {
-        Vec::new()
+        (Vec::new(), None, Vec::new())
     };
+    if req.inputs.is_empty() {
+        let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
+            (
+                path.parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."))
+                    .to_path_buf(),
+                None,
+            )
+        } else if req.preview {
+            let dir = preview_output_dir();
+            (dir.clone(), Some(dir))
+        } else {
+            (
+                req.html_dir
+                    .clone()
+                    .unwrap_or_else(|| PathBuf::from("site/cli")),
+                None,
+            )
+        };
+        let mut outputs = Vec::new();
+        let error_pages = render::error_catalog::render_pages(&loaded_catalog)
+            .map_err(|error| ErrorBody::internal(error.to_string()))?;
+        write_error_pages(&html_dir, error_pages, &mut outputs)?;
+        write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
+        return Ok(GenerateResponse {
+            operation: "generate",
+            input: "schema snapshots".into(),
+            model_name: String::new(),
+            html_dir,
+            preview_dir,
+            outputs,
+            ignored,
+            schema: schema_counts,
+            pages: None,
+            index: None,
+            unresolved_links: Vec::new(),
+        });
+    }
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),
@@ -1029,18 +1074,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     }
     let error_pages = render::error_catalog::render_pages(&error_catalog)
         .map_err(|error| ErrorBody::internal(error.to_string()))?;
-    for page in error_pages {
-        let path = html_dir.join("errors").join(&page.filename);
-        if let Err(error) = write_file(&path, page.html.as_bytes()) {
-            let written = if outputs.is_empty() {
-                None
-            } else {
-                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
-            };
-            return Err(ErrorBody::io(error, &path, written));
-        }
-        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
-    }
+    write_error_pages(&html_dir, error_pages, &mut outputs)?;
+    write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
     let mut index_page = None;
     if let Some(html) = index_html {
         let path = html_dir.join(index_name);
@@ -1076,10 +1111,51 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         preview_dir,
         outputs,
         ignored,
+        schema: schema_counts,
         pages: multi.then_some(pages),
         index: multi.then_some(index_page),
         unresolved_links,
     })
+}
+
+fn write_error_pages(
+    html_dir: &Path,
+    pages: Vec<render::error_catalog::ErrorPage>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<(), ErrorBody> {
+    for page in pages {
+        let path = html_dir.join("errors").join(&page.filename);
+        if let Err(error) = write_file(&path, page.html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_value(&*outputs).expect("artifacts serialize"))
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
+    }
+    Ok(())
+}
+
+fn write_schema_pages(
+    html_dir: &Path,
+    pages: Vec<render::schema::SchemaPage>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<(), ErrorBody> {
+    for page in pages {
+        let path = html_dir.join("schema").join(&page.path);
+        if let Err(error) = write_file(&path, page.html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_value(&*outputs).expect("artifacts serialize"))
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
+    }
+    Ok(())
 }
 
 /// Flag name for `docli generate --dotnet-project`.

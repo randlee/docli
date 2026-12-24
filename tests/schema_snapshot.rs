@@ -62,7 +62,7 @@ fn run(
 }
 
 #[test]
-fn sc_runtime_snapshots_and_membership_validate_without_writing() {
+fn sc_runtime_snapshots_and_membership_render_schema_pages() {
     let temp = tempfile::tempdir().unwrap();
     let dir = copy_widgets(temp.path());
     let result = run(
@@ -72,9 +72,16 @@ fn sc_runtime_snapshots_and_membership_validate_without_writing() {
     );
     assert!(result.ok, "{:?}", result.error);
     let data = result.data.unwrap();
-    assert!(data.outputs.is_empty());
+    assert!(data
+        .outputs
+        .iter()
+        .any(|p| p.path.ends_with("schema/index.html")));
+    assert!(data
+        .outputs
+        .iter()
+        .any(|p| p.path.ends_with("schema/widgets/widgets.html")));
     assert!(data.ignored.iter().any(|p| p.ends_with(".tbls.yml")));
-    assert!(!temp.path().join("out").exists());
+    assert!(!temp.path().join("out/index.html").exists());
 }
 
 #[test]
@@ -93,7 +100,12 @@ fn unknown_fields_at_every_tbls_level_survive_value_round_trip() {
     .unwrap();
     let result = run(temp.path().join("out").as_path(), dir, None);
     assert!(result.ok, "{:?}", result.error);
-    assert!(result.data.unwrap().outputs.is_empty());
+    assert!(result
+        .data
+        .unwrap()
+        .outputs
+        .iter()
+        .any(|p| p.path.ends_with("schema/synthetic/parents.html")));
 }
 
 #[test]
@@ -322,7 +334,7 @@ fn exact_membership_name_wins_over_qualified_match_and_engine_only_tables_are_al
         Some(membership),
     );
     assert!(result.ok, "{:?}", result.error);
-    assert!(!temp.path().join("out").exists());
+    assert!(temp.path().join("out/schema/index.html").exists());
 }
 
 #[test]
@@ -347,7 +359,7 @@ fn unique_qualified_membership_match_is_allowed_with_engine_only_tables() {
         Some(membership),
     );
     assert!(result.ok, "{:?}", result.error);
-    assert!(!temp.path().join("out").exists());
+    assert!(temp.path().join("out/schema/index.html").exists());
 }
 
 #[test]
@@ -360,6 +372,8 @@ fn schema_only_cli_does_not_read_closed_stdin_and_schema_plus_catalog_writes_no_
         .arg(&schema_root)
         .arg("--schema-membership")
         .arg(schema_root.join("widgets/membership.toml"))
+        .arg("--html")
+        .arg(temp.path().join("cli-out"))
         .arg("--json")
         .stdin(Stdio::null())
         .output()
@@ -371,7 +385,12 @@ fn schema_only_cli_does_not_read_closed_stdin_and_schema_plus_catalog_writes_no_
     );
     let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(envelope["ok"].as_bool().unwrap());
-    assert!(envelope["data"]["outputs"].as_array().unwrap().is_empty());
+    assert!(envelope["data"]["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p["kind"] == "schema-index"));
+    assert!(!temp.path().join("cli-out/index.html").exists());
 
     let mut req = request(
         temp.path().join("out").as_path(),
@@ -384,8 +403,10 @@ fn schema_only_cli_does_not_read_closed_stdin_and_schema_plus_catalog_writes_no_
     );
     let result = generate(req);
     assert!(result.ok, "{:?}", result.error);
-    assert!(result.data.unwrap().outputs.is_empty());
-    assert!(!temp.path().join("out").exists());
+    let outputs = result.data.unwrap().outputs;
+    assert!(outputs.iter().any(|p| p.kind == "schema-index"));
+    assert!(outputs.iter().any(|p| p.kind == "error-index"));
+    assert!(!temp.path().join("out/index.html").exists());
 }
 
 #[test]
