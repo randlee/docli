@@ -135,6 +135,30 @@ fn malformed_schema_and_relation_rejections_report_details_and_write_nothing() {
 }
 
 #[test]
+fn json_schema_rejects_driver_dict_value_that_serde_accepts() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = temp.path().join("schema/synthetic");
+    fs::create_dir_all(&db).unwrap();
+    fs::copy(
+        fixtures().join("synthetic/jsonschema-only.json"),
+        db.join("sqlite.tbls.json"),
+    )
+    .unwrap();
+    let result = run(
+        temp.path().join("out").as_path(),
+        temp.path().join("schema"),
+        None,
+    );
+    assert!(!result.ok);
+    let error = result.error.unwrap();
+    assert_eq!(error.code.as_str(), "DOCLI.INPUT_INVALID");
+    assert_eq!(error.details["key"], "/driver/meta/dict/a");
+    assert_eq!(error.details["detail"], "1 is not of type \"string\"");
+    assert_eq!(error.details["cause"], error.details["detail"]);
+    assert!(!temp.path().join("out").exists());
+}
+
+#[test]
 fn empty_schema_directory_is_input_invalid_without_writes() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().join("schema");
