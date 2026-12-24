@@ -6,6 +6,7 @@
 // Consumer: doc-quality, gating argument-table layout against card overflow and clipped cells.
 // Retire when equivalent browser coverage runs in CI.
 "use strict";
+if (process.argv[2] === "--schema") { require("./check-schema-layout.cjs"); return; }
 const { chromium } = require("playwright-core");
 const { pathToFileURL } = require("url");
 const path = require("path");

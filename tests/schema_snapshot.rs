@@ -448,3 +448,185 @@ fn membership_rejects_missing_and_ambiguous_schema_qualified_matches() {
         assert!(!temp.path().join("out").exists());
     }
 }
+
+fn embedded_data(html: &str) -> Value {
+    let start = html
+        .find("<script id=\"docli-data\" type=\"application/json\">")
+        .unwrap()
+        + "<script id=\"docli-data\" type=\"application/json\">".len();
+    let end = start + html[start..].find("</script>").unwrap();
+    serde_json::from_str(&html[start..end]).unwrap()
+}
+
+#[test]
+fn schema_pages_group_engines_and_are_independent_of_input_paths() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let mut pages = Vec::new();
+    for temp in [&a, &b] {
+        let dir = copy_widgets(temp.path());
+        let out = temp.path().join("out");
+        let result = run(&out, dir.clone(), Some(dir.join("widgets/membership.toml")));
+        assert!(result.ok, "{:?}", result.error);
+        let response = result.data.unwrap();
+        assert_eq!(
+            response.schema.unwrap(),
+            serde_json::json!({"databases": 1, "tables": 1, "engines": 3})
+        );
+        assert_eq!(response.outputs.len(), 2);
+        let mut files = Vec::new();
+        for report in response.outputs {
+            let content = fs::read(&report.path).unwrap();
+            assert_eq!(report.bytes, content.len() as u64);
+            use sha2::{Digest, Sha256};
+            assert_eq!(report.sha256, format!("{:x}", Sha256::digest(&content)));
+            assert!(!String::from_utf8_lossy(&content).contains(temp.path().to_str().unwrap()));
+            files.push((
+                report.path.strip_prefix(&out).unwrap().to_path_buf(),
+                content,
+            ));
+        }
+        pages.push(files);
+        let html = fs::read_to_string(out.join("schema/widgets/widgets.html")).unwrap();
+        assert_eq!(html.matches("role=\"tab\"").count(), 3);
+        assert_eq!(
+            embedded_data(&html)["hrefs"]["widgets"]["widgets"],
+            "widgets/widgets.html"
+        );
+        assert!(fs::read_to_string(out.join("schema/index.html"))
+            .unwrap()
+            .contains("shared"));
+    }
+    assert_eq!(pages[0], pages[1]);
+}
+
+#[test]
+fn schema_pages_render_relations_and_details() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema");
+    fs::create_dir_all(dir.join("synthetic")).unwrap();
+    fs::copy(
+        fixtures().join("synthetic/sqlite.tbls.json"),
+        dir.join("synthetic/sqlite.tbls.json"),
+    )
+    .unwrap();
+    let out = temp.path().join("out");
+    let result = run(&out, dir, None);
+    assert!(result.ok, "{:?}", result.error);
+    let parent = fs::read_to_string(out.join("schema/synthetic/parents.html")).unwrap();
+    let child = fs::read_to_string(out.join("schema/synthetic/children.html")).unwrap();
+    assert!(parent.contains("incoming: <a href=\"children.html\">"));
+    assert!(child.contains("outgoing: <a href=\"parents.html\">"));
+    for text in ["parents_pk", "parents_touch", "PRIMARY KEY", "PK"] {
+        assert!(parent.contains(text), "{text}");
+    }
+}
+
+#[test]
+fn schema_pages_escape_hostile_snapshot_values() {
+    let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
+    let mut raw: Value = serde_json::from_str(
+        &fs::read_to_string(fixtures().join("synthetic/sqlite.tbls.json")).unwrap(),
+    )
+    .unwrap();
+    raw["tables"][0]["name"] = hostile.into();
+    raw["tables"][0]["comment"] = hostile.into();
+    raw["tables"][0]["def"] = hostile.into();
+    raw["tables"][0]["x_unknown"] = hostile.into();
+    raw["relations"] = serde_json::json!([]);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema");
+    fs::create_dir_all(dir.join("synthetic")).unwrap();
+    fs::write(
+        dir.join("synthetic/sqlite.tbls.json"),
+        serde_json::to_vec(&raw).unwrap(),
+    )
+    .unwrap();
+    let out = temp.path().join("out");
+    let result = run(&out, dir, None);
+    assert!(result.ok, "{:?}", result.error);
+    for report in result.data.unwrap().outputs {
+        let html = fs::read_to_string(report.path).unwrap();
+        assert_eq!(html.matches("</script").count(), 2);
+        assert!(!html.contains("<img onerror"));
+        assert_eq!(
+            embedded_data(&html)["databases"][0]["engines"][0]["tbls"]["tables"][0]["name"],
+            hostile
+        );
+    }
+}
+
+#[test]
+fn schema_directory_slug_collision_is_rejected_before_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema");
+    for name in ["a_b", "a-b"] {
+        fs::create_dir_all(dir.join(name)).unwrap();
+        fs::copy(
+            fixtures().join("synthetic/sqlite.tbls.json"),
+            dir.join(name).join("sqlite.tbls.json"),
+        )
+        .unwrap();
+    }
+    let out = temp.path().join("out");
+    let result = run(&out, dir, None);
+    assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.INPUT_INVALID");
+    assert!(!out.exists());
+}
+
+#[test]
+fn schema_filenames_and_href_mapping_share_collision_rules() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema/db");
+    fs::create_dir_all(&dir).unwrap();
+    let tables: Vec<_> = ["Users", "users", "index", "!!!"]
+        .into_iter()
+        .map(|name| serde_json::json!({"name": name, "type": "table", "columns": []}))
+        .collect();
+    fs::write(
+        dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&serde_json::json!({"name":"db", "tables":tables})).unwrap(),
+    )
+    .unwrap();
+    let out = temp.path().join("out");
+    let result = run(&out, temp.path().join("schema"), None);
+    assert!(result.ok, "{:?}", result.error);
+    let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    let json = embedded_data(&index);
+    let links = json["hrefs"]["db"].as_object().unwrap();
+    assert_eq!(links["Users"], "db/users.html");
+    assert_eq!(links["users"], "db/users-2.html");
+    assert_eq!(links["index"], "db/index-2.html");
+    assert!(links["!!!"].as_str().unwrap().starts_with("db/t-"));
+    for href in links.values() {
+        let href = href.as_str().unwrap();
+        assert!(out.join("schema").join(href).is_file());
+        assert!(index.contains(&format!("href=\"{href}\"")));
+    }
+}
+
+#[test]
+fn mixed_schema_inputs_leave_cli_page_unchanged() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = copy_widgets(temp.path());
+    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/contract/model.json");
+    let mut plain = request(&temp.path().join("plain"), dir.clone(), None);
+    plain.schema_dir = None;
+    plain
+        .inputs
+        .push(docli::ops::InputSource::File(model.clone()));
+    let mut mixed = request(
+        &temp.path().join("mixed"),
+        dir.clone(),
+        Some(dir.join("widgets/membership.toml")),
+    );
+    mixed.inputs.push(docli::ops::InputSource::File(model));
+    for req in [plain, mixed] {
+        let result = generate(req);
+        assert!(result.ok, "{:?}", result.error);
+    }
+    let plain = fs::read_to_string(temp.path().join("plain/index.html")).unwrap();
+    let mixed = fs::read_to_string(temp.path().join("mixed/index.html")).unwrap();
+    assert_eq!(embedded_data(&plain), embedded_data(&mixed));
+    assert_eq!(plain, mixed);
+}

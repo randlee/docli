@@ -277,7 +277,15 @@ fn render_table(
             table
                 .indexes
                 .iter()
-                .map(|i| format!("{}: {}", i.name, i.def.as_deref().unwrap_or("")))
+                .map(|i| {
+                    format!(
+                        "{}: {} — columns: {} {}",
+                        i.name,
+                        i.def.as_deref().unwrap_or(""),
+                        i.columns.join(", "),
+                        i.comment.as_deref().unwrap_or("")
+                    )
+                })
                 .collect::<Vec<_>>(),
         ),
         (
@@ -285,7 +293,17 @@ fn render_table(
             table
                 .constraints
                 .iter()
-                .map(|c| format!("{}: {}", c.name, c.def.as_deref().unwrap_or("")))
+                .map(|c| {
+                    format!(
+                        "{}: {} — {} — columns: {} — references: {} ({})",
+                        c.name,
+                        c.kind,
+                        c.def.as_deref().unwrap_or(""),
+                        c.columns.join(", "),
+                        c.referenced_table.as_deref().unwrap_or(""),
+                        c.referenced_columns.join(", ")
+                    )
+                })
                 .collect(),
         ),
         (
@@ -293,7 +311,14 @@ fn render_table(
             table
                 .triggers
                 .iter()
-                .map(|t| format!("{}: {}", t.name, t.def.as_deref().unwrap_or("")))
+                .map(|t| {
+                    format!(
+                        "{}: {} {}",
+                        t.name,
+                        t.def.as_deref().unwrap_or(""),
+                        t.comment.as_deref().unwrap_or("")
+                    )
+                })
                 .collect(),
         ),
     ] {

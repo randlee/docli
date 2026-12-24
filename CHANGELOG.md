@@ -14,6 +14,8 @@ Release and channel checklists for maintainers are in
 
 ### Added
 
+- Offline schema index and per-table pages with engine tabs, search, relations,
+  and path-independent embedded snapshot data.
 - Schema snapshot validation from tbls JSON through `--schema-dir` and repeatable
   `--schema`, with optional shared-table membership parity checks.
 - Historical tbls snapshots of atm-core's fresh SQLite schema at seven
