@@ -91,3 +91,19 @@ fn breaking_and_unknown_compatibility_gates_use_the_report_summary() {
         "DOCLI.DIFF_GATE_FAILED"
     );
 }
+
+#[test]
+fn atm_core_v1_2_to_v1_7_2_has_pinned_schema_diff_summary() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/schema/atm-core");
+    let output = run(&root.join("v1.2.0"), &root.join("v1.7.2"), None);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let result = envelope(&output);
+    assert_eq!(result["data"]["summary"]["breaking"], 13);
+    assert_eq!(result["data"]["summary"]["unknown"], 1);
+    assert_eq!(result["data"]["summary"]["compatible"], 51);
+    assert_eq!(result["data"]["changes"].as_array().unwrap().len(), 65);
+}
