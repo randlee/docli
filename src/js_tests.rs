@@ -47,7 +47,7 @@ fn error_index_filters_hide_empty_class_and_crate_sections() {
         {"code":"A.OUTPUT","meaning":"alpha output","crate":"alpha","class":"OUTPUT","module":"module-b"},
         {"code":"B.INPUT","meaning":"beta input","crate":"beta","class":"INPUT","module":"module-b"}
     ])).unwrap();
-    let page = render_pages(&catalog).remove(0);
+    let page = render_pages(&catalog).unwrap().remove(0);
     let script = page
         .html
         .rsplit_once("<script>")
@@ -231,7 +231,7 @@ fn javascript_see_also_panel() {
     let end = start + html[start..].find("</script>").unwrap();
     let embedded_source = &html[start..end];
     assert!(!embedded_source.contains("</script>"));
-    assert!(embedded_source.contains("<\\/script>"));
+    assert!(embedded_source.contains("\\u003c/script\\u003e"));
     let projected: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
     assert_eq!(
         projected["see_also"][2]["label"],

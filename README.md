@@ -400,6 +400,11 @@ requires a local atm-core checkout and does not connect to a live database.
 
 ## Output
 
+Embedded JSON in generated pages uses HTML-safe escapes while retaining the
+same decoded data. Custom packs receive those escaped JSON strings through
+`model_json`, `search_json`, and `site_json`.
+
+
 - HTML — one self-contained two-pane page per model: `index.html` for one,
   `<slug>.html` pages plus an index for several, or the exact `--html-file`
   path. Pages have a command tree, detail panel, hash routing, and search.

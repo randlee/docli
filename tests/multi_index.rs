@@ -1,6 +1,8 @@
 #![cfg(feature = "render")]
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
@@ -251,7 +253,7 @@ fn index_escapes_untrusted_model_text_and_embedded_json() {
     let html = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(!html.contains("</script><img"));
     assert!(html.contains("&lt;img"));
-    assert!(html.contains("<\\/script>"));
+    assert!(html.contains("\\u003c/script\\u003e"));
 }
 
 #[test]
@@ -283,11 +285,7 @@ fn single_input_matches_track_a_except_identifier_layout() {
             std::str::from_utf8(&actual).unwrap(),
             pack != "cli-doc",
         );
-        assert_eq!(
-            normalized.as_bytes(),
-            track_a,
-            "unexpected single-input change for {pack}"
-        );
+        strict_json::assert_legacy_page(&normalized, std::str::from_utf8(&track_a).unwrap());
     }
 }
 
@@ -550,4 +548,44 @@ fn multi_cli_layout_css_covers_index_and_switcher_in_every_pack() {
             );
         }
     }
+}
+
+#[test]
+fn site_index_embeds_hostile_text_as_lossless_safe_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let a = temp.path().join("a.json");
+    let b = temp.path().join("b.json");
+    let hostile = "<>&\u{2028}\u{2029}</script><!--";
+    fs::write(
+        &a,
+        serde_json::to_vec(&json!({"name":"Alpha", "description":hostile})).unwrap(),
+    )
+    .unwrap();
+    write_model(&b, "Beta");
+    let out = temp.path().join("out");
+    let result = run(&[
+        "generate",
+        "--input",
+        name(&a),
+        "--input",
+        name(&b),
+        "--html",
+        name(&out),
+        "--json",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let html = fs::read_to_string(out.join("index.html")).unwrap();
+    let marker = "<script id=\"docli-site\" type=\"application/json\">";
+    let start = html.find(marker).unwrap() + marker.len();
+    let end = start + html[start..].find("</script>").unwrap();
+    let payload = &html[start..end];
+    for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+        assert!(!payload.contains(raw));
+    }
+    let site: Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(site["pages"][0]["description"], hostile);
 }
