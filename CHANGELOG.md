@@ -12,6 +12,12 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+### Added
+
+- Historical tbls snapshots of atm-core's fresh SQLite schema at seven
+  releases, with a reproducible backfill script and provenance.
+
+
 ## [0.4.0] — 2026-12-20
 
 ### Changed (breaking)
