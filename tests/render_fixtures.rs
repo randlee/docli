@@ -4,6 +4,8 @@
 
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 
 use std::fs;
 use std::path::PathBuf;
@@ -197,24 +199,25 @@ fn contract_fixtures_match_renderer_bytes() {
             "{id} changed JSON values"
         );
     }
-    // Only the embedded JSON escapes may change from the 0.4.0 byte lock.
-    let mut expected = baseline;
-    for id in ["docli-data", "docli-search"] {
-        let opening = format!("<script id=\"{id}\" type=\"application/json\">");
-        let start = expected.find(&opening).unwrap() + opening.len();
-        let end = start + expected[start..].find("</script>").unwrap();
-        let payload = expected[start..end]
-            .replace("<\\/", "</")
-            .replace('<', "\\u003c")
-            .replace('>', "\\u003e")
-            .replace('&', "\\u0026")
-            .replace('\u{2028}', "\\u2028")
-            .replace('\u{2029}', "\\u2029");
-        expected.replace_range(start..end, &payload);
-    }
-    assert_eq!(
-        html, expected,
-        "only embedded JSON escaping may differ from the 0.4.0 golden"
-    );
+    strict_json::assert_legacy_page(&html, &baseline);
     assert_eq!(markdown, read_fixture("manual.md"));
+}
+
+#[test]
+fn search_json_escapes_hostile_terms_without_changing_their_values() {
+    let hostile = "</script><!--&\u{2028}\u{2029}";
+    let model: CliModel = serde_json::from_value(serde_json::json!({
+        "name": "demo", "options": [{"name": hostile}]
+    }))
+    .unwrap();
+    let html = docli::render::html::render(&model);
+    let marker = "<script id=\"docli-search\" type=\"application/json\">";
+    let start = html.find(marker).expect("search script") + marker.len();
+    let end = start + html[start..].find("</script>").expect("search closing tag");
+    let payload = &html[start..end];
+    for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+        assert!(!payload.contains(raw), "search JSON contains {raw:?}");
+    }
+    let entries: Vec<docli::SearchEntry> = serde_json::from_str(payload).unwrap();
+    assert!(entries[0].terms.iter().any(|term| term == hostile));
 }

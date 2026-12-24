@@ -1,6 +1,8 @@
 #![cfg(feature = "render")]
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
@@ -283,33 +285,7 @@ fn single_input_matches_track_a_except_identifier_layout() {
             std::str::from_utf8(&actual).unwrap(),
             pack != "cli-doc",
         );
-        let mut expected = String::from_utf8(track_a).unwrap();
-        for id in ["docli-data", "docli-search"] {
-            let marker = format!("<script id=\"{id}\" type=\"application/json\">");
-            let start = expected.find(&marker).expect("baseline JSON script") + marker.len();
-            let end = start + expected[start..].find("</script>").unwrap();
-            let value: Value = serde_json::from_str(&expected[start..end]).unwrap();
-            let rendered_start =
-                normalized.find(&marker).expect("generated JSON script") + marker.len();
-            let rendered_end =
-                rendered_start + normalized[rendered_start..].find("</script>").unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&normalized[rendered_start..rendered_end]).unwrap(),
-                value
-            );
-            let payload = expected[start..end]
-                .replace("<\\/", "</")
-                .replace('<', "\\u003c")
-                .replace('>', "\\u003e")
-                .replace('&', "\\u0026")
-                .replace('\u{2028}', "\\u2028")
-                .replace('\u{2029}', "\\u2029");
-            expected.replace_range(start..end, &payload);
-        }
-        assert_eq!(
-            normalized, expected,
-            "unexpected single-input change for {pack}"
-        );
+        strict_json::assert_legacy_page(&normalized, std::str::from_utf8(&track_a).unwrap());
     }
 }
 

@@ -27,7 +27,7 @@ Verify Phase F independently, prepare 0.5.0 and integrate to `develop`. Publicat
 
 - T has independent, revision-specific evidence; the release commit and phase-end PR are CI-green.
 - Every Phase F requirement id is closed by a cited test.
-- The semver and public-api reports match the CHANGELOG (expected breaks: `GenerateRequest` fields, `CatalogError` → `InputError`).
+- The semver and public-api reports match the CHANGELOG (expected breaks: `GenerateRequest` fields, `CatalogError` → `InputError`, `render::error_catalog::render_pages` returning `Result`).
 - Version, CHANGELOG and statuses agree.
 
 ## Required Validation
