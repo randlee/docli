@@ -110,6 +110,23 @@ function nav(q=""){q=q.trim().toLowerCase();const cur=location.hash;let h="";
   for(const r of D.removed){const href=`#/gone/${encodeURIComponent(r.name)}`;h+=`<a href="${href}" class="gone" ${cur===href?"aria-current=true":""}><span>${esc(r.name)}</span></a>`}}
  document.getElementById("tree").innerHTML=h}
 
+function erd(){const R=D.relations.filter(r=>T[r.table]&&T[r.parent_table]&&r.table!==r.parent_table);
+ const linked=new Set();R.forEach(r=>{linked.add(r.table);linked.add(r.parent_table)});
+ if(!linked.size)return "";
+ const rank={};const names=[...linked].sort();names.forEach(n=>rank[n]=0);
+ for(let i=0;i<names.length;i++)for(const r of R)if(rank[r.table]<rank[r.parent_table]+1)rank[r.table]=rank[r.parent_table]+1;
+ const cols={};names.forEach(n=>(cols[rank[n]]=cols[rank[n]]||[]).push(n));
+ const W=190,H=30,GX=70,GY=14,pos={};let maxRows=0;
+ Object.keys(cols).sort((a,b)=>a-b).forEach(k=>{cols[k].forEach((n,i)=>pos[n]={x:10+k*(W+GX),y:10+i*(H+GY)});maxRows=Math.max(maxRows,cols[k].length)});
+ const nc=Object.keys(cols).length,w=20+nc*W+(nc-1)*GX,h=20+maxRows*(H+GY)-GY;
+ let e="",b="";const seen=new Set();
+ for(const r of R){const k=r.parent_table+">"+r.table;if(seen.has(k))continue;seen.add(k);const a=pos[r.parent_table],c=pos[r.table];
+  const x1=a.x+W,y1=a.y+H/2,x2=c.x,y2=c.y+H/2,mx=(x1+x2)/2;
+  e+=`<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2-6} ${y2}" fill=none stroke="var(--muted)" stroke-width=1.2 marker-end="url(#ah)"><title>${esc(r.table)} (${esc(r.columns.join(", "))}) → ${esc(r.parent_table)}</title></path>`}
+ for(const n of names){const p=pos[n];b+=`<a href="#/t/${encodeURIComponent(n)}"><rect x=${p.x} y=${p.y} width=${W} height=${H} rx=5 fill="var(--bg)" stroke="var(--accent)"/><text x=${p.x+W/2} y=${p.y+H/2+4} text-anchor=middle font-size=12 fill="var(--fg)" font-family="ui-monospace,monospace">${esc(n.length>26?n.slice(0,25)+"…":n)}</text></a>`}
+ return `<h2 class=sec>Relationships</h2><div class=card style="overflow:auto"><svg viewBox="0 0 ${w} ${h}" width=${w} height=${h} role=img aria-label="Table relationship diagram"><defs><marker id=ah viewBox="0 0 8 8" refX=7 refY=4 markerWidth=7 markerHeight=7 orient=auto><path d="M0 0L8 4L0 8z" fill="var(--muted)"/></marker></defs>${e}${b}</svg>
+ <p class=faint style="font-size:.85rem;margin:.5rem 0 0">Arrows point from the referenced table to the table holding the foreign key.</p></div>`}
+
 function overview(){const tot=D.releases.reduce((a,r)=>{for(const k in r.summary)a[k]=(a[k]||0)+r.summary[k];return a},{});
  let h=`<h1 class=title>mail</h1><p class=sub>SQLite database · ${D.tables.length} tables · ${D.tags.length} documented releases (${D.tags[0]} – ${latestTag})</p>
  <div class=stats><div class=card><b>${D.tables.length}</b><span>tables in ${latestTag}</span></div>
@@ -119,7 +136,7 @@ function overview(){const tot=D.releases.reduce((a,r)=>{for(const k in r.summary
  <h2 class=sec>Tables</h2><div class="card flush"><table><thead><tr><th>Table</th><th>Primary key</th><th style="width:6rem">Columns</th><th style="width:9rem">Last changed</th></tr></thead><tbody>`;
  for(const t of D.tables){const pk=(t.constraints||[]).find(c=>c.type==="PRIMARY KEY");const lc=lastChanged(t.name);
   h+=`<tr><td>${tableLink(t.name)}${t.comment?`<div class="muted" style="font-size:.85rem">${esc(t.comment)}</div>`:""}</td><td>${pk?pk.columns.map(c=>`<span class=chip>${esc(c)}</span>`).join(""):'<span class=faint>—</span>'}</td><td class=num>${t.columns.length}</td><td>${lc?relLink(lc):'<span class=faint>—</span>'}</td></tr>`}
- h+=`</tbody></table></div><h2 class=sec>Release history</h2><div class="card flush"><ul class=tl>`;
+ h+=`</tbody></table></div>`+erd()+`<h2 class=sec>Release history</h2><div class="card flush"><ul class=tl>`;
  for(const r of [...D.releases].reverse()){const s=r.summary,n=s.breaking+s.unknown+s.compatible;
   h+=`<li><div>${relLink(r.tag)}</div><div>${n?`${s.breaking?pill("breaking")+` ${s.breaking} `:""}${s.unknown?pill("unknown")+` ${s.unknown} `:""}${s.compatible?pill("compatible")+` ${s.compatible}`:""}`:'<span class=muted>No schema changes</span>'} <span class=faint>vs ${r.prev}</span></div></li>`}
  return h+`</ul></div>`}

@@ -32,7 +32,13 @@ approved. It was generated from fixtures/schema/atm-core and real
    breaking/review/compatible dots) and Removed tables. The current page is
    marked with `aria-current`. Every page is reachable from the tree.
 3. **Overview.** It shows summary stats and a table list with the primary key
-   and the release that last changed each table.
+   and the release that last changed each table. It also has a relationship
+   block diagram: a static, deterministic inline SVG laid out by foreign-key
+   depth. Each block is a table name that links to its page, and each arrow
+   runs from the referenced table to the table holding the key. Tables with no
+   relationships are left out, and if there are no relationships the whole
+   section is omitted. The diagram is tested for determinism, escaping and the
+   width sweep.
 4. **Table page.** It has:
    - a lifecycle pill (since / re-created in);
    - a columns grid with PK/FK/UQ tags and nullability;
