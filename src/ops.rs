@@ -558,6 +558,7 @@ fn load_schema_inputs(
         ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
     })?;
     for (database, engine, path) in inputs {
+        let file = schema_input_file(req.schema_dir.as_deref(), &path);
         let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
         db_reserved.extend(["index", "changes"]);
         let flag_input = req.schema_dir.is_none();
@@ -565,32 +566,29 @@ fn load_schema_inputs(
             if flag_input {
                 ErrorBody::usage(format!("invalid --schema database name: {e}"))
             } else {
-                ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e)
+                ErrorBody::committed_input_invalid(&file, "", &e)
             }
         })?;
         let eng = SafeName::parse(&engine, crate::search::RESERVED_NAMES).map_err(|e| {
             if flag_input {
                 ErrorBody::usage(format!("invalid --schema engine name: {e}"))
             } else {
-                ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e)
+                ErrorBody::committed_input_invalid(&file, "", &e)
             }
         })?;
-        let text = fs::read_to_string(&path).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
-        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
+        let text = fs::read_to_string(&path)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
         if let Err(e) = validator.validate(&value) {
             return Err(ErrorBody::committed_input_invalid(
-                &path.display().to_string(),
+                &file,
                 &e.instance_path().to_string(),
                 &e.to_string(),
             ));
         }
-        let snap = parse_snapshot(&text, &db, &eng).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), &e.key, &e.detail)
-        })?;
+        let snap = parse_snapshot(&text, &db, &eng)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, &e.key, &e.detail))?;
         grouped.entry(database).or_default().push(snap);
     }
     let membership = if let Some(path) = &req.schema_membership {
@@ -699,6 +697,13 @@ pub fn diff_schema_dirs(
     } else {
         Envelope::success(report)
     }
+}
+
+fn schema_input_file(root: Option<&Path>, path: &Path) -> String {
+    let path = root
+        .and_then(|root| path.strip_prefix(root).ok())
+        .unwrap_or(path);
+    path.display().to_string().replace('\\', "/")
 }
 
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
