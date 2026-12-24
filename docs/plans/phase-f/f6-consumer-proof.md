@@ -1,7 +1,7 @@
 ---
 id: f.6
 title: Consumer proof and UX review
-status: planned
+status: ready-for-qa
 branch: feature/phase-f-f6-consumer-proof
 worktree: ../docli-worktrees/feature/phase-f-f6-consumer-proof
 target: integrate/phase-f
@@ -34,3 +34,16 @@ Prove the feature on both real consumers and get the operator's UX review.
 ## Required Validation
 
 The README gates, the f.5 Required Validation commands, and the width sweep over both renders.
+
+## UX Review Disposition
+
+The operator reviewed both renders on 2026-12-24. The data is correct, but the
+pages are confusing: history is mixed into names and comments, and navigation
+is weak. Defer the schema-page redesign to a new sprint, f.6b, before f.7;
+mock the redesign first. No rendering changes belong in f.6. This disposition
+is recorded in PR #127.
+
+The sc-runtime render and widgets detail page were sent to pyr@run in ATM
+message `01MAK2AD1V5P6C9FF4JGE4WVG6`, with questions about presentation,
+snapshot, and membership representation. ATM confirmed delivery but reported
+that the receiver wake hook was blocked; feedback remains pending.
