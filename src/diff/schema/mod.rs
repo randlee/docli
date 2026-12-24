@@ -1092,6 +1092,29 @@ mod tests {
             assert_eq!(report.changes[0].op(), op);
         }
 
+        for (old, new, expected_added, expected_removed) in
+            [(&check_a, &check_cd, 2, 1), (&check_cd, &check_a, 1, 2)]
+        {
+            let report = diff_schema(old, new, "old", "new");
+            assert_eq!(report.changes.len(), 3);
+            assert_eq!(
+                report
+                    .changes
+                    .iter()
+                    .filter(|change| change.rule_id() == "SCHEMA.CONSTRAINT.ADDED")
+                    .count(),
+                expected_added
+            );
+            assert_eq!(
+                report
+                    .changes
+                    .iter()
+                    .filter(|change| change.rule_id() == "SCHEMA.CONSTRAINT.REMOVED")
+                    .count(),
+                expected_removed
+            );
+        }
+
         let edited = diff_schema(&check_a, &check_b, "old", "new");
         assert_eq!(edited.changes.len(), 1);
         assert_eq!(edited.changes[0].rule_id(), "SCHEMA.CONSTRAINT.MODIFIED");
@@ -1100,6 +1123,47 @@ mod tests {
         assert_eq!(edited.changes[0].after(), Some(&json!("CHECK (b > 0)")));
         assert_eq!(edited.changes[0].compatibility(), Compatibility::Unknown);
         assert_eq!(edited.summary.unknown, 1);
+        assert!(edited.changes[0]
+            .path()
+            .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+
+        for name in ["-", ""] {
+            let old = checks_named(name, &["CHECK (a > 0)"]);
+            let new = checks_named(name, &["CHECK (b > 0)"]);
+            let report = diff_schema(&old, &new, "old", "new");
+            assert_eq!(report.changes.len(), 1);
+            assert!(report.changes[0]
+                .path()
+                .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+        }
+
+        let unique_constraints = |name: &str, def: &str| {
+            set(vec![table(
+                vec![],
+                vec![constraint(name, "UNIQUE", Some(def), &["x"])],
+                vec![],
+                vec![],
+                json!({}),
+            )])
+        };
+        let unique_edit = diff_schema(
+            &unique_constraints("", "UNIQUE (a)"),
+            &unique_constraints("", "UNIQUE (b)"),
+            "old",
+            "new",
+        );
+        assert_eq!(unique_edit.changes.len(), 1);
+        assert_eq!(
+            unique_edit.changes[0].rule_id(),
+            "SCHEMA.CONSTRAINT.MODIFIED"
+        );
+        assert_eq!(
+            unique_edit.changes[0].compatibility(),
+            Compatibility::Unknown
+        );
+        assert!(unique_edit.changes[0]
+            .path()
+            .ends_with(&["unique".to_owned(), "-".to_owned()]));
 
         let ambiguous_two_to_two = diff_schema(&check_ab, &check_cd, "old", "new");
         assert_eq!(ambiguous_two_to_two.changes.len(), 4);
