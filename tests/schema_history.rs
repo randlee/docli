@@ -20,10 +20,15 @@ fn table(name: &str, ty: &str) -> Value {
     json!({"name":name,"type":"table","columns":[{"name":"id","type":ty,"nullable":false}]})
 }
 fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let mut first_node = table("node", "int");
+    first_node["columns"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"legacy", "type":"int", "nullable":true}));
     (
         state(
             &root.join("one"),
-            json!([table("node", "int"), table("retired", "int")]),
+            json!([first_node, table("retired", "int"), table("gone", "int")]),
         ),
         state(&root.join("two"), json!([table("node", "text")])),
         state(
@@ -81,6 +86,9 @@ fn three_versions_match_diff_reports_and_show_readdition() {
     ]);
     assert_eq!(result["ok"], true, "{result}");
     let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    assert!(index.contains("Removed tables"));
+    assert!(index.contains("db.gone"));
+    assert!(index.contains("removed in v2"));
     let data = embedded(&index);
     for (n, (old, new)) in [(&one, &two), (&two, &three)].iter().enumerate() {
         let report = command(&[
@@ -97,17 +105,58 @@ fn three_versions_match_diff_reports_and_show_readdition() {
         assert_eq!(actual["changes"], report["data"]["changes"]);
         assert_eq!(actual["summary"], report["data"]["summary"]);
         let html = fs::read_to_string(out.join(format!("schema/changes/v{}.html", n + 2))).unwrap();
+        assert!(html.find("<h2>Breaking</h2>").unwrap() < html.find("<h2>Unknown</h2>").unwrap());
+        assert!(html.find("<h2>Unknown</h2>").unwrap() < html.find("<h2>Compatible</h2>").unwrap());
+        assert!(html.contains("href=\"../db/node.html\""));
+        for (heading, field) in [
+            ("Breaking", "breaking"),
+            ("Unknown", "unknown"),
+            ("Compatible", "compatible"),
+        ] {
+            let section = html
+                .split(&format!("<section><h2>{heading}</h2><ul>"))
+                .nth(1)
+                .unwrap()
+                .split("</ul></section>")
+                .next()
+                .unwrap();
+            assert_eq!(
+                section.matches("<li>").count() as u64,
+                actual["summary"][field].as_u64().unwrap()
+            );
+        }
         for change in actual["changes"].as_array().unwrap() {
             assert!(html.contains(change["rule"].as_str().unwrap()));
         }
     }
     let changes_index = fs::read_to_string(out.join("schema/changes/index.html")).unwrap();
     assert!(changes_index.find(">v3</a>").unwrap() < changes_index.find(">v2</a>").unwrap());
+    for entry in data["history"].as_array().unwrap() {
+        let summary = &entry["report"]["summary"];
+        let counts = format!(
+            "<td>{}</td><td>{}</td><td>{}</td>",
+            summary["breaking"], summary["unknown"], summary["compatible"]
+        );
+        assert!(changes_index.contains(&counts), "{counts}");
+    }
     let retired = fs::read_to_string(out.join("schema/db/retired.html")).unwrap();
     assert!(retired.contains("removed in v2"));
     assert!(retired.contains("added in v3"));
     let node = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
     assert!(node.contains("changed in v3"));
+    let id_cell = node
+        .split("<code>id</code>")
+        .nth(1)
+        .unwrap()
+        .split("</td>")
+        .next()
+        .unwrap();
+    assert!(id_cell.contains("changed in v3"));
+    assert!(node.contains("Removed columns"));
+    assert!(node.contains("legacy"));
+    assert!(node.contains("removed in v2"));
+    let removed_change = fs::read_to_string(out.join("schema/changes/v2.html")).unwrap();
+    assert!(!removed_change.contains("../db/gone.html"));
     assert!(out.join("schema/changes/v2.html").exists());
     assert!(out.join("schema/changes/v3.html").exists());
 }
@@ -164,4 +213,298 @@ fn invalid_labels_and_slug_collisions_fail_before_writes() {
     ]);
     assert_eq!(result["error"]["code"], "DOCLI.USAGE");
     assert!(!out.exists());
+}
+
+fn files(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(base: &Path, dir: &Path, result: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_dir() {
+                walk(base, &p, result);
+            } else {
+                result.insert(
+                    p.strip_prefix(base).unwrap().to_owned(),
+                    fs::read(&p).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(root, root, &mut out);
+    out
+}
+#[test]
+fn history_bytes_are_deterministic_across_absolute_roots() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let mut outputs = Vec::new();
+    for temp in [&a, &b] {
+        let (one, two, three) = fixture(temp.path());
+        let out = temp.path().join("out");
+        let h1 = format!("v1={}", one.display());
+        let h2 = format!("v2={}", two.display());
+        for _ in 0..2 {
+            let response = command(&[
+                "generate",
+                "--schema-history",
+                &h1,
+                "--schema-history",
+                &h2,
+                "--schema-dir",
+                three.to_str().unwrap(),
+                "--schema-label",
+                "v3",
+                "--html",
+                out.to_str().unwrap(),
+                "--json",
+            ]);
+            assert_eq!(response["ok"], true, "{response}");
+            let generated = files(&out);
+            for bytes in generated.values() {
+                assert!(!String::from_utf8_lossy(bytes).contains(temp.path().to_str().unwrap()));
+            }
+            outputs.push(generated);
+        }
+    }
+    assert!(outputs.windows(2).all(|pair| pair[0] == pair[1]));
+}
+#[test]
+fn history_escapes_hostile_values_in_changes_and_tombstones() {
+    let temp = tempfile::tempdir().unwrap();
+    let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
+    let mut before = table("node", "int");
+    before["columns"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":hostile,"type":"int","nullable":true}));
+    before["comment"] = hostile.into();
+    let mut after = table("node", "int");
+    after["comment"] = format!("changed {hostile}").into();
+    let old = state(
+        &temp.path().join("old"),
+        json!([before, table(hostile, "int")]),
+    );
+    let new = state(&temp.path().join("new"), json!([after]));
+    let out = temp.path().join("out");
+    let h = format!("v1={}", old.display());
+    let result = command(&[
+        "generate",
+        "--schema-history",
+        &h,
+        "--schema-dir",
+        new.to_str().unwrap(),
+        "--schema-label",
+        "v2",
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(result["ok"], true, "{result}");
+    for (path, bytes) in files(&out) {
+        let html = String::from_utf8(bytes).unwrap();
+        assert_eq!(html.matches("</script").count(), 2, "{}", path.display());
+        assert!(!html.contains(hostile));
+        assert!(!html.contains("<img onerror"));
+    }
+    let changes = fs::read_to_string(out.join("schema/changes/v2.html")).unwrap();
+    assert!(changes.contains("&lt;/script&gt;"));
+    assert!(changes.contains("Before:") && changes.contains("After:"));
+    let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    assert!(index.contains("Removed tables") && index.contains("&lt;/script&gt;"));
+    let node = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
+    assert!(node.contains("Removed columns") && node.contains("&lt;/script&gt;"));
+}
+#[test]
+fn real_atm_core_history_reports_match_every_pair() {
+    let temp = tempfile::tempdir().unwrap();
+    let out = temp.path().join("out");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/schema/atm-core");
+    let tags = [
+        "v1.2.0", "v1.2.2", "v1.4.2", "v1.5.0", "v1.6.0", "v1.7.0", "v1.7.2",
+    ];
+    let mut args: Vec<String> = vec!["generate".into()];
+    for tag in &tags[..6] {
+        args.extend([
+            "--schema-history".into(),
+            format!("{}={}", tag, root.join(tag).display()),
+        ]);
+    }
+    args.extend([
+        "--schema-dir".into(),
+        root.join(tags[6]).display().to_string(),
+        "--schema-label".into(),
+        tags[6].into(),
+        "--html".into(),
+        out.display().to_string(),
+        "--json".into(),
+    ]);
+    let result = command(&args.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(result["ok"], true, "{result}");
+    let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    let data = embedded(&index);
+    assert_eq!(data["history"].as_array().unwrap().len(), 6);
+    let changes_index = fs::read_to_string(out.join("schema/changes/index.html")).unwrap();
+    for (i, pair) in tags.windows(2).enumerate() {
+        let old = root.join(pair[0]);
+        let new = root.join(pair[1]);
+        let diff = command(&[
+            "diff",
+            "--kind",
+            "schema",
+            "--old",
+            old.to_str().unwrap(),
+            "--new",
+            new.to_str().unwrap(),
+            "--json",
+        ]);
+        let report = &data["history"][i]["report"];
+        assert_eq!(report["summary"], diff["data"]["summary"]);
+        assert_eq!(report["changes"], diff["data"]["changes"]);
+        let label = pair[1].replace('.', "-");
+        let page = fs::read_to_string(out.join(format!("schema/changes/{label}.html"))).unwrap();
+        for change in report["changes"].as_array().unwrap() {
+            assert!(page.contains(change["rule"].as_str().unwrap()));
+        }
+        assert!(changes_index.contains(&format!("{label}.html")));
+    }
+}
+
+#[test]
+fn removed_qualified_table_does_not_link_to_an_unrelated_current_table() {
+    let temp = tempfile::tempdir().unwrap();
+    let old = state(
+        &temp.path().join("old"),
+        json!([table("public.foo", "int"), table("other.foo", "int")]),
+    );
+    let new = state(&temp.path().join("new"), json!([table("foo", "int")]));
+    let out = temp.path().join("out");
+    let h = format!("v1={}", old.display());
+    let response = command(&[
+        "generate",
+        "--schema-history",
+        &h,
+        "--schema-dir",
+        new.to_str().unwrap(),
+        "--schema-label",
+        "v2",
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(response["ok"], true, "{response}");
+    let html = fs::read_to_string(out.join("schema/changes/v2.html")).unwrap();
+    for name in ["public.foo", "other.foo"] {
+        let item = html
+            .split("<li>")
+            .find(|item| item.contains(name))
+            .unwrap()
+            .split("</li>")
+            .next()
+            .unwrap();
+        assert!(!item.contains("<a href="), "{item}");
+    }
+}
+
+#[test]
+fn table_removed_from_one_engine_keeps_its_removal_badge() {
+    let temp = tempfile::tempdir().unwrap();
+    let old = state(&temp.path().join("old"), json!([table("node", "int")]));
+    let new = state(&temp.path().join("new"), json!([table("node", "int")]));
+    fs::write(
+        old.join("db/postgres.tbls.json"),
+        serde_json::to_vec(&json!({"tables":[table("node","int")]})).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        new.join("db/postgres.tbls.json"),
+        serde_json::to_vec(&json!({"tables":[]})).unwrap(),
+    )
+    .unwrap();
+    let out = temp.path().join("out");
+    let h = format!("v1={}", old.display());
+    let response = command(&[
+        "generate",
+        "--schema-history",
+        &h,
+        "--schema-dir",
+        new.to_str().unwrap(),
+        "--schema-label",
+        "v2",
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(response["ok"], true, "{response}");
+    let html = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
+    assert!(html.contains("removed in v2"));
+    assert!(html.contains("not present in postgres"));
+}
+
+#[test]
+fn incomplete_or_malformed_history_options_are_usage_errors() {
+    let temp = tempfile::tempdir().unwrap();
+    let (one, _, three) = fixture(temp.path());
+    let out = temp.path().join("out");
+    let history = format!("v1={}", one.display());
+    let cases: Vec<Vec<&str>> = vec![
+        vec![
+            "generate",
+            "--schema-history",
+            "broken",
+            "--schema-dir",
+            three.to_str().unwrap(),
+            "--schema-label",
+            "v2",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-history",
+            &history,
+            "--schema-dir",
+            three.to_str().unwrap(),
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-dir",
+            three.to_str().unwrap(),
+            "--schema-label",
+            "v2",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-history",
+            "v1=",
+            "--schema-dir",
+            three.to_str().unwrap(),
+            "--schema-label",
+            "v2",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+        vec![
+            "generate",
+            "--schema-history",
+            &history,
+            "--schema-label",
+            "v2",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+    ];
+    for args in cases {
+        let response = command(&args);
+        assert_eq!(response["error"]["code"], "DOCLI.USAGE", "{response}");
+        assert!(!out.exists());
+    }
 }

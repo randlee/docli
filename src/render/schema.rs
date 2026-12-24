@@ -202,7 +202,12 @@ pub(crate) fn render_pages_with_history(
             } else {
                 "all engines"
             };
-            write!(index, "<tr data-search=\"{}\"><td><a href=\"{}\">{}</a></td><td>{}</td><td>{engines}</td><td>{membership}</td><td>{}</td></tr>", esc(&search), esc(&links[db.name.as_str()][&name]), esc(&name), first.columns.len(), text(first.comment.as_deref())).unwrap();
+            let badge = badges
+                .tables
+                .get(&(db.name.as_str().to_owned(), name.clone()))
+                .map(|events| render_badges(events, "changes/"))
+                .unwrap_or_default();
+            write!(index, "<tr data-search=\"{}\"><td><a href=\"{}\">{}</a>{badge}</td><td>{}</td><td>{engines}</td><td>{membership}</td><td>{}</td></tr>", esc(&search), esc(&links[db.name.as_str()][&name]), esc(&name), first.columns.len(), text(first.comment.as_deref())).unwrap();
         }
         index.push_str("</tbody></table></section>");
     }
@@ -239,7 +244,8 @@ pub(crate) fn render_pages_with_history(
                 .tables
                 .get(&(db.name.as_str().to_owned(), name.clone()))
             {
-                body.push_str(&render_badges(events, "../changes/"));
+                let at = body.find("<div data-tabs>").expect("tab container");
+                body.insert_str(at, &render_badges(events, "../changes/"));
             }
             for (idx, engine) in db.engines.iter().enumerate() {
                 if table_for(db, engine, &name).is_some() {
@@ -282,7 +288,7 @@ pub(crate) fn render_pages_with_history(
         }
     }
     if !history.is_empty() {
-        pages.extend(render_history_pages(set, history, &links, &data));
+        pages.extend(render_history_pages(set, versions, history, &links, &data));
     }
     let counts = SchemaCounts {
         databases: set.databases.len(),
@@ -352,6 +358,31 @@ fn render_table(
         write!(body, "<tr data-search=\"{}\"><td><code>{}</code>{badge}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", esc(&format!("{} {}", column.name, column.comment.as_deref().unwrap_or("")).to_lowercase()), esc(&column.name), esc(&column.kind), column.nullable.map(|v|v.to_string()).unwrap_or_else(||"unknown".into()), value_text(column.default.as_ref()), markers.into_iter().collect::<Vec<_>>().join(", "), text(column.comment.as_deref())).unwrap();
     }
     body.push_str("</tbody></table>");
+    let logical_table = table_key(db, engine, &table.name);
+    let removed_columns: Vec<_> = badges
+        .columns
+        .iter()
+        .filter(|((database, table_name, engine_name, column), events)| {
+            database == db.name.as_str()
+                && table_name == logical_table
+                && engine_name == engine.engine.as_str()
+                && !table.columns.iter().any(|c| c.name == *column)
+                && events.iter().any(|(kind, _)| *kind == "removed")
+        })
+        .collect();
+    if !removed_columns.is_empty() {
+        body.push_str("<h3>Removed columns</h3><ul>");
+        for ((_, _, _, column), events) in removed_columns {
+            write!(
+                body,
+                "<li>{}{}</li>",
+                esc(column),
+                render_badges(events, "../changes/")
+            )
+            .unwrap();
+        }
+        body.push_str("</ul>");
+    }
     for (label, entries) in [
         (
             "Indexes",
@@ -491,6 +522,9 @@ fn logical_change_table(set: &SchemaSet, path: &[String]) -> Option<TableKey> {
     }
     let db = set.databases.iter().find(|d| d.name.as_str() == path[1])?;
     let engine = db.engines.iter().find(|e| e.engine.as_str() == path[3])?;
+    if !engine.tbls.tables.iter().any(|table| table.name == path[5]) {
+        return None;
+    }
     Some((path[1].clone(), table_key(db, engine, &path[5]).to_owned()))
 }
 impl HistoryBadges {
@@ -550,7 +584,27 @@ impl HistoryBadges {
                     continue;
                 };
                 if old_tables.contains(&key) && new_tables.contains(&key) {
-                    changed_tables.insert(key.clone());
+                    if path.len() == 6 {
+                        use crate::diff::report::ChangeOp;
+                        let event = match change.op() {
+                            ChangeOp::Added => Some("added"),
+                            ChangeOp::Removed => Some("removed"),
+                            _ => None,
+                        };
+                        if let Some(kind) = event {
+                            let events = out.tables.entry(key.clone()).or_default();
+                            if !events
+                                .iter()
+                                .any(|(event, label)| *event == kind && *label == entry.label)
+                            {
+                                events.push((kind, entry.label.clone()));
+                            }
+                        } else {
+                            changed_tables.insert(key.clone());
+                        }
+                    } else {
+                        changed_tables.insert(key.clone());
+                    }
                 }
                 if path.len() >= 8 && path[6] == "columns" {
                     let col = (
@@ -595,6 +649,7 @@ fn render_badges(events: &Events, prefix: &str) -> String {
 }
 fn render_history_pages(
     set: &SchemaSet,
+    versions: &[(String, SchemaSet)],
     history: &[HistoryEntry],
     links: &BTreeMap<String, BTreeMap<String, String>>,
     data: &str,
@@ -620,7 +675,7 @@ fn render_history_pages(
         html: page("Schema changes", &index, data),
         kind: "schema-changes-index",
     }];
-    for entry in history {
+    for (number, entry) in history.iter().enumerate() {
         let mut body = format!(
             "<p><a href=\"index.html\">All changes</a></p><p>{} → {}</p>",
             esc(&entry.report.old),
@@ -641,6 +696,8 @@ fn render_history_pages(
                 let path = change.path();
                 let title = esc(&path.join(" / "));
                 let href = logical_change_table(set, path)
+                    .or_else(|| logical_change_table(&versions[number + 1].1, path))
+                    .or_else(|| logical_change_table(&versions[number].1, path))
                     .and_then(|(db, table)| links.get(&db).and_then(|files| files.get(&table)));
                 let target = href
                     .map(|href| format!("<a href=\"../{}\">{}</a>", esc(href), title))
@@ -670,6 +727,41 @@ fn render_history_pages(
 mod tests {
     use super::*;
     use crate::schema_snapshot::{SafeName, TblsSchema};
+
+    #[test]
+    fn history_escapes_unvalidated_labels_and_database_names() {
+        // Public label and database validation rejects these values; this tests the renderer boundary.
+        let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
+        let raw = serde_json::json!({"tables":[{"name":hostile,"type":"table","columns":[]}]});
+        let db = |tbls| DatabaseSchema {
+            name: SafeName::unchecked_for_renderer_test(hostile),
+            engines: vec![EngineSnapshot {
+                engine: SafeName::unchecked_for_renderer_test("sqlite"),
+                source: "logical".into(),
+                tbls,
+            }],
+            membership: None,
+        };
+        let old = SchemaSet {
+            databases: vec![db(serde_json::from_value(raw).unwrap())],
+        };
+        let new = SchemaSet {
+            databases: vec![db(TblsSchema::new())],
+        };
+        let label = format!("{hostile}-new");
+        let history = [HistoryEntry {
+            label: label.clone(),
+            report: crate::diff::diff_schema(&old, &new, hostile, &label),
+        }];
+        let versions = [(hostile.to_owned(), old), (label.clone(), new.clone())];
+        let (pages, _) = render_pages_with_history(&new, &versions, &history)
+            .unwrap_or_else(|_| panic!("render failed"));
+        assert!(pages.iter().any(|p| p.html.contains("Removed tables")));
+        for page in pages {
+            assert_eq!(page.html.matches("</script").count(), 2);
+            assert!(!page.html.contains(hostile));
+        }
+    }
 
     #[test]
     fn renderer_escapes_unvalidated_internal_inputs() {

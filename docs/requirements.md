@@ -218,6 +218,15 @@ These rules apply to every language implementation.
 - `REQ-DOCLI-SCHEMA-005` (f.2b): each schema page embeds the serialized
   SchemaSet and its logical href mapping without absolute input paths. Adding
   schema inputs does not alter CLI pages' embedded data.
+- `REQ-DOCLI-SCHEMA-006` (f.4): ordered `--schema-history LABEL=DIR`
+  snapshots and `--schema-label LABEL` for the current `--schema-dir` produce
+  history pages, table and column badges, and removed-table tombstones. Labels
+  are unique safe names with unique slugs; membership applies only to the
+  current state. Schema page data contains labelled f.3 reports.
+- `REQ-DOCLI-SCHEMA-007` (f.4): consecutive schema comparisons are grouped
+  Breaking, Unknown, Compatible, with rule id, path, before and after values,
+  and links to current tables where present. The history index lists versions
+  newest first with counts from those reports.
 - `REQ-DOCLI-SCHEMA-008` (f.2a; schema-page proof f.2b): all
   snapshot-derived text is escaped in its HTML context, and JSON embedded in
   every generated HTML script escapes `<`, `>`, `&`, U+2028 and U+2029 while
@@ -522,7 +531,7 @@ local file renderer introduces no external service requiring a simulator.
 - `REQ-DOCLI-SCHEMA-002` (closes f.1): Inputs are validated against the vendored tbls v1.97.0 JSON Schema; unknown properties remain allowed. Database/engine names are 1–64 ASCII letters, digits, dot, underscore or hyphen; first and last characters are alphanumeric, `..` is forbidden, Windows device names are reserved case-insensitively, database names additionally reserve `index` and `changes`, and names are unique case-insensitively. Tables are unique per snapshot and relation targets must exist. Invalid explicit flag names return `DOCLI.USAGE`; invalid directory names and snapshot shape errors return `DOCLI.INPUT_INVALID` with `{cause,file,key,detail}`, where `file` is a forward-slash logical path relative to `--schema-dir`, `key` is a JSON Pointer, and `cause` preserves the 0.4.0 detail field. Validation completes before writes.
 - `REQ-DOCLI-SCHEMA-003` (closes f.1): `--schema-membership <FILE>` is TOML with `shared = [table, ...]`, applied to each database. Every shared table exists in every engine snapshot; a bare membership name matches either an exact tbls table name or one unique schema-qualified name ending in `.<name>` (multiple matches are invalid); missing membership is `DOCLI.INPUT_INVALID` with file/key/detail. Engine-only tables remain valid.
 
-Schema input alone does not read stdin or write a CLI page. With no schema flags, existing output is unchanged. Schema inputs and `--schema-dir` are mutually exclusive. Directory entries other than `*.tbls.json` are ignored and listed in the response's `ignored` field.
+Schema input alone does not read stdin or write a CLI page; it renders schema reference pages. With no schema flags, existing output is unchanged. Schema inputs and `--schema-dir` are mutually exclusive. Directory entries other than `*.tbls.json` are ignored and listed in the response's `ignored` field.
 
 ## Phase F schema comparison
 
