@@ -119,10 +119,7 @@ fn malformed_schema_and_relation_rejections_report_details_and_write_nothing() {
         assert!(!result.ok, "{fixture}");
         let err = result.error.unwrap();
         assert_eq!(err.code.as_str(), "DOCLI.INPUT_INVALID");
-        assert!(err.details["file"]
-            .as_str()
-            .unwrap()
-            .ends_with("synthetic/sqlite.tbls.json"));
+        assert_eq!(err.details["file"], "synthetic/sqlite.tbls.json");
         assert_eq!(err.details["key"], key);
         assert!(
             err.details["detail"].as_str().unwrap().contains(detail),
