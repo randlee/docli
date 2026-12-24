@@ -1,7 +1,7 @@
 ---
 id: f.2a
 title: Shared page building blocks
-status: planned
+status: complete
 branch: feature/phase-f-f2a-shared-blocks
 worktree: ../docli-worktrees/feature/phase-f-f2a-shared-blocks
 target: integrate/phase-f

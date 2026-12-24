@@ -1080,7 +1080,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         outputs.push(report);
     }
-    let error_pages = render::error_catalog::render_pages(&error_catalog);
+    let error_pages = render::error_catalog::render_pages(&error_catalog)
+        .map_err(|error| ErrorBody::internal(error.to_string()))?;
     for page in error_pages {
         let path = html_dir.join("errors").join(&page.filename);
         if let Err(error) = write_file(&path, page.html.as_bytes()) {

@@ -18,12 +18,26 @@ Release and channel checklists for maintainers are in
   rule-classified changes and optional breaking/unknown compatibility gates.
 - Schema snapshot validation from tbls JSON through `--schema-dir` and repeatable
   `--schema`, with optional shared-table membership parity checks.
+- Historical tbls snapshots of atm-core's fresh SQLite schema at seven
+  releases, with a reproducible backfill script and provenance.
 
 ### Changed (breaking)
 
 - Rust library callers constructing `GenerateRequest` must initialize its schema
   input fields. `CatalogError` is replaced by the shared public `InputError`
   file/key/detail type; committed input failures use that details shape.
+
+- `render::error_catalog::render_pages` returns a `Result` so callers can
+  handle embedded JSON serialization errors.
+- Error codes whose slug is a reserved Windows device name now receive a
+  numeric suffix (for example, `CON` renders as `con-2.html`).
+
+### Changed
+
+- Embedded JSON in generated CLI and error pages escapes HTML-sensitive and
+  JavaScript line-separator characters while preserving the JSON values.
+  Custom template packs receive these strict serialized strings in
+  `model_json`, `search_json`, and `site_json`.
 
 ## [0.4.0] — 2026-12-20
 

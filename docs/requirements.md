@@ -211,6 +211,11 @@ These rules apply to every language implementation.
   and previews them with `--template` and `--theme`. Those docs use Phase B
   requirement and sprint ids only.
 
+- `REQ-DOCLI-SCHEMA-008` (f.2a; schema-page proof f.2b): all
+  snapshot-derived text is escaped in its HTML context, and JSON embedded in
+  every generated HTML script escapes `<`, `>`, `&`, U+2028 and U+2029 while
+  preserving the original JSON value. Serialization failures are reported.
+
 ## 7. Markdown Output
 
 - `REQ-DOCLI-MD-001`: a flat Markdown reference with one section per command,
