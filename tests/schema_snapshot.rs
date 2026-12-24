@@ -98,7 +98,15 @@ fn unknown_fields_at_every_tbls_level_survive_value_round_trip() {
 
 #[test]
 fn malformed_schema_and_relation_rejections_report_details_and_write_nothing() {
-    for fixture in ["missing-required", "unknown-relation", "duplicate-table"] {
+    for (fixture, key, detail) in [
+        ("missing-required", "/tables/0/indexes/0", "columns"),
+        (
+            "unknown-relation",
+            "/relations/0",
+            "relation references unknown table",
+        ),
+        ("duplicate-table", "/tables", "duplicate table"),
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("schema");
         fs::create_dir_all(dir.join("synthetic")).unwrap();
@@ -107,20 +115,85 @@ fn malformed_schema_and_relation_rejections_report_details_and_write_nothing() {
             dir.join("synthetic/sqlite.tbls.json"),
         )
         .unwrap();
-        let result = run(temp.path().join("out").as_path(), dir, None);
+        let result = run(temp.path().join("out").as_path(), dir.clone(), None);
         assert!(!result.ok, "{fixture}");
         let err = result.error.unwrap();
         assert_eq!(err.code.as_str(), "DOCLI.INPUT_INVALID");
-        assert!(err.details.get("file").is_some());
-        assert!(err.details.get("key").is_some());
-        assert!(err.details.get("detail").is_some());
+        assert!(err.details["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("synthetic/sqlite.tbls.json"));
+        assert_eq!(err.details["key"], key);
+        assert!(
+            err.details["detail"].as_str().unwrap().contains(detail),
+            "{fixture}: {}",
+            err.details["detail"]
+        );
+        assert_eq!(err.details["cause"], err.details["detail"]);
         assert!(!temp.path().join("out").exists());
     }
 }
 
 #[test]
+fn empty_schema_directory_is_input_invalid_without_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema");
+    fs::create_dir(&dir).unwrap();
+    let result = run(temp.path().join("out").as_path(), dir, None);
+    assert!(!result.ok);
+    assert_eq!(
+        result.error.as_ref().unwrap().code.as_str(),
+        "DOCLI.INPUT_INVALID"
+    );
+    assert_eq!(
+        result.error.unwrap().details["detail"],
+        "no tbls JSON snapshots found"
+    );
+    assert!(!temp.path().join("out").exists());
+}
+
+#[test]
+fn conflicting_schema_sources_and_membership_without_schema_are_usage_errors() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut req = request(
+        temp.path().join("out").as_path(),
+        copy_widgets(temp.path()),
+        None,
+    );
+    req.schema_files.push((
+        "demo".into(),
+        "sqlite".into(),
+        fixtures().join("synthetic/sqlite.tbls.json"),
+    ));
+    let conflict = generate(req.clone());
+    assert!(!conflict.ok);
+    assert_eq!(conflict.error.unwrap().code.as_str(), "DOCLI.USAGE");
+
+    req.schema_dir = None;
+    req.schema_files.clear();
+    req.schema_membership = Some(temp.path().join("membership.toml"));
+    let membership = generate(req);
+    assert!(!membership.ok);
+    assert_eq!(membership.error.unwrap().code.as_str(), "DOCLI.USAGE");
+    assert!(!temp.path().join("out").exists());
+}
+
+#[test]
+fn malformed_schema_flag_spec_is_usage_error() {
+    use std::process::{Command, Stdio};
+    let output = Command::new(env!("CARGO_BIN_EXE_docli"))
+        .args(["generate", "--schema", "malformed", "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(envelope["error"]["code"], "DOCLI.USAGE");
+}
+
+#[test]
 fn schema_directory_name_rules_are_checked_before_writes() {
-    for name in ["changes", "Changes", "con", "a."] {
+    for name in ["changes", "Changes", "con", "a..b"] {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("schema").join(name);
         fs::create_dir_all(&dir).unwrap();
@@ -138,6 +211,26 @@ fn schema_directory_name_rules_are_checked_before_writes() {
         assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.INPUT_INVALID");
         assert!(!temp.path().join("out").exists());
     }
+}
+
+#[test]
+fn hostile_engine_directory_name_is_rejected_before_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = temp.path().join("schema/demo");
+    fs::create_dir_all(&db).unwrap();
+    fs::copy(
+        fixtures().join("synthetic/sqlite.tbls.json"),
+        db.join("a..b.tbls.json"),
+    )
+    .unwrap();
+    let result = run(
+        temp.path().join("out").as_path(),
+        temp.path().join("schema"),
+        None,
+    );
+    assert!(!result.ok);
+    assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.INPUT_INVALID");
+    assert!(!temp.path().join("out").exists());
 }
 
 #[test]
@@ -172,7 +265,7 @@ fn unsafe_explicit_schema_names_are_usage_errors() {
         None,
     );
     req.schema_dir = None;
-    for database in ["../x", "a/b"] {
+    for database in ["../x", "a/b", "a."] {
         req.schema_files = vec![(
             database.into(),
             "sqlite".into(),
@@ -183,6 +276,57 @@ fn unsafe_explicit_schema_names_are_usage_errors() {
         assert_eq!(result.error.unwrap().code.as_str(), "DOCLI.USAGE");
         assert!(!temp.path().join("out").exists());
     }
+}
+
+#[test]
+fn exact_membership_name_wins_over_qualified_match_and_engine_only_tables_are_allowed() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema/demo");
+    fs::create_dir_all(&dir).unwrap();
+    let snapshot = serde_json::json!({"name":"demo","tables":[
+        {"name":"widgets","type":"table","columns":[]},
+        {"name":"public.widgets","type":"table","columns":[]},
+        {"name":"engine_only","type":"table","columns":[]}
+    ]});
+    fs::write(
+        dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&snapshot).unwrap(),
+    )
+    .unwrap();
+    let membership = temp.path().join("membership.toml");
+    fs::write(&membership, "shared = [\"widgets\"]\n").unwrap();
+    let result = run(
+        temp.path().join("out").as_path(),
+        temp.path().join("schema"),
+        Some(membership),
+    );
+    assert!(result.ok, "{:?}", result.error);
+    assert!(!temp.path().join("out").exists());
+}
+
+#[test]
+fn unique_qualified_membership_match_is_allowed_with_engine_only_tables() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("schema/demo");
+    fs::create_dir_all(&dir).unwrap();
+    let snapshot = serde_json::json!({"name":"demo","tables":[
+        {"name":"public.widgets","type":"table","columns":[]},
+        {"name":"engine_only","type":"table","columns":[]}
+    ]});
+    fs::write(
+        dir.join("sqlite.tbls.json"),
+        serde_json::to_vec(&snapshot).unwrap(),
+    )
+    .unwrap();
+    let membership = temp.path().join("membership.toml");
+    fs::write(&membership, "shared = [\"widgets\"]\n").unwrap();
+    let result = run(
+        temp.path().join("out").as_path(),
+        temp.path().join("schema"),
+        Some(membership),
+    );
+    assert!(result.ok, "{:?}", result.error);
+    assert!(!temp.path().join("out").exists());
 }
 
 #[test]

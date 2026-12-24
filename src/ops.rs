@@ -548,6 +548,15 @@ fn load_schema_inputs(
         ));
     }
     let mut grouped = BTreeMap::<String, Vec<crate::schema_snapshot::EngineSnapshot>>::new();
+    let schema: serde_json::Value = serde_json::from_str(include_str!(
+        "../spec/tbls.schema.json_schema.json"
+    ))
+    .map_err(|e| {
+        ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
+    })?;
+    let validator = jsonschema::validator_for(&schema).map_err(|e| {
+        ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
+    })?;
     for (database, engine, path) in inputs {
         let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
         db_reserved.extend(["index", "changes"]);
@@ -571,23 +580,6 @@ fn load_schema_inputs(
         })?;
         let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
             ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
-        let schema: serde_json::Value = serde_json::from_str(include_str!(
-            "../spec/tbls.schema.json_schema.json"
-        ))
-        .map_err(|e| {
-            ErrorBody::committed_input_invalid(
-                "spec/tbls.schema.json_schema.json",
-                "",
-                &e.to_string(),
-            )
-        })?;
-        let validator = jsonschema::validator_for(&schema).map_err(|e| {
-            ErrorBody::committed_input_invalid(
-                "spec/tbls.schema.json_schema.json",
-                "",
-                &e.to_string(),
-            )
         })?;
         if let Err(e) = validator.validate(&value) {
             return Err(ErrorBody::committed_input_invalid(
@@ -2275,6 +2267,50 @@ mod tests {
     use crate::contract::ErrorCode;
     use crate::schema::CliModel;
     use crate::templates::EMBEDDED_PACK_RECOVERY;
+
+    #[test]
+    fn schema_set_serialization_is_independent_of_absolute_input_root() {
+        fn request(root: PathBuf) -> GenerateRequest {
+            GenerateRequest {
+                inputs: vec![],
+                html_dir: None,
+                html_file: None,
+                up_href: None,
+                up_label: None,
+                no_up_link: false,
+                preview: true,
+                template: None,
+                theme: None,
+                markdown: None,
+                index_name: None,
+                index_title: None,
+                no_index: false,
+                cross_links: false,
+                error_catalogs: vec![],
+                error_overlays: vec![],
+                error_catalog_dir: None,
+                schema_dir: Some(root),
+                schema_files: vec![],
+                schema_membership: None,
+                strict_links: false,
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/schema/synthetic/sqlite.tbls.json");
+        let roots = [temp.path().join("first"), temp.path().join("second")];
+        for root in &roots {
+            std::fs::create_dir_all(root.join("synthetic")).unwrap();
+            std::fs::copy(&source, root.join("synthetic/sqlite.tbls.json")).unwrap();
+        }
+        let (first, _) = load_schema_inputs(&request(roots[0].clone())).unwrap();
+        let (second, _) = load_schema_inputs(&request(roots[1].clone())).unwrap();
+        let first_json = serde_json::to_string(&first).unwrap();
+        let second_json = serde_json::to_string(&second).unwrap();
+        assert_eq!(first_json, second_json);
+        assert!(!first_json.contains(roots[0].to_str().unwrap()));
+        assert!(!first_json.contains(roots[1].to_str().unwrap()));
+    }
 
     #[test]
     fn output_identity_distinguishes_existing_parents_and_missing_depths() {

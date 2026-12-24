@@ -128,7 +128,7 @@ macro_rules! declare_error_codes {
 
 declare_error_codes! {
     Usage, "DOCLI.USAGE", "unknown command or invalid flags", Validation, EXIT_VALIDATION;
-    InputInvalid, "DOCLI.INPUT_INVALID", "model JSON is missing, empty, or invalid", Validation, EXIT_VALIDATION;
+    InputInvalid, "DOCLI.INPUT_INVALID", "model JSON or committed catalog, overlay, or schema input is missing, empty, or invalid", Validation, EXIT_VALIDATION;
     InputNotFound, "DOCLI.INPUT_NOT_FOUND", "the --input path does not exist", NotFound, EXIT_NOT_FOUND;
     OutputNotFound, "DOCLI.OUTPUT_NOT_FOUND", "a requested output artifact does not exist", NotFound, EXIT_NOT_FOUND;
     Io, "DOCLI.IO", "reading or writing a file or external dependency failed", Dependency, EXIT_DEPENDENCY;
@@ -273,7 +273,7 @@ impl ErrorBody {
             kind: ErrorKind::Validation,
             code: ErrorCode::InputInvalid,
             message: "committed input is invalid".to_owned(),
-            details: serde_json::json!({"file": file, "key": key, "detail": detail}),
+            details: serde_json::json!({"cause": detail, "file": file, "key": key, "detail": detail}),
             suggested_action: format!(
                 "Fix {file}{}: {detail}",
                 if key.is_empty() {

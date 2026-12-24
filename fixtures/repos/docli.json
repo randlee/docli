@@ -602,7 +602,7 @@
       },
       {
         "code": "DOCLI.INPUT_INVALID",
-        "meaning": "model JSON is missing, empty, or invalid",
+        "meaning": "model JSON or committed catalog, overlay, or schema input is missing, empty, or invalid",
         "exit_code": 2
       },
       {
