@@ -224,7 +224,7 @@ The sc-runtime template is a working example: its store membership tests open
 the migrated SQLite, Postgres, and MySQL stores and compare their live schemas
 with the membership file. `just tbls-install` installs the pinned tbls binary,
 and `just schema-check` runs those tests in check mode. See the [SQLite test](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/crates/store-sqlite/tests/membership.rs)
-and [`schema-check` task](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/justfile) at sc-runtime develop `e81aac9`.
+and [`schema-check` task](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/Justfile) at sc-runtime develop `e81aac9`.
 
 Render committed snapshots with `--schema-dir`, or pass individual files with
 `--schema <database>/<engine>=<FILE>`. Add `--schema-membership` when the
