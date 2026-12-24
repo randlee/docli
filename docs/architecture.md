@@ -67,6 +67,7 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
 | [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Planned (e.5–e.7) |
 | [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Planned (e.7–e.9b) |
 | [ADR-010](#adr-010--documentation-inputs-are-committed-snapshots) | Documentation inputs are committed snapshots | Planned (f.1) |
+| [ADR-012](#adr-012--generated-reference-subtrees-share-building-blocks) | Shared reference-page building blocks | Accepted (f.2a) |
 
 ### ADR-010 — Documentation inputs are committed snapshots
 
@@ -356,6 +357,18 @@ field order and original model fields. The detail panel reads only
 on library-built models so no duplicate key is emitted. `html::render` uses a
 default `RenderContext` and emits null resolved hrefs, intentionally differing
 from the `ops` path with resolution.
+
+### ADR-012 — Generated reference subtrees share building blocks
+
+**Status:** Accepted (f.2a).
+
+CLI pages and generated reference subtrees share the page slug and collision
+allocator, HTML escaping, and the fallible JSON-in-script serializer. The latter
+escapes `<`, `>`, `&`, U+2028 and U+2029 without changing JSON values.
+Reference pages share base styling in `render/reference_style.rs`, with
+subtree-specific additions. The error subtree reserves its index and Windows
+device names and retains its 0.4.0 filename fallback. Operations own writes;
+renderers return content and report serialization failures.
 
 ## Architectural rules (`arch-qa`)
 

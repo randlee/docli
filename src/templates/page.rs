@@ -28,14 +28,15 @@ pub(crate) fn docli_escape(value: String) -> Value {
     Value::from_safe_string(escape_html(&value))
 }
 
-/// Serializes `value` for an inline JSON script tag.
-///
-/// This cannot fail for a valid [`CliModel`]: serde writes plain JSON values,
-/// and the `</` escape is a [`String`] replacement.
-pub(crate) fn embed_json(value: &impl serde::Serialize) -> String {
-    serde_json::to_string(value)
-        .expect("serialize embedded JSON")
-        .replace("</", "<\\/")
+/// Serializes JSON safely for embedding in an HTML script element.
+pub(crate) fn embed_json(value: &impl serde::Serialize) -> Result<String, serde_json::Error> {
+    let json = serde_json::to_string(value)?;
+    Ok(json
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029"))
 }
 
 pub(crate) fn render_tree(model: &CliModel) -> String {
@@ -95,4 +96,35 @@ fn render_node(
     }
     out.push_str("</li>");
     names.pop();
+}
+
+#[cfg(test)]
+mod json_embedding_tests {
+    use super::embed_json;
+    use serde::ser::{Error, Serializer};
+
+    #[test]
+    fn scripts_escape_html_and_javascript_line_separators_losslessly() {
+        let input = "<>&\u{2028}\u{2029}</script><!--";
+        let encoded = embed_json(&input).unwrap();
+        assert_eq!(
+            encoded,
+            r#""\u003c\u003e\u0026\u2028\u2029\u003c/script\u003e\u003c!--""#
+        );
+        assert_eq!(serde_json::from_str::<String>(&encoded).unwrap(), input);
+    }
+
+    #[test]
+    fn serialization_errors_are_returned() {
+        struct Fails;
+        impl serde::Serialize for Fails {
+            fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(S::Error::custom("controlled failure"))
+            }
+        }
+        assert!(embed_json(&Fails)
+            .unwrap_err()
+            .to_string()
+            .contains("controlled failure"));
+    }
 }

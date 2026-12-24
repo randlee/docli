@@ -5,3 +5,5 @@
 pub mod error_catalog;
 pub mod html;
 pub mod markdown;
+
+pub(crate) mod reference_style;

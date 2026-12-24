@@ -30,9 +30,9 @@
 //! Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-mod page;
+pub(crate) mod page;
 
-pub(crate) fn embed_json(value: &impl serde::Serialize) -> String {
+pub(crate) fn embed_json(value: &impl serde::Serialize) -> Result<String, serde_json::Error> {
     page::embed_json(value)
 }
 
@@ -945,12 +945,13 @@ pub fn render_index_pack(
         .map_err(|e| RenderError::from_pack(pack, e.to_string()))?;
     let pages: Vec<_> = entries.iter().map(|e| serde_json::json!({"name":e.name,"file":e.file,"version":e.version,"description":e.description})).collect();
     let data = serde_json::json!({"index": index, "pages": pages});
+    let site_json = embed_json(&data).map_err(|e| RenderError::from_pack(pack, e.to_string()))?;
     pack.env
         .get_template("index.html.j2")
         .and_then(|t| {
             t.render(context! {
                 site => context! { title => title, index => index, pages => Serde(entries) },
-                site_json => Value::from_safe_string(page::embed_json(&data)),
+                site_json => Value::from_safe_string(site_json),
                 style => Value::from_safe_string(style), theme => Serde(theme.as_ref()),
             })
         })
@@ -987,14 +988,21 @@ pub fn render_pack(
 
     let version = model.version.clone().unwrap_or_default();
     let generator = format!("docli {}", env!("CARGO_PKG_VERSION"));
+    let model_json = embed_json(&project_model(model, context))
+        .map_err(|e| RenderError::from_pack(pack, e.to_string()))?;
+    let search_json = embed_json(&crate::search::search_index_with_reserved(
+        model,
+        context.anchor_ids,
+    ))
+    .map_err(|e| RenderError::from_pack(pack, e.to_string()))?;
     // page.html.j2 is HTML-escaped. Prebuilt markup, CSS, JS, and JSON are
     // already in their final form.
     env.get_template("page.html.j2")
         .map_err(|err| RenderError::from_pack(pack, err.to_string()))?
         .render(context! {
             model => Serde(model),
-            model_json => Value::from_safe_string(page::embed_json(&project_model(model, context))),
-            search_json => Value::from_safe_string(page::embed_json(&crate::search::search_index_with_reserved(model, context.anchor_ids))),
+            model_json => Value::from_safe_string(model_json),
+            search_json => Value::from_safe_string(search_json),
             theme => Serde(theme.as_ref()),
             title => model.name.as_str(),
             generator => generator,

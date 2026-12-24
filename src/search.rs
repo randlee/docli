@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::schema::CliModel;
 
-/// Reserved generated-page slugs. Shared with schema database validation.
+/// Windows device names reserved in generated paths and schema names.
+#[cfg_attr(not(feature = "render"), allow(dead_code))]
 pub(crate) const RESERVED_NAMES: &[&str] = &[
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
@@ -133,6 +134,17 @@ pub fn matching_anchors(index: &[SearchEntry], query: &str) -> BTreeSet<String> 
         }
     }
     hits
+}
+
+#[cfg(feature = "render")]
+pub(crate) fn reference_name(value: &str, prefix: &str, used: &mut BTreeSet<String>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut name = slug(value);
+    if name.is_empty() {
+        name = format!("{prefix}-{:x}", Sha256::digest(value.as_bytes()))[..prefix.len() + 9]
+            .to_owned();
+    }
+    unique_anchor(&name, used)
 }
 
 /// DOM ids owned by bundled pack templates and their app scripts.

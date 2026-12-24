@@ -381,6 +381,19 @@ fn real_sc_compose_catalogs_render_end_to_end() {
         .filter(|path| path.file_name().unwrap() != "index.html")
         .collect::<Vec<_>>();
     assert_eq!(detail_pages.len(), 146);
+    let mut actual_names: Vec<_> = fs::read_dir(&error_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    actual_names.sort();
+    let expected_names: Vec<_> =
+        include_str!("fixtures/error-catalog/sc-compose-0.4.0-filenames.txt")
+            .lines()
+            .collect();
+    assert_eq!(
+        actual_names, expected_names,
+        "0.4.0 sc-compose error filenames must remain stable"
+    );
     for page in detail_pages {
         let html = fs::read_to_string(page).unwrap();
         assert!(!html.contains("id=\"docli-data\""));
@@ -481,7 +494,8 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
     assert!(dir.join("a-b.html").exists() && dir.join("a-b-2.html").exists());
     let pages = docli::render::error_catalog::render_pages(
         &error_catalog::load(&[path], &[], None).unwrap(),
-    );
+    )
+    .unwrap();
     let names: Vec<_> = pages
         .iter()
         .map(|p| p.filename.clone())
@@ -500,7 +514,8 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
             None,
         )
         .unwrap(),
-    );
+    )
+    .unwrap();
     let reverse_names: Vec<_> = reverse
         .iter()
         .map(|p| p.filename.clone())
