@@ -28,7 +28,7 @@ Hard requirements (`REQ-DOCLI-*`) and QA baselines:
 
 Every `DOCLI.*` error code is integration-tested in
 [`tests/error_contract.rs`](tests/error_contract.rs)
-(`REQ-DOCLI-CLI-008`–`010`): one `--json` envelope on stdout, non-empty
+(`REQ-DOCLI-CLI-008`–`010`, including the f.3 schema diff gate): one `--json` envelope on stdout, non-empty
 `message` and `suggested_action`, and matching human stderr when not using
 `--json`. Run that gate with `cargo test --test error_contract`.
 
@@ -248,6 +248,64 @@ against the exact CLI names in the current input set; missing targets remain
 plain text and are reported as described above. An item may set `label`; by
 default HTML and Markdown use its command path or URL. `resolved_href` is a
 render-only field embedded in `#docli-data`, not valid input model data.
+
+## Comparing schema versions
+
+Compare two schema snapshot directories without rendering a CLI page:
+
+```sh
+docli diff --kind schema --old schema-before --new schema-after --json
+```
+
+The JSON result uses the standard version `"1"` envelope. `data.changes` is
+sorted by path, attribute, operation, and rule id. `--fail-on breaking` exits
+with `DOCLI.DIFF_GATE_FAILED` when any breaking change is present;
+`--fail-on unknown` fails on breaking or unknown changes. Without a gate, the
+command succeeds and reports the complete diff.
+
+Named constraints match by name. Unnamed constraints (`-` or an empty name)
+match by trimmed, uppercased type (underscores become spaces) and trimmed
+definition counts, preserving internal definition whitespace and case. Adding
+or removing duplicate constraints is reported once per extra occurrence.
+Changing an unnamed definition is reported as a removal and an addition.
+Snapshot validation errors name files relative to an opened schema directory.
+If the directory itself cannot be opened, `details.file` preserves the path
+supplied to the command. Constraint changes without a classified rule are reported as
+`SCHEMA.OTHER` with unknown compatibility.
+
+Compatibility comes from these schema rules:
+
+| Rule ID | Compatibility |
+| --- | --- |
+| `SCHEMA.DATABASE.ADDED` | `compatible` |
+| `SCHEMA.DATABASE.REMOVED` | `breaking` |
+| `SCHEMA.ENGINE.ADDED` | `compatible` |
+| `SCHEMA.ENGINE.REMOVED` | `breaking` |
+| `SCHEMA.TABLE.ADDED` | `compatible` |
+| `SCHEMA.TABLE.REMOVED` | `breaking` |
+| `SCHEMA.TABLE.TYPE_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.ADDED_NULLABLE` | `compatible` |
+| `SCHEMA.COLUMN.ADDED_DEFAULTED` | `compatible` |
+| `SCHEMA.COLUMN.ADDED_REQUIRED` | `breaking` |
+| `SCHEMA.COLUMN.REMOVED` | `breaking` |
+| `SCHEMA.COLUMN.NULLABLE_RELAXED` | `compatible` |
+| `SCHEMA.COLUMN.NULLABLE_TIGHTENED` | `breaking` |
+| `SCHEMA.COLUMN.TYPE_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.DEFAULT_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.COMMENT_CHANGED` | `compatible` |
+| `SCHEMA.TABLE.COMMENT_CHANGED` | `compatible` |
+| `SCHEMA.INDEX.ADDED` | `compatible` |
+| `SCHEMA.INDEX.REMOVED` | `compatible` |
+| `SCHEMA.INDEX.MODIFIED` | `compatible` |
+| `SCHEMA.UNIQUE.ADDED` | `breaking` |
+| `SCHEMA.UNIQUE.REMOVED` | `compatible` |
+| `SCHEMA.CONSTRAINT.ADDED` | `breaking` |
+| `SCHEMA.CONSTRAINT.REMOVED` | `compatible` |
+| `SCHEMA.CONSTRAINT.MODIFIED` | `unknown` |
+| `SCHEMA.TRIGGER.ADDED` | `unknown` |
+| `SCHEMA.TRIGGER.REMOVED` | `unknown` |
+| `SCHEMA.TRIGGER.MODIFIED` | `unknown` |
+| `SCHEMA.OTHER` | `unknown` |
 
 ## HTML templates
 

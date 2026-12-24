@@ -23,6 +23,95 @@
   "arguments": [],
   "subcommands": [
     {
+      "name": "diff",
+      "version": null,
+      "description": "Compare committed schema snapshot directories",
+      "long_description": "",
+      "epilogue": "",
+      "usage": "Usage: docli diff [OPTIONS] --kind <KIND> --old <DIR> --new <DIR>",
+      "options": [
+        {
+          "name": "fail_on",
+          "long": "--fail-on",
+          "short": null,
+          "help": "Fail on incompatible or unknown changes",
+          "long_help": "",
+          "value_name": "FAIL_ON",
+          "required": false,
+          "default_value": null,
+          "choices": [
+            "breaking",
+            "unknown"
+          ],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "json",
+          "long": "--json",
+          "short": null,
+          "help": "Print only the version `\"1\"` envelope on stdout",
+          "long_help": "",
+          "value_name": null,
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 0,
+          "max_values": 0
+        },
+        {
+          "name": "kind",
+          "long": "--kind",
+          "short": null,
+          "help": "Diff kind supported by this version",
+          "long_help": "",
+          "value_name": "KIND",
+          "required": true,
+          "default_value": null,
+          "choices": [
+            "schema"
+          ],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "new",
+          "long": "--new",
+          "short": null,
+          "help": "Newer schema snapshot directory",
+          "long_help": "",
+          "value_name": "DIR",
+          "required": true,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "old",
+          "long": "--old",
+          "short": null,
+          "help": "Older schema snapshot directory",
+          "long_help": "",
+          "value_name": "DIR",
+          "required": true,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        }
+      ],
+      "arguments": [],
+      "subcommands": [],
+      "sections": {
+        "environment": [],
+        "exit_codes": [],
+        "error_codes": []
+      },
+      "see_also": [],
+      "error_catalog": []
+    },
+    {
       "name": "generate",
       "version": null,
       "description": "Render a neutral CLI model (JSON) to HTML and optional Markdown",
@@ -629,6 +718,11 @@
         "code": "DOCLI.TEMPLATE_NOT_FOUND",
         "meaning": "the requested template pack is not installed",
         "exit_code": 3
+      },
+      {
+        "code": "DOCLI.DIFF_GATE_FAILED",
+        "meaning": "schema diff failed the requested compatibility gate",
+        "exit_code": 2
       },
       {
         "code": "DOCLI.INTERNAL",

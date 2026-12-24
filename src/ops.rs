@@ -644,6 +644,64 @@ fn load_schema_inputs(
     Ok((set, ignored))
 }
 
+/// Load two committed schema directories and compare them without exposing filesystem paths.
+pub fn diff_schema_dirs(
+    old_dir: &Path,
+    new_dir: &Path,
+    fail_on: Option<&str>,
+) -> Envelope<crate::diff::report::DiffReport> {
+    let load = |dir: &Path| {
+        load_schema_inputs(&GenerateRequest {
+            inputs: Vec::new(),
+            html_dir: None,
+            html_file: None,
+            up_href: None,
+            up_label: None,
+            no_up_link: false,
+            preview: false,
+            template: None,
+            theme: None,
+            markdown: None,
+            index_name: None,
+            index_title: None,
+            no_index: false,
+            cross_links: false,
+            error_catalogs: Vec::new(),
+            error_overlays: Vec::new(),
+            error_catalog_dir: None,
+            schema_dir: Some(dir.to_path_buf()),
+            schema_files: Vec::new(),
+            schema_membership: None,
+            strict_links: false,
+        })
+        .map(|(set, _)| set)
+    };
+    let old = match load(old_dir) {
+        Ok(set) => set,
+        Err(error) => return Envelope::failure(error),
+    };
+    let new = match load(new_dir) {
+        Ok(set) => set,
+        Err(error) => return Envelope::failure(error),
+    };
+    let report = crate::diff::diff_schema(&old, &new, "old", "new");
+    let failed = match fail_on {
+        None => false,
+        Some("breaking") => report.summary.breaking > 0,
+        Some("unknown") => report.summary.breaking + report.summary.unknown > 0,
+        Some(value) => {
+            return Envelope::failure(ErrorBody::usage(format!(
+                "unknown --fail-on value {value:?}"
+            )))
+        }
+    };
+    if failed {
+        Envelope::failure(ErrorBody::diff_gate_failed(&report))
+    } else {
+        Envelope::success(report)
+    }
+}
+
 fn schema_input_file(root: Option<&Path>, path: &Path) -> String {
     let path = root
         .and_then(|root| path.strip_prefix(root).ok())

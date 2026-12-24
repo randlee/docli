@@ -134,6 +134,7 @@ declare_error_codes! {
     Io, "DOCLI.IO", "reading or writing a file or external dependency failed", Dependency, EXIT_DEPENDENCY;
     TemplateInvalid, "DOCLI.TEMPLATE_INVALID", "a template pack manifest or template is invalid", Validation, EXIT_VALIDATION;
     TemplateNotFound, "DOCLI.TEMPLATE_NOT_FOUND", "the requested template pack is not installed", NotFound, EXIT_NOT_FOUND;
+    DiffGateFailed, "DOCLI.DIFF_GATE_FAILED", "schema diff failed the requested compatibility gate", Validation, EXIT_VALIDATION;
     Internal, "DOCLI.INTERNAL", "an unexpected internal failure occurred", Internal, EXIT_INTERNAL;
 }
 
@@ -476,6 +477,20 @@ impl ErrorBody {
             details: serde_json::json!({ "cause": cause.into() }),
             suggested_action: suggested_action.into(),
             docs: None,
+        }
+    }
+
+    /// A schema diff report failed the requested compatibility threshold.
+    pub fn diff_gate_failed(report: &crate::diff::report::DiffReport) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::DiffGateFailed,
+            message: "schema diff failed the requested compatibility gate".to_owned(),
+            details: serde_json::json!({"summary": report.summary, "report": report}),
+            suggested_action:
+                "Review the breaking or unknown schema changes before accepting this version"
+                    .to_owned(),
+            docs: Some(REQUIREMENTS_DOCS.to_owned()),
         }
     }
 }
