@@ -211,6 +211,13 @@ These rules apply to every language implementation.
   and previews them with `--template` and `--theme`. Those docs use Phase B
   requirement and sprint ids only.
 
+- `REQ-DOCLI-SCHEMA-004` (f.2b): schema generation writes an offline index
+  and per-table pages with engine-specific details, relations, search and
+  JavaScript-free stacked engine sections. Outputs include sizes and hashes;
+  the envelope reports database, table and engine counts.
+- `REQ-DOCLI-SCHEMA-005` (f.2b): each schema page embeds the serialized
+  SchemaSet and its logical href mapping without absolute input paths. Adding
+  schema inputs does not alter CLI pages' embedded data.
 - `REQ-DOCLI-SCHEMA-008` (f.2a; schema-page proof f.2b): all
   snapshot-derived text is escaped in its HTML context, and JSON embedded in
   every generated HTML script escapes `<`, `>`, `&`, U+2028 and U+2029 while
