@@ -393,6 +393,11 @@ from source and is not published to NuGet.
 
 A Go adapter is not implemented; any adapter that emits the JSON above works.
 
+Historical atm-core SQLite schema fixtures are documented in
+[`fixtures/schema/atm-core/SOURCE.md`](fixtures/schema/atm-core/SOURCE.md).
+The backfill script runs the tagged atm-core constructors and pinned tbls; it
+requires a local atm-core checkout and does not connect to a live database.
+
 ## Output
 
 Embedded JSON in generated pages uses HTML-safe escapes while retaining the

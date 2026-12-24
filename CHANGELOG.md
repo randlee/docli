@@ -12,6 +12,11 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+### Added
+
+- Historical tbls snapshots of atm-core's fresh SQLite schema at seven
+  releases, with a reproducible backfill script and provenance.
+
 ### Changed (breaking)
 
 - `render::error_catalog::render_pages` returns a `Result` so callers can
