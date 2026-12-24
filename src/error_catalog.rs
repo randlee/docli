@@ -7,32 +7,23 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::input_error::InputError;
 use crate::schema::{ErrorCodePlaceholder, ErrorCodeSpec};
 
 const CATALOG_SCHEMA: &str = include_str!("../tests/fixtures/error-catalog/catalog-1.schema.json");
-
-/// An invalid or unreadable error catalog or overlay.
-#[derive(Debug)]
-#[non_exhaustive]
-pub struct CatalogError {
-    message: String,
-}
-
-impl std::fmt::Display for CatalogError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for CatalogError {}
 
 /// Load, validate, and merge catalog and overlay paths.
 pub fn load(
     catalogs: &[PathBuf],
     overlays: &[PathBuf],
     directory: Option<&Path>,
-) -> Result<Vec<ErrorCodeSpec>, CatalogError> {
-    load_inner(catalogs, overlays, directory).map_err(|message| CatalogError { message })
+) -> Result<Vec<ErrorCodeSpec>, InputError> {
+    load_inner(catalogs, overlays, directory).map_err(|message| {
+        let (file, detail) = message
+            .split_once(": ")
+            .unwrap_or(("error catalog", message.as_str()));
+        InputError::new(file, "", detail)
+    })
 }
 
 fn load_inner(

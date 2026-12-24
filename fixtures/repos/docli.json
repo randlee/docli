@@ -226,6 +226,45 @@
           "max_values": 0
         },
         {
+          "name": "schema",
+          "long": "--schema",
+          "short": null,
+          "help": "Explicit schema input: <database>/<engine>=<FILE> (repeatable)",
+          "long_help": "",
+          "value_name": "DATABASE/ENGINE=FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "schema_dir",
+          "long": "--schema-dir",
+          "short": null,
+          "help": "Directory containing <database>/<engine>.tbls.json snapshots",
+          "long_help": "",
+          "value_name": "DIR",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
+          "name": "schema_membership",
+          "long": "--schema-membership",
+          "short": null,
+          "help": "Optional membership TOML applied to every database",
+          "long_help": "",
+          "value_name": "FILE",
+          "required": false,
+          "default_value": null,
+          "choices": [],
+          "min_values": 1,
+          "max_values": 1
+        },
+        {
           "name": "strict_links",
           "long": "--strict-links",
           "short": null,

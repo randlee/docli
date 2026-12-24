@@ -12,6 +12,17 @@ Release and channel checklists for maintainers are in
 
 ## [Unreleased]
 
+### Added
+
+- Schema snapshot validation from tbls JSON through `--schema-dir` and repeatable
+  `--schema`, with optional shared-table membership parity checks.
+
+### Changed (breaking)
+
+- Rust library callers constructing `GenerateRequest` must initialize its schema
+  input fields. `CatalogError` is replaced by the shared public `InputError`
+  file/key/detail type; committed input failures use that details shape.
+
 ## [0.4.0] — 2026-12-20
 
 ### Changed (breaking)

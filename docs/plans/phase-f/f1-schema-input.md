@@ -1,7 +1,7 @@
 ---
 id: f.1
 title: Schema snapshot loading and validation
-status: planned
+status: complete
 branch: feature/phase-f-f1-schema-input
 worktree: ../docli-worktrees/feature/phase-f-f1-schema-input
 target: integrate/phase-f

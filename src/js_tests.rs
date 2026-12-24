@@ -223,6 +223,9 @@ fn javascript_see_also_panel() {
         error_catalogs: Vec::new(),
         error_overlays: Vec::new(),
         error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
     });
     assert!(generated.ok);
     let html = std::fs::read_to_string(output.join("index.html")).unwrap();
@@ -332,6 +335,9 @@ fn assert_cross_links() {
             error_catalogs: Vec::new(),
             error_overlays: Vec::new(),
             error_catalog_dir: None,
+            schema_dir: None,
+            schema_files: Vec::new(),
+            schema_membership: None,
         });
         assert!(result.ok, "{pack}");
         let html = std::fs::read_to_string(out.join("alpha.html")).unwrap();
@@ -408,6 +414,9 @@ fn javascript_anchor_parity() {
                 error_catalogs: Vec::new(),
                 error_overlays: Vec::new(),
                 error_catalog_dir: None,
+                schema_dir: None,
+                schema_files: Vec::new(),
+                schema_membership: None,
             });
             assert!(result.ok);
             let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -506,6 +515,9 @@ fn index_anchors_match_search_helpers() {
         error_catalogs: Vec::new(),
         error_overlays: Vec::new(),
         error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
     });
     let data = response.data.unwrap();
     let index = std::fs::read_to_string(out.join("index.html")).unwrap();
@@ -602,6 +614,9 @@ fn pack_without_single_script_routes_reserved_names_in_both_modes() {
             error_catalogs: Vec::new(),
             error_overlays: Vec::new(),
             error_catalog_dir: None,
+            schema_dir: None,
+            schema_files: Vec::new(),
+            schema_membership: None,
         });
         assert!(result.ok);
         let page =
@@ -678,6 +693,9 @@ fn assert_cross_cli_fixture_parity() {
         error_catalogs: Vec::new(),
         error_overlays: Vec::new(),
         error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
     });
     assert!(result.ok);
     let html = std::fs::read_to_string(out.join("demo.html")).unwrap();

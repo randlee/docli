@@ -23,6 +23,7 @@ include = [
     "/README.md",
     "/CHANGELOG.md",
     "/src/**",
+    "/spec/**",
     "/templates/html/**",
     "/tests/**",
     "/fixtures/**",

@@ -99,6 +99,12 @@ pub struct GenerateRequest {
     pub error_overlays: Vec<PathBuf>,
     /// Directory containing `*.errors.json` and `*.overlay.json` files.
     pub error_catalog_dir: Option<PathBuf>,
+    /// Schema snapshot directory, mutually exclusive with `schema_files`.
+    pub schema_dir: Option<PathBuf>,
+    /// Explicit database/engine/file schema snapshots.
+    pub schema_files: Vec<(String, String, PathBuf)>,
+    /// Membership TOML applied to each database.
+    pub schema_membership: Option<PathBuf>,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
 }
@@ -131,6 +137,9 @@ pub struct GenerateResponse {
     pub preview_dir: Option<PathBuf>,
     /// Artifacts that were written.
     pub outputs: Vec<ArtifactReport>,
+    /// Non-snapshot files encountered while walking a schema input directory.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
     /// Named pages for multi-input generation; omitted for a single input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
@@ -441,7 +450,227 @@ fn source_label(source: &InputSource) -> String {
     }
 }
 
+fn load_schema_inputs(
+    req: &GenerateRequest,
+) -> Result<(crate::schema_snapshot::SchemaSet, Vec<String>), ErrorBody> {
+    use crate::schema_snapshot::{
+        check_set, parse_snapshot, DatabaseSchema, Membership, SafeName, SchemaSet,
+    };
+    use std::{collections::BTreeMap, fs};
+    let mut inputs = Vec::<(String, String, PathBuf)>::new();
+    let mut ignored = Vec::new();
+    if let Some(root) = &req.schema_dir {
+        let entries = fs::read_dir(root).map_err(|e| {
+            ErrorBody::committed_input_invalid(&root.display().to_string(), "", &e.to_string())
+        })?;
+        let mut databases = entries
+            .map(|e| {
+                e.map(|e| e.path()).map_err(|e| {
+                    ErrorBody::committed_input_invalid(
+                        &root.display().to_string(),
+                        "",
+                        &e.to_string(),
+                    )
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        databases.sort();
+        for dbpath in databases {
+            if !dbpath.is_dir() {
+                ignored.push(
+                    dbpath
+                        .strip_prefix(root)
+                        .unwrap_or(&dbpath)
+                        .display()
+                        .to_string(),
+                );
+                continue;
+            }
+            let database = dbpath
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            let entries = fs::read_dir(&dbpath).map_err(|e| {
+                ErrorBody::committed_input_invalid(
+                    &dbpath.display().to_string(),
+                    "",
+                    &e.to_string(),
+                )
+            })?;
+            let mut files = entries
+                .map(|e| {
+                    e.map(|e| e.path()).map_err(|e| {
+                        ErrorBody::committed_input_invalid(
+                            &dbpath.display().to_string(),
+                            "",
+                            &e.to_string(),
+                        )
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            files.sort();
+            for path in files {
+                if path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(".tbls.json"))
+                {
+                    let engine = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or_default()
+                        .trim_end_matches(".tbls.json")
+                        .to_owned();
+                    inputs.push((database.clone(), engine, path));
+                } else {
+                    ignored.push(
+                        path.strip_prefix(root)
+                            .unwrap_or(&path)
+                            .display()
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    } else {
+        inputs = req.schema_files.clone();
+    }
+    if inputs.is_empty() {
+        let file = req
+            .schema_dir
+            .as_ref()
+            .map_or_else(|| "--schema".to_owned(), |p| p.display().to_string());
+        return Err(ErrorBody::committed_input_invalid(
+            &file,
+            "",
+            "no tbls JSON snapshots found",
+        ));
+    }
+    let mut grouped = BTreeMap::<String, Vec<crate::schema_snapshot::EngineSnapshot>>::new();
+    for (database, engine, path) in inputs {
+        let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
+        db_reserved.extend(["index", "changes"]);
+        let flag_input = req.schema_dir.is_none();
+        let db = SafeName::parse(&database, &db_reserved).map_err(|e| {
+            if flag_input {
+                ErrorBody::usage(format!("invalid --schema database name: {e}"))
+            } else {
+                ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e)
+            }
+        })?;
+        let eng = SafeName::parse(&engine, crate::search::RESERVED_NAMES).map_err(|e| {
+            if flag_input {
+                ErrorBody::usage(format!("invalid --schema engine name: {e}"))
+            } else {
+                ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e)
+            }
+        })?;
+        let text = fs::read_to_string(&path).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let schema: serde_json::Value = serde_json::from_str(include_str!(
+            "../spec/tbls.schema.json_schema.json"
+        ))
+        .map_err(|e| {
+            ErrorBody::committed_input_invalid(
+                "spec/tbls.schema.json_schema.json",
+                "",
+                &e.to_string(),
+            )
+        })?;
+        let validator = jsonschema::validator_for(&schema).map_err(|e| {
+            ErrorBody::committed_input_invalid(
+                "spec/tbls.schema.json_schema.json",
+                "",
+                &e.to_string(),
+            )
+        })?;
+        if let Err(e) = validator.validate(&value) {
+            return Err(ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                &e.instance_path().to_string(),
+                &e.to_string(),
+            ));
+        }
+        let snap = parse_snapshot(&text, &db, &eng).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), &e.key, &e.detail)
+        })?;
+        grouped.entry(database).or_default().push(snap);
+    }
+    let membership = if let Some(path) = &req.schema_membership {
+        let text = fs::read_to_string(path).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let value: toml::Value = toml::from_str(&text).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        if !value.is_table() {
+            return Err(ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "",
+                "membership must be a TOML table",
+            ));
+        }
+        let json = serde_json::to_value(value).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let membership: Membership = serde_json::from_value(json).map_err(|e| {
+            ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "/shared",
+                &e.to_string(),
+            )
+        })?;
+        Some(membership)
+    } else {
+        None
+    };
+    let mut databases = grouped
+        .into_iter()
+        .map(|(name, engines)| {
+            let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
+            db_reserved.extend(["index", "changes"]);
+            let safe = SafeName::parse(&name, &db_reserved).expect("validated database name");
+            let mut engines = engines;
+            engines.sort_by(|a, b| a.engine.cmp(&b.engine));
+            DatabaseSchema {
+                name: safe,
+                engines,
+                membership: membership.clone(),
+            }
+        })
+        .collect::<Vec<_>>();
+    databases.sort_by(|a, b| a.name.cmp(&b.name));
+    let set = SchemaSet { databases };
+    check_set(&set).map_err(|e| ErrorBody::committed_input_invalid(&e.file, &e.key, &e.detail))?;
+    ignored.sort();
+    Ok((set, ignored))
+}
+
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+    if req.schema_dir.is_some() && !req.schema_files.is_empty() {
+        return Err(ErrorBody::usage(
+            "Pass either --schema-dir or --schema, not both",
+        ));
+    }
+    if req.schema_membership.is_some() && req.schema_dir.is_none() && req.schema_files.is_empty() {
+        return Err(ErrorBody::usage(
+            "--schema-membership requires --schema-dir or --schema",
+        ));
+    }
+    if req
+        .schema_files
+        .iter()
+        .any(|(db, engine, path)| db.is_empty() || engine.is_empty() || path.as_os_str().is_empty())
+    {
+        return Err(ErrorBody::usage(
+            "--schema expects <database>/<engine>=<FILE> with non-empty names and file",
+        ));
+    }
     if req.html_file.is_some() && (req.html_dir.is_some() || req.preview || req.inputs.len() > 1) {
         return Err(usage_problem(
             "--html-file requires one input and cannot be combined with --html or --preview".into(),
@@ -462,7 +691,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Pass either --preview or --html DIR, not both",
         ));
     }
-    if req.inputs.is_empty() {
+    let has_schema_input = req.schema_dir.is_some() || !req.schema_files.is_empty();
+    if req.inputs.is_empty() && !has_schema_input {
         return Err(usage_problem(
             "At least one input source is required".into(),
             "Provide an input source",
@@ -473,7 +703,27 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         &req.error_overlays,
         req.error_catalog_dir.as_deref(),
     )
-    .map_err(|error| ErrorBody::input_invalid("error catalog", Some(&error.to_string())))?;
+    .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
+    let ignored = if has_schema_input {
+        let (_schemas, ignored) = load_schema_inputs(&req)?;
+        if req.inputs.is_empty() {
+            return Ok(GenerateResponse {
+                operation: "generate",
+                input: "schema snapshots".into(),
+                model_name: String::new(),
+                html_dir: req.html_dir.unwrap_or_else(|| PathBuf::from("site/cli")),
+                preview_dir: None,
+                outputs: Vec::new(),
+                ignored,
+                pages: None,
+                index: None,
+                unresolved_links: Vec::new(),
+            });
+        }
+        ignored
+    } else {
+        Vec::new()
+    };
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),
@@ -827,6 +1077,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         html_dir,
         preview_dir,
         outputs,
+        ignored,
         pages: multi.then_some(pages),
         index: multi.then_some(index_page),
         unresolved_links,

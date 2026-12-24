@@ -266,6 +266,25 @@ impl ErrorBody {
         }
     }
 
+    /// Invalid committed input with the shared file/key/detail contract.
+    pub fn committed_input_invalid(file: &str, key: &str, detail: &str) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::InputInvalid,
+            message: "committed input is invalid".to_owned(),
+            details: serde_json::json!({"file": file, "key": key, "detail": detail}),
+            suggested_action: format!(
+                "Fix {file}{}: {detail}",
+                if key.is_empty() {
+                    String::new()
+                } else {
+                    format!(" at {key}")
+                }
+            ),
+            docs: None,
+        }
+    }
+
     /// Strict link resolution failed before output was written.
     pub fn unresolved_links(links: serde_json::Value) -> Self {
         Self {

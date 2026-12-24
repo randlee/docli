@@ -1283,6 +1283,9 @@ mod tests {
             error_catalogs: Vec::new(),
             error_overlays: Vec::new(),
             error_catalog_dir: None,
+            schema_dir: None,
+            schema_files: Vec::new(),
+            schema_membership: None,
         });
         assert!(generated.ok);
         let html = std::fs::read_to_string(html_dir.join("index.html")).unwrap();

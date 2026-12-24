@@ -70,6 +70,9 @@ fn generate_request(
         error_catalogs: catalogs,
         error_overlays: overlays,
         error_catalog_dir: directory,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
         strict_links: false,
     }
 }
@@ -212,7 +215,7 @@ fn every_catalog_conflict_is_input_invalid() {
     unknown_major["schema"] = json!("sc-error/catalog/9");
     let unknown_path = write_json(temp.path(), "unknown.errors.json", &unknown_major);
     let unknown_error = assert_invalid_generate(temp.path(), vec![unknown_path], Vec::new());
-    assert!(unknown_error.details["cause"]
+    assert!(unknown_error.details["detail"]
         .as_str()
         .unwrap()
         .contains("sc-error/catalog/9"));
@@ -222,7 +225,7 @@ fn every_catalog_conflict_is_input_invalid() {
     let unknown_overlay_path = write_json(temp.path(), "unknown.overlay.json", &unknown_overlay);
     let overlay_error =
         assert_invalid_generate(temp.path(), Vec::new(), vec![unknown_overlay_path]);
-    assert!(overlay_error.details["cause"]
+    assert!(overlay_error.details["detail"]
         .as_str()
         .unwrap()
         .contains("sc-error/overlay/9"));
@@ -397,11 +400,16 @@ fn repeated_code_requires_exactly_one_primary() {
         .unwrap()
         .extend([primary, shared]);
     let path = write_json(temp.path(), "duplicate.errors.json", &base);
-    let typed: error_catalog::CatalogError =
+    let typed: docli::input_error::InputError =
         error_catalog::load(std::slice::from_ref(&path), &[], None).unwrap_err();
     assert!(typed.to_string().contains("ERR_MULTIPLE_PRIMARY"));
-    let error = assert_invalid_generate(temp.path(), vec![path], vec![]);
-    assert!(error.details["cause"]
+    assert_eq!(typed.file, path.display().to_string());
+    assert_eq!(typed.key, "");
+    assert!(typed.detail.contains("ERR_MULTIPLE_PRIMARY"));
+    let error = assert_invalid_generate(temp.path(), vec![path.clone()], vec![]);
+    assert_eq!(error.details["file"], path.display().to_string());
+    assert_eq!(error.details["key"], "");
+    assert!(error.details["detail"]
         .as_str()
         .unwrap()
         .contains("ERR_MULTIPLE_PRIMARY"));
@@ -421,7 +429,7 @@ fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
         &json!({"schema":"sc-error/overlay/1","adapter":"demo-cli","codes":{},"omitted":["ERR_MISSING"]}),
     );
     let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![orphan]);
-    assert!(error.details["cause"]
+    assert!(error.details["detail"]
         .as_str()
         .unwrap()
         .contains("ERR_MISSING"));
@@ -440,7 +448,7 @@ fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
             &overlay("ERR_PRESENT", json!({field:second})),
         );
         let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![one, two]);
-        let cause = error.details["cause"].as_str().unwrap();
+        let cause = error.details["detail"].as_str().unwrap();
         assert!(
             cause.contains("ERR_PRESENT") && cause.contains(field),
             "{cause}"

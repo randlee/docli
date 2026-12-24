@@ -91,6 +91,9 @@ fn request(
         error_catalogs: Vec::new(),
         error_overlays: Vec::new(),
         error_catalog_dir: None,
+        schema_dir: None,
+        schema_files: Vec::new(),
+        schema_membership: None,
         strict_links: true,
     }
 }
