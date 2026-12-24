@@ -111,7 +111,10 @@
           "type": "array"
         },
         "dict": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "type": "object"

@@ -168,7 +168,7 @@ Exit codes: `0` success, `2` validation (`DOCLI.USAGE`, `DOCLI.INPUT_INVALID`, `
 | Code | Kind | Cause | `details` | `suggested_action` |
 |---|---|---|---|---|
 | `DOCLI.USAGE` | validation | unknown command or invalid flags | `{ "cause": "<recovery>" }` mirrors `suggested_action` | name the flag or command that was rejected |
-| `DOCLI.INPUT_INVALID` | validation | model JSON is missing, empty, or does not match known field types | `{ "cause": "<parse error>" }` when serde reports one, otherwise `{}` | point at the input and the parse error |
+| `DOCLI.INPUT_INVALID` | validation | model JSON is missing, empty, or does not match known field types; committed catalog, overlay, and schema inputs are unreadable or invalid | `{ "cause": "<parse error>" }` when serde reports one, otherwise `{}`; committed inputs use `{ "cause", "file", "key", "detail" }` | point at the input and the parse error |
 | `DOCLI.INPUT_NOT_FOUND` | not_found | `--input` path does not exist | `{ "path": "<path>" }` | name the missing path |
 | `DOCLI.OUTPUT_NOT_FOUND` | not_found | `show` asked for an artifact that is not on disk | `{ "artifacts": [{ "path": "<path>", "exists": false }] }` for every requested artifact | name each missing path |
 | `DOCLI.IO` | dependency | reading or writing a file failed | `{ "cause": "<os error>", "outputs_written": [<ArtifactReport>, ...] }`. `outputs_written` is present only after a partial write | name the path that failed |

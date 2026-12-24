@@ -311,18 +311,54 @@ pub fn parse_snapshot(
     engine: &SafeName,
 ) -> Result<EngineSnapshot, InputError> {
     let file = format!("{}/{}.tbls.json", database.as_str(), engine.as_str());
-    let tbls: TblsSchema = serde_json::from_str(json).map_err(|e| {
-        InputError::new(
-            &file,
-            e.to_string().split(": ").next().unwrap_or(""),
-            e.to_string(),
-        )
-    })?;
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    let tbls: TblsSchema =
+        serde_path_to_error::deserialize(&mut deserializer).map_err(|error| {
+            let key = serde_path_to_json_pointer(&error.path().to_string());
+            InputError::new(&file, key, error.inner().to_string())
+        })?;
     Ok(EngineSnapshot {
         engine: engine.clone(),
         source: file,
         tbls,
     })
+}
+
+fn serde_path_to_json_pointer(path: &str) -> String {
+    if path.is_empty() || path == "." {
+        return String::new();
+    }
+    let mut pointer = String::new();
+    let mut segment = String::new();
+    let mut chars = path.trim_start_matches('.').chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '.' => push_pointer_segment(&mut pointer, &mut segment),
+            '[' => {
+                push_pointer_segment(&mut pointer, &mut segment);
+                let mut index = String::new();
+                for index_char in chars.by_ref() {
+                    if index_char == ']' {
+                        break;
+                    }
+                    index.push(index_char);
+                }
+                push_pointer_segment(&mut pointer, &mut index);
+            }
+            _ => segment.push(ch),
+        }
+    }
+    push_pointer_segment(&mut pointer, &mut segment);
+    pointer
+}
+
+fn push_pointer_segment(pointer: &mut String, segment: &mut String) {
+    if segment.is_empty() {
+        return;
+    }
+    pointer.push('/');
+    pointer.push_str(&segment.replace('~', "~0").replace('/', "~1"));
+    segment.clear();
 }
 
 pub fn check_set(set: &SchemaSet) -> Result<(), InputError> {
@@ -372,17 +408,21 @@ pub fn check_set(set: &SchemaSet) -> Result<(), InputError> {
         if let Some(membership) = &db.membership {
             for (i, table) in membership.shared.iter().enumerate() {
                 for snapshot in &db.engines {
-                    let matches = snapshot
-                        .tbls
-                        .tables
-                        .iter()
-                        .filter(|t| {
-                            t.name == *table
-                                || t.name
+                    let exact = snapshot.tbls.tables.iter().any(|t| t.name == *table);
+                    let matches = if exact {
+                        1
+                    } else {
+                        snapshot
+                            .tbls
+                            .tables
+                            .iter()
+                            .filter(|t| {
+                                t.name
                                     .strip_suffix(table)
                                     .is_some_and(|prefix| prefix.ends_with('.'))
-                        })
-                        .count();
+                            })
+                            .count()
+                    };
                     if matches != 1 {
                         return Err(InputError::new(
                             &snapshot.source,
@@ -428,5 +468,14 @@ mod tests {
         ] {
             assert_eq!(encoded.pointer(path), round.pointer(path), "{path}");
         }
+    }
+
+    #[test]
+    fn serde_failures_report_json_pointer_keys() {
+        let database = SafeName::parse("demo", &[]).unwrap();
+        let engine = SafeName::parse("sqlite", &[]).unwrap();
+        let error = parse_snapshot(r#"{"tables":[{"name":17}]}"#, &database, &engine).unwrap_err();
+        assert_eq!(error.file, "demo/sqlite.tbls.json");
+        assert_eq!(error.key, "/tables/0/name");
     }
 }

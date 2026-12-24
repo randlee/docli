@@ -16,7 +16,10 @@
       ],
       "indexes": [
         {
-          "name": "bad"
+          "name": "parents_pk",
+          "table": "parents",
+          "x_index": true,
+          "def": "CREATE INDEX parents_pk"
         }
       ],
       "constraints": [
@@ -27,7 +30,8 @@
           "columns": [
             "id"
           ],
-          "x_constraint": 3
+          "x_constraint": 3,
+          "def": "PRIMARY KEY (id)"
         }
       ],
       "triggers": [
@@ -40,6 +44,17 @@
       "x_table": {
         "z": 2
       }
+    },
+    {
+      "name": "children",
+      "columns": [
+        {
+          "name": "parent_id",
+          "type": "integer",
+          "nullable": true
+        }
+      ],
+      "type": "table"
     }
   ],
   "relations": [
