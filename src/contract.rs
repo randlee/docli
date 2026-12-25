@@ -501,6 +501,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_error_code_uses_a_declared_exit_code() {
+        for &code in ErrorCode::ALL {
+            assert!(
+                EXIT_CODES.iter().any(|(exit, _)| *exit == code.exit_code()),
+                "{} uses undeclared exit {}",
+                code.as_str(),
+                code.exit_code()
+            );
+        }
+    }
+
+    #[test]
     fn display_includes_suggested_action_cause_and_docs() {
         let error = ErrorBody {
             kind: ErrorKind::Validation,

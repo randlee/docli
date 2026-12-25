@@ -214,23 +214,28 @@ These rules apply to every language implementation.
 - `REQ-DOCLI-SCHEMA-004` (f.2b): schema generation writes an offline index
   and per-table pages with engine-specific details, relations, search and
   JavaScript-free stacked engine sections. Outputs include sizes and hashes;
-  the envelope reports database, table and engine counts.
+  the envelope reports database, table and engine counts. Coverage: `tests/schema_snapshot.rs::schema_pages_render_relations_and_details`.
+
 - `REQ-DOCLI-SCHEMA-005` (f.2b): each schema page embeds the serialized
   SchemaSet and its logical href mapping without absolute input paths. Adding
-  schema inputs does not alter CLI pages' embedded data.
+  schema inputs does not alter CLI pages' embedded data. Coverage: `tests/schema_snapshot.rs::schema_pages_group_engines_and_are_independent_of_input_paths`.
+
 - `REQ-DOCLI-SCHEMA-006` (f.4): ordered `--schema-history LABEL=DIR`
   snapshots and `--schema-label LABEL` for the current `--schema-dir` produce
   history pages, table and column badges, and removed-table tombstones. Labels
-  are unique safe names with unique slugs; membership applies only to the
-  current state. Schema page data contains labelled f.3 reports.
+  are unique safe names with unique slugs. Labels must not be `index`,
+  `changes`, or a reserved Windows device name, case-insensitively. Membership
+  applies only to the current state. Schema page data contains labelled f.3 reports. Coverage: `tests/schema_history.rs::lifecycle_badges_and_removed_column_tombstones_are_scoped`.
+
 - `REQ-DOCLI-SCHEMA-007` (f.4): consecutive schema comparisons are grouped
   Breaking, Unknown, Compatible, with rule id, path, before and after values,
   and links to current tables where present. The history index lists versions
-  newest first with counts from those reports.
+  newest first with counts from those reports. Coverage: `tests/schema_history.rs::three_versions_match_diff_reports_and_show_readdition`.
+
 - `REQ-DOCLI-SCHEMA-008` (f.2a; schema-page proof f.2b): all
   snapshot-derived text is escaped in its HTML context, and JSON embedded in
   every generated HTML script escapes `<`, `>`, `&`, U+2028 and U+2029 while
-  preserving the original JSON value. Serialization failures are reported.
+  preserving the original JSON value. Serialization failures are reported. Coverage: `tests/schema_snapshot.rs::schema_pages_escape_hostile_snapshot_values`.
 
 ## 7. Markdown Output
 
@@ -545,8 +550,9 @@ Schema input alone does not read stdin or write a CLI page; it renders schema re
 
 ## Phase F schema comparison
 
-- `REQ-DOCLI-DIFF-001` (closes f.3): `docli diff --kind schema --old <DIR> --new <DIR>` loads both directories through the f.1 schema input validator and returns a version `"1"` envelope containing a typed `DiffReport`. The report's labels are logical names and contain no filesystem roots. Changes sort by path, attribute, operation, then rule id; fields outside the documented comparison surface are ignored. Named constraints use name identity. Constraints named `-` or with an empty name are compared as multisets keyed by trimmed, uppercased type (with underscores changed to spaces) and trimmed definition, preserving internal whitespace and case. After identical pairs cancel, exactly one old and one new surplus of the same type produce one `SCHEMA.CONSTRAINT.MODIFIED` unknown change on attribute `def`; all other surplus shapes produce additions and removals. Unnamed changes use `-` as the path segment for both `-` and empty constraint names. If a schema root cannot be opened, `details.file` preserves the root path as supplied; validation errors for files inside an opened root use forward-slash paths relative to that root.
-- `REQ-DOCLI-DIFF-002` (closes f.3): The schema differ uses the sole rule table `src/diff/schema/rules.rs`. Each `Change` compatibility comes from its `RuleRow`. `--fail-on breaking` fails if breaking changes exist; `--fail-on unknown` fails if breaking or unknown changes exist. Failure uses `DOCLI.DIFF_GATE_FAILED` with `{summary,report}`. `Unknown` is never classified as compatible. A compared constraint addition, removal, or type change with no matching classified rule is reported as `SCHEMA.OTHER` with `unknown` compatibility, never dropped.
+- `REQ-DOCLI-DIFF-001` (closes f.3): `docli diff --kind schema --old <DIR> --new <DIR>` loads both directories through the f.1 schema input validator and returns a version `"1"` envelope containing a typed `DiffReport`. The report's labels are logical names and contain no filesystem roots. Changes sort by path, attribute, operation, then rule id; fields outside the documented comparison surface are ignored. Named constraints use name identity. Constraints named `-` or with an empty name are compared as multisets keyed by trimmed, uppercased type (with underscores changed to spaces) and trimmed definition, preserving internal whitespace and case. After identical pairs cancel, exactly one old and one new surplus of the same type produce one `SCHEMA.CONSTRAINT.MODIFIED` unknown change on attribute `def`; all other surplus shapes produce additions and removals. Unnamed changes use `-` as the path segment for both `-` and empty constraint names. If a schema root cannot be opened, `details.file` preserves the root path as supplied; validation errors for files inside an opened root use forward-slash paths relative to that root. Coverage: `tests/schema_diff_cli.rs::schema_diff_json_is_root_independent`.
+
+- `REQ-DOCLI-DIFF-002` (closes f.3): The schema differ uses the sole rule table `src/diff/schema/rules.rs`. Each `Change` compatibility comes from its `RuleRow`. `--fail-on breaking` fails if breaking changes exist; `--fail-on unknown` fails if breaking or unknown changes exist. Failure uses `DOCLI.DIFF_GATE_FAILED` with `{summary,report}`. `Unknown` is never classified as compatible. A compared constraint addition, removal, or type change with no matching classified rule is reported as `SCHEMA.OTHER` with `unknown` compatibility, never dropped. Coverage: `tests/schema_diff_cli.rs::breaking_and_unknown_compatibility_gates_use_the_report_summary`.
 
 ## 10. Distribution
 
@@ -556,8 +562,8 @@ Schema input alone does not read stdin or write a CLI page; it renders schema re
 
 Use this table for traceability in QA findings (`source_refs` must cite ids).
 Every `REQ-DOCLI-*` id in this repository is one row. The **Text** column points
-to the normative section or a test that exercises the requirement (or notes
-**(later)** when no body exists yet). Phase B execution sprints **b.7–b.11** landed template, CLI, and publish
+to the normative section in this file (or notes **(later)** when no body exists
+yet). Phase B execution sprints **b.7–b.11** landed template, CLI, and publish
 bodies in sections 6, 8, and 9; the index row records ownership but is not a
 substitute for those sections.
 
@@ -582,13 +588,13 @@ substitute for those sections.
 | `REQ-DOCLI-SCHEMA-001` | tbls snapshot loading and unknown-key preservation | Phase F schema snapshot inputs | ADR-010 |
 | `REQ-DOCLI-SCHEMA-002` | Snapshot shape and safe-name validation | Phase F schema snapshot inputs | ADR-010 |
 | `REQ-DOCLI-SCHEMA-003` | Shared-table membership parity | Phase F schema snapshot inputs | ADR-010 |
-| `REQ-DOCLI-SCHEMA-004` | Schema reference pages | `tests/schema_snapshot.rs::schema_pages_render_relations_and_details` | ADR-010 |
-| `REQ-DOCLI-SCHEMA-005` | Embedded, path-independent snapshot data | `tests/schema_snapshot.rs::schema_pages_group_engines_and_are_independent_of_input_paths` | ADR-010 |
-| `REQ-DOCLI-SCHEMA-006` | Schema history and badges | `tests/schema_history.rs::lifecycle_badges_and_removed_column_tombstones_are_scoped` | ADR-011 |
-| `REQ-DOCLI-SCHEMA-007` | Classified changes and links | `tests/schema_history.rs::three_versions_match_diff_reports_and_show_readdition` | ADR-011 |
-| `REQ-DOCLI-SCHEMA-008` | Safe embedded JSON | `tests/schema_snapshot.rs::schema_pages_escape_hostile_snapshot_values` | ADR-012 |
-| `REQ-DOCLI-DIFF-001` | Schema diff envelope and deterministic inputs | `tests/schema_diff_cli.rs::schema_diff_json_is_root_independent` | ADR-011 |
-| `REQ-DOCLI-DIFF-002` | Rule classification and compatibility gates | `tests/schema_diff_cli.rs::breaking_and_unknown_compatibility_gates_use_the_report_summary` | ADR-011 |
+| `REQ-DOCLI-SCHEMA-004` | Schema reference pages | section 6 | ADR-010 |
+| `REQ-DOCLI-SCHEMA-005` | Embedded, path-independent snapshot data | section 6 | ADR-010 |
+| `REQ-DOCLI-SCHEMA-006` | Schema history and badges | section 6 | ADR-011 |
+| `REQ-DOCLI-SCHEMA-007` | Classified changes and links | section 6 | ADR-011 |
+| `REQ-DOCLI-SCHEMA-008` | Safe embedded JSON | section 6 | ADR-012 |
+| `REQ-DOCLI-DIFF-001` | Schema diff envelope and deterministic inputs | Phase F schema comparison | ADR-011 |
+| `REQ-DOCLI-DIFF-002` | Rule classification and compatibility gates | Phase F schema comparison | ADR-011 |
 | `REQ-DOCLI-HTML-001` | Self-contained single-file HTML with hash routes | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-002` | Two-pane tree and detail layout | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-003` | Indented tree, selection, and expand/collapse | section 6 | ADR-002 |

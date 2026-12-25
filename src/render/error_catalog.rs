@@ -16,7 +16,9 @@ use crate::schema::ErrorCodeSpec;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ErrorPageKind {
+    /// Catalog-wide index of error codes.
     Index,
+    /// Detail page for one error code.
     Entry,
 }
 impl ErrorPageKind {
@@ -36,7 +38,7 @@ pub struct ErrorPage {
     pub filename: String,
     /// Complete UTF-8 HTML document.
     pub html: String,
-    /// `error-index` or `error-entry`.
+    /// Page classification; use [`ErrorPageKind::as_str`] for the artifact name.
     pub kind: ErrorPageKind,
 }
 
