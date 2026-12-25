@@ -126,6 +126,69 @@ pub struct PageOutput {
     pub sha256: String,
 }
 
+/// Stable categories for schema completeness warnings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[non_exhaustive]
+pub enum SchemaWarningCode {
+    /// A table comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.TABLE_COMMENT")]
+    TableComment,
+    /// A column comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.COLUMN_COMMENT")]
+    ColumnComment,
+    /// A constraint has no name.
+    #[serde(rename = "DOCLI.SCHEMA.UNNAMED_CONSTRAINT")]
+    UnnamedConstraint,
+    /// A definition is missing.
+    #[serde(rename = "DOCLI.SCHEMA.DEFINITION")]
+    Definition,
+    /// The input has no release history.
+    #[serde(rename = "DOCLI.SCHEMA.NO_HISTORY_LABELS")]
+    NoHistoryLabels,
+}
+
+impl SchemaWarningCode {
+    /// The stable wire code.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TableComment => "DOCLI.SCHEMA.TABLE_COMMENT",
+            Self::ColumnComment => "DOCLI.SCHEMA.COLUMN_COMMENT",
+            Self::UnnamedConstraint => "DOCLI.SCHEMA.UNNAMED_CONSTRAINT",
+            Self::Definition => "DOCLI.SCHEMA.DEFINITION",
+            Self::NoHistoryLabels => "DOCLI.SCHEMA.NO_HISTORY_LABELS",
+        }
+    }
+    /// Suggested correction for this category.
+    pub fn fix(self) -> &'static str {
+        match self {
+            Self::TableComment => "Add a table COMMENT and regenerate the snapshot.",
+            Self::ColumnComment => "Add a column COMMENT and regenerate the snapshot.",
+            Self::UnnamedConstraint => {
+                "Name the constraint in the source schema and regenerate the snapshot."
+            }
+            Self::Definition => "Include the missing definition in the snapshot.",
+            Self::NoHistoryLabels => {
+                "Pass --schema-history and --schema-label to identify releases."
+            }
+        }
+    }
+}
+
+/// Actionable warning about missing information in a committed schema snapshot.
+#[derive(Debug, Clone, Serialize)]
+pub struct SchemaWarning {
+    /// Stable machine-readable warning code.
+    pub code: SchemaWarningCode,
+    /// Logical snapshot name, optionally prefixed with its history label.
+    pub snapshot: String,
+    /// Table to inspect, when applicable.
+    pub table: Option<String>,
+    /// Missing field or item.
+    pub field: String,
+    /// Suggested correction to the source data.
+    pub fix: &'static str,
+}
+
 /// Successful `generate` response.
 #[derive(Debug, Clone, Serialize)]
 pub struct GenerateResponse {
@@ -147,6 +210,9 @@ pub struct GenerateResponse {
     /// Database, logical table and engine counts when schema inputs are present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schema: Option<serde_json::Value>,
+    /// Missing schema information; present for schema generation even when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<SchemaWarning>>,
     /// Named pages for multi-input generation; omitted for a single input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
@@ -810,8 +876,23 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         req.error_catalog_dir.as_deref(),
     )
     .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
-    let (schema_pages, schema_counts, ignored) = if has_schema_input {
+    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
+        Some(render_reference_style(&req)?)
+    } else {
+        None
+    };
+    let (mut schema_pages, schema_counts, ignored, schema_warnings) = if has_schema_input {
         let (schemas, ignored) = load_schema_inputs(&req)?;
+        let mut warnings = schema_input_warnings(&schemas, req.schema_label.as_deref());
+        if req.schema_history.is_empty() {
+            warnings.push(SchemaWarning {
+                code: SchemaWarningCode::NoHistoryLabels,
+                snapshot: "current".into(),
+                table: None,
+                field: "history".into(),
+                fix: SchemaWarningCode::NoHistoryLabels.fix(),
+            });
+        }
         let mut versions = Vec::new();
         for (label, dir) in &req.schema_history {
             let mut historic = req.clone();
@@ -821,6 +902,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             historic.schema_history.clear();
             historic.schema_label = None;
             let (set, _) = load_schema_inputs(&historic)?;
+            warnings.extend(schema_input_warnings(&set, Some(label)));
             versions.push((label.clone(), set));
         }
         let mut history = Vec::new();
@@ -835,8 +917,23 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 });
             }
         }
-        let (pages, counts) = render::schema::render_pages_with_history(
-            &schemas, &versions, &history,
+        let (pages, counts) = render::schema::render_pages_with_history_style(
+            &schemas,
+            &versions,
+            &history,
+            reference_style.as_deref().expect("schema style"),
+            if req.inputs.is_empty() || req.no_index {
+                None
+            } else {
+                Some(
+                    req.html_file
+                        .as_deref()
+                        .and_then(Path::file_name)
+                        .and_then(|v| v.to_str())
+                        .or(req.index_name.as_deref())
+                        .unwrap_or("index.html"),
+                )
+            },
         )
         .map_err(|error| match error {
             render::schema::SchemaRenderError::Collision {
@@ -849,15 +946,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 "",
                 &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
             ),
+            render::schema::SchemaRenderError::Shell(error) => error,
             render::schema::SchemaRenderError::Json(error) => {
                 ErrorBody::internal(error.to_string())
             }
         })?;
         let counts =
             serde_json::to_value(counts).map_err(|error| ErrorBody::internal(error.to_string()))?;
-        (pages, Some(counts), ignored)
+        (pages, Some(counts), ignored, Some(warnings))
     } else {
-        (Vec::new(), None, Vec::new())
+        (Vec::new(), None, Vec::new(), None)
     };
     if req.inputs.is_empty() {
         let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
@@ -880,8 +978,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             )
         };
         let mut outputs = Vec::new();
-        let error_pages = render::error_catalog::render_pages(&loaded_catalog)
-            .map_err(|error| ErrorBody::internal(error.to_string()))?;
+        let error_pages = render::error_catalog::render_pages_with_style(
+            &loaded_catalog,
+            reference_style.as_deref().unwrap_or(""),
+            "../schema/index.html",
+            true,
+            req.template
+                .as_ref()
+                .is_some_and(|t| *t != TemplateRef::bundled_default()),
+        )?;
+        add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty())?;
         write_error_pages(&html_dir, error_pages, &mut outputs)?;
         write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
         return Ok(GenerateResponse {
@@ -893,6 +999,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             outputs,
             ignored,
             schema: schema_counts,
+            warnings: schema_warnings,
             pages: None,
             index: None,
             unresolved_links: Vec::new(),
@@ -1121,11 +1228,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 })
                 .collect(),
         });
-        rendered.push(render_generate_html(
+        let html = render_generate_html(
             model,
             req.template.as_ref(),
             req.theme.as_ref(),
             &page_context,
+        )?;
+        rendered.push(add_reference_links(
+            html,
+            has_schema_input,
+            !error_catalog.is_empty(),
         )?);
     }
     let index_html = if multi && !req.no_index {
@@ -1175,6 +1287,9 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     } else {
         None
     };
+    let index_html = index_html
+        .map(|html| add_reference_links(html, has_schema_input, !error_catalog.is_empty()))
+        .transpose()?;
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
     for ((_, model, slug), html) in models.iter().zip(&rendered) {
@@ -1204,8 +1319,36 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         outputs.push(report);
     }
-    let error_pages = render::error_catalog::render_pages(&error_catalog)
-        .map_err(|error| ErrorBody::internal(error.to_string()))?;
+    let error_style = if error_catalog.is_empty() {
+        String::new()
+    } else if let Some(style) = &reference_style {
+        style.clone()
+    } else {
+        render_reference_style(&req)?
+    };
+    let root_file = req
+        .html_file
+        .as_deref()
+        .and_then(Path::file_name)
+        .and_then(|v| v.to_str())
+        .unwrap_or(index_name);
+    let error_crumb = if req.no_index && has_schema_input {
+        "../schema/index.html".to_owned()
+    } else if req.no_index {
+        format!("../{}.html", models[0].2)
+    } else {
+        format!("../{}", crate::templates::page::escape_html(root_file))
+    };
+    let error_pages = render::error_catalog::render_pages_with_style(
+        &error_catalog,
+        &error_style,
+        &error_crumb,
+        has_schema_input,
+        req.template
+            .as_ref()
+            .is_some_and(|t| *t != TemplateRef::bundled_default()),
+    )?;
+    add_error_navigation(&mut schema_pages, !error_catalog.is_empty())?;
     write_error_pages(&html_dir, error_pages, &mut outputs)?;
     write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
     let mut index_page = None;
@@ -1244,10 +1387,176 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         outputs,
         ignored,
         schema: schema_counts,
+        warnings: schema_warnings,
         pages: multi.then_some(pages),
         index: multi.then_some(index_page),
         unresolved_links,
     })
+}
+
+fn add_reference_links(mut html: String, schema: bool, errors: bool) -> Result<String, ErrorBody> {
+    if !schema && !errors {
+        return Ok(html);
+    }
+    let mut nav = String::from("<nav aria-label=\"References\">");
+    if schema {
+        nav.push_str("<a href=\"schema/index.html\">Schemas</a> ");
+    }
+    if errors {
+        nav.push_str("<a href=\"errors/index.html\">Errors</a>");
+    }
+    nav.push_str("</nav>");
+    let position = html
+        .find("</header>")
+        .ok_or_else(|| ErrorBody::internal("CLI header slot missing"))?;
+    html.insert_str(position, &nav);
+    Ok(html)
+}
+fn add_error_navigation(
+    pages: &mut [render::schema::SchemaPage],
+    has_errors: bool,
+) -> Result<(), ErrorBody> {
+    if !has_errors {
+        return Ok(());
+    }
+    for page in pages {
+        {
+            let position = page
+                .html
+                .find(crate::render::reference_style::NAV_END)
+                .ok_or_else(|| ErrorBody::internal("schema navigation slot missing"))?;
+            let prefix = "../".repeat(page.path.components().count().saturating_sub(1));
+            page.html.insert_str(
+                position,
+                &format!(
+                    "<h2>Errors</h2><a href=\"{prefix}../errors/index.html\">Error catalog</a>"
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn schema_input_warnings(
+    set: &crate::schema_snapshot::SchemaSet,
+    label: Option<&str>,
+) -> Vec<SchemaWarning> {
+    let mut out = Vec::new();
+    for db in &set.databases {
+        for engine in &db.engines {
+            let source = label
+                .map(|v| format!("{v}/{}", engine.source))
+                .unwrap_or_else(|| engine.source.clone());
+            for table in &engine.tbls.tables {
+                let mut warn = |code: SchemaWarningCode, field: String| {
+                    out.push(SchemaWarning {
+                        code,
+                        snapshot: source.clone(),
+                        table: Some(table.name.clone()),
+                        field,
+                        fix: code.fix(),
+                    })
+                };
+                if table.comment.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    warn(SchemaWarningCode::TableComment, "comment".into());
+                }
+                if table.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    warn(SchemaWarningCode::Definition, "table.def".into());
+                }
+                for column in &table.columns {
+                    if column
+                        .comment
+                        .as_deref()
+                        .is_none_or(|s| s.trim().is_empty())
+                    {
+                        warn(
+                            SchemaWarningCode::ColumnComment,
+                            format!("columns.{}.comment", column.name),
+                        );
+                    }
+                }
+                for (number, constraint) in table.constraints.iter().enumerate() {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && constraint.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
+                    if constraint.name.trim().is_empty() || constraint.name == "-" {
+                        warn(
+                            SchemaWarningCode::UnnamedConstraint,
+                            format!("constraints[{number}].name"),
+                        );
+                    }
+                    if constraint
+                        .def
+                        .as_deref()
+                        .is_none_or(|s| s.trim().is_empty())
+                    {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("constraints[{number}].def"),
+                        );
+                    }
+                }
+                for index in &table.indexes {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && index.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
+                    if index.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("indexes.{}.def", index.name),
+                        );
+                    }
+                }
+                for trigger in &table.triggers {
+                    if trigger.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("triggers.{}.def", trigger.name),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
+    let selector = req
+        .template
+        .clone()
+        .unwrap_or_else(TemplateRef::bundled_default);
+    let pack = resolve_pack(&selector).map_err(pack_failure)?;
+    let empty = ThemeMap::new();
+    let theme = req.theme.as_ref().unwrap_or(&empty);
+    let selected = crate::templates::render_style(&pack, theme).map_err(map_render_failure)?;
+    if selector == TemplateRef::bundled_default() {
+        return Ok(selected);
+    }
+    let base_pack = resolve_pack(&TemplateRef::bundled_default()).map_err(pack_failure)?;
+    let base = crate::templates::render_style(&base_pack, theme).map_err(map_render_failure)?;
+    let base_shell = reference_base_shell(&base)?;
+    let border_alias = if !pack.manifest.theme_schema.contains_key("border")
+        && pack.manifest.theme_schema.contains_key("sidebar_border")
+    {
+        ":root{--border:var(--sidebar-border)}"
+    } else {
+        ""
+    };
+    let boundary = crate::render::reference_style::SELECTED_PACK_BOUNDARY;
+    Ok(format!(
+        "{base_shell}\n{boundary}\n{border_alias}{selected}"
+    ))
+}
+
+fn reference_base_shell(base: &str) -> Result<&str, ErrorBody> {
+    base.split_once(crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY)
+        .map(|(head, _)| head)
+        .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))
 }
 
 fn write_error_pages(
@@ -1285,7 +1594,7 @@ fn write_schema_pages(
             };
             return Err(ErrorBody::io(error, &path, written));
         }
-        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
+        outputs.push(artifact(page.kind.as_str(), path, page.html.as_bytes()));
     }
     Ok(())
 }
@@ -2419,6 +2728,53 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn missing_default_reference_stylesheet_boundary_is_typed_error() {
+        let err = super::reference_base_shell("no media rule").unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(
+            err.details["cause"],
+            "default reference stylesheet boundary missing"
+        );
+        let css = format!(
+            "base{}tail",
+            crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY
+        );
+        assert_eq!(super::reference_base_shell(&css).unwrap(), "base");
+    }
+    #[test]
+    fn warning_codes_match_serialized_wire_names() {
+        use super::SchemaWarningCode::*;
+        for code in [
+            TableComment,
+            ColumnComment,
+            UnnamedConstraint,
+            Definition,
+            NoHistoryLabels,
+        ] {
+            assert_eq!(serde_json::to_value(code).unwrap(), code.as_str());
+            assert!(!code.fix().is_empty());
+        }
+    }
+
+    #[test]
+    fn missing_schema_navigation_slot_is_a_hard_error() {
+        let mut pages = vec![crate::render::schema::SchemaPage {
+            path: "index.html".into(),
+            html: "<main></main>".into(),
+            kind: crate::render::schema::SchemaPageKind::Index,
+        }];
+        let err = super::add_error_navigation(&mut pages, true).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "schema navigation slot missing");
+    }
+    #[test]
+    fn missing_cli_header_slot_is_a_hard_error() {
+        let err = super::add_reference_links("<main></main>".into(), true, false).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "CLI header slot missing");
+    }
+
     use super::*;
     use crate::contract::ErrorCode;
     use crate::schema::CliModel;

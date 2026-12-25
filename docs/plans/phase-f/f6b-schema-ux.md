@@ -1,7 +1,7 @@
 ---
 id: f.6b
 title: Schema page UX redesign and site style parity
-status: planned
+status: ready-for-qa
 branch: feature/phase-f-f6b-schema-ux
 worktree: ../docli-worktrees/feature/phase-f-f6b-schema-ux
 target: integrate/phase-f
@@ -16,9 +16,8 @@ names were mixed together and the navigation was unclear. This sprint makes the
 schema pages, the CLI page and the errors/ pages look like one site. The data
 layer (snapshots, diff, rules, history) does not change.
 
-Design reference: [f6b-mock/mock.html](f6b-mock/mock.html), which the operator
-approved. It was generated from fixtures/schema/atm-core and real
-`docli diff --json` output. Consumer: the f.6b developer. Delete it when f.6b closes.
+The operator approved the fixture-based design mock, which has been removed
+after serving as the implementation reference.
 
 ## Deliverables
 
