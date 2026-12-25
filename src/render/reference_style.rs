@@ -63,12 +63,22 @@ mod tests {
     use super::{shell, DEFAULT_STACKING_BREAKPOINT_PX};
 
     #[test]
-    fn shell_stacking_boundary_matches_the_selected_pack() {
+    fn default_stacking_breakpoint_matches_the_default_pack() {
         let page = "<title>Reference</title><main><article>Details</article></main><script></script></body></html>";
-        let default = shell(page, "", "", "", "index.html", "").unwrap();
-        assert!(default.contains(&format!(
-            "@media(max-width:{DEFAULT_STACKING_BREAKPOINT_PX}px){{aside.pane{{position:static;max-height:none}}}}"
+        let style = super::default_style();
+        assert!(style.contains(&format!(
+            "@media (max-width:{DEFAULT_STACKING_BREAKPOINT_PX}px)"
         )));
+
+        let extra = "/*extra-shell-marker*/";
+        let rendered = shell(page, &style, extra, "", "index.html", "").unwrap();
+        let base_at = rendered.find(super::BASE).expect("shared base shell rules");
+        let stacking_rule = "@media(max-width:900px){aside.pane{position:static;max-height:none}}";
+        let stacking_at = rendered
+            .find(stacking_rule)
+            .expect("literal default stacking rule");
+        let extra_at = rendered.find(extra).expect("extra shell rules");
+        assert!(base_at < stacking_at && stacking_at < extra_at);
     }
 
     #[test]

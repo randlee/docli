@@ -140,8 +140,9 @@ NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
   node scripts/check-argument-layout.cjs --cli "$work/docli" docli-generate
 ```
 
-To check all three page families together, generate a site with CLI, schema,
-and error inputs, then run `NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 800, 900, 901, 960, and 1440 pixels, checks aside behavior across the 900px stacking boundary, and verifies local links.
+For each of the `default`, `cli-doc`, `quarto-docs`, and `fancytree-nav`
+template packs, generate a site with CLI, schema, and error inputs and run
+`NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 800, 900, 901, 960, and 1440 pixels. It checks aside positioning and overlap on schema and error pages across the 900px stacking boundary, checks width and table overflow on CLI routes, and verifies local links.
 
 
 ## Usage
