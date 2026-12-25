@@ -1,6 +1,8 @@
 #![cfg(feature = "render")]
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 
 use docli::ops::{generate, GenerateRequest, InputSource};
 use serde_json::{json, Value};
@@ -89,10 +91,13 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     ]);
     assert!(result.status.success());
     let bytes = fs::read(single.join("index.html")).unwrap();
-    assert_eq!(
-        identifier_layout::without_identifier_layout(std::str::from_utf8(&bytes).unwrap(), true)
-            .as_bytes(),
-        include_bytes!("../fixtures/join-single/first-cli.html")
+    strict_json::assert_legacy_page(
+        &identifier_layout::without_identifier_layout(
+            std::str::from_utf8(&bytes).unwrap(),
+            true,
+            false,
+        ),
+        include_str!("../fixtures/join-single/first-cli.html"),
     );
     let expected = json!({"version":"1", "ok":true, "data":{"operation":"generate", "input":a, "model_name":"First CLI", "html_dir":single, "preview_dir":null, "outputs":[{"kind":"html", "path":single.join("index.html"), "bytes":bytes.len(), "sha256":hash(&bytes)}]}, "error":null});
     let actual: Value = serde_json::from_slice(&result.stdout).unwrap();
@@ -132,28 +137,34 @@ fn conflicts_report_inputs_and_never_write() {
         }
         assert!(!out.exists());
     }
-    let result = generate(GenerateRequest {
-        strict_links: false,
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: Vec::new(),
-        error_overlays: Vec::new(),
-        error_catalog_dir: None,
-        inputs: vec![
+    let result = generate({
+        let mut request = GenerateRequest::new(vec![
             InputSource::File(a),
             InputSource::DotnetProject("host.csproj".into()),
-        ],
-        html_dir: Some(out.clone()),
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
+        ]);
+        request.strict_links = false;
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = Vec::new();
+        request.error_overlays = Vec::new();
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.html_dir = Some(out.clone());
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request
     });
     assert_eq!(
         serde_json::to_value(result.error.unwrap().code).unwrap(),

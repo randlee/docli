@@ -10,13 +10,16 @@ pub mod clap_model;
 pub mod cli;
 #[cfg(feature = "render")]
 pub mod contract;
+pub mod diff;
 #[cfg(feature = "render")]
 pub mod error_catalog;
+pub mod input_error;
 #[cfg(feature = "render")]
 pub mod ops;
 #[cfg(feature = "render")]
 pub mod render;
 pub mod schema;
+pub mod schema_snapshot;
 pub mod search;
 #[cfg(feature = "render")]
 pub mod templates;

@@ -1,16 +1,70 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.4.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.5.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.4.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.5.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
 [docs/release-first-crates-io.md](docs/release-first-crates-io.md) and
 [README.sc-publish.md](README.sc-publish.md).
 
-## [Unreleased]
+## [0.5.0] — 2026-12-25
+
+### Added
+
+- Schema overview relationship diagrams, removed-table snapshot pages, and
+  actionable missing-input warnings in human and JSON output. Warning codes are
+  `DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,
+  `DOCLI.SCHEMA.UNNAMED_CONSTRAINT`, `DOCLI.SCHEMA.DEFINITION`, and
+  `DOCLI.SCHEMA.NO_HISTORY_LABELS`.
+- Schema history from labelled snapshots, with classified changes pages, table
+  and column badges, and tombstones for removed tables.
+- `docli diff --kind schema` compares validated tbls snapshots with typed,
+  rule-classified changes and optional breaking/unknown compatibility gates.
+- Offline schema index and per-table pages with engine tabs, search, relations,
+  and path-independent embedded snapshot data.
+- Schema snapshot validation from tbls JSON through `--schema-dir` and repeatable
+  `--schema`, with optional shared-table membership parity checks.
+- Historical tbls snapshots of atm-core's fresh SQLite schema at seven
+  releases, with a reproducible backfill script and provenance.
+
+### Changed (breaking)
+
+- Rust callers constructing or destructuring `GenerateResponse` must account
+  for its new `schema`, `ignored`, and `warnings` fields.
+- Rust library callers constructing `GenerateRequest` must initialize its schema
+  fields `schema_dir`, `schema_files`, `schema_membership`, `schema_history`,
+  and `schema_label`; use `GenerateRequest::new(inputs)` or `Default` and set
+  options afterward. `GenerateRequest` and `GenerateResponse` are now
+  non-exhaustive. `error_catalog::load` returns `InputError` instead of
+  `CatalogError`; committed input failures expose file/key/detail.
+- `ErrorCode` and `ErrorKind` are non-exhaustive. Matches must account for the
+  new `DiffGateFailed` variant (`DOCLI.DIFF_GATE_FAILED`).
+  Its insertion changes the numeric discriminant of `ErrorCode::Internal` from 7
+  to 8; callers casting variants to integers must account for the change.
+- `diff::diff_schema` validates both inputs and returns `Result`; `SafeName::new`
+  validates library-supplied names. `SchemaWarning`, `RuleRow`, and `ErrorPage`
+  are non-exhaustive and have constructors; `ErrorPage.kind` now uses
+  `ErrorPageKind`. `DiffReport` exposes immutable changes and summary through
+  accessors. `ErrorBody` implements `Error`.
+- `render::error_catalog::render_pages` returns a `Result` so callers can
+  handle embedded JSON serialization errors.
+- Schema history labels now reserve `changes` as well as `index`.
+- Error codes whose slug is a reserved Windows device name now receive a
+  numeric suffix (for example, `CON` renders as `con-2.html`).
+
+### Changed
+
+- Schema and error references share the CLI shell and selected pack theme;
+  schema navigation, table details, and release descriptions were redesigned.
+- Default and reference layouts stack their navigation at narrow desktop
+  widths; the `cli-doc` pack also contains long section-table identifiers.
+- Embedded JSON in generated CLI and error pages escapes HTML-sensitive and
+  JavaScript line-separator characters while preserving the JSON values.
+  Custom template packs receive these strict serialized strings in
+  `model_json`, `search_json`, and `site_json`.
 
 ## [0.4.0] — 2026-12-20
 

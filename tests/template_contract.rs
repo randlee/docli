@@ -3,6 +3,8 @@
 //! `docli templates` success envelopes and `generate` preview (`REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`).
 
 mod common;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 
 use std::fs;
 use std::path::Path;
@@ -212,7 +214,7 @@ fn generate_default_template_explicit_html_matches_contract_bytes() {
             html_dir.to_string_lossy().as_ref()
         );
         let written = fs::read_to_string(html_dir.join("index.html")).expect("written html");
-        assert_eq!(written, expected, "template={template:?}");
+        strict_json::assert_legacy_page(&written, &expected);
     }
     assert!(!dir.join("site/cli").exists());
 }
@@ -326,7 +328,11 @@ fn mobile_layout_rules_render_for_every_pack() {
                 .into_owned()
         };
         let html = render_template(&dir, &model, &template, &dir.join(pack));
-        assert!(html.contains(usage), "{pack}: long usage missing");
+        let marker = "<script id=\"docli-data\" type=\"application/json\">";
+        let start = html.find(marker).expect("model script") + marker.len();
+        let end = start + html[start..].find("</script>").unwrap();
+        let data: serde_json::Value = serde_json::from_str(&html[start..end]).unwrap();
+        assert_eq!(data["usage"], usage, "{pack}: long usage changed");
         assert!(html
             .contains("a-very-long-unbroken-default-value-that-must-wrap-on-a-small-phone-screen"));
         assert!(

@@ -2,10 +2,13 @@
 // Verify generated site-{default,quarto-docs,fancytree-nav}/{camera,discover,layout-stress}.html.
 // Usage: NODE_PATH=/path/to/node_modules DOCLI_CHROME=/path/to/chrome \
 //   node scripts/check-argument-layout.cjs /path/to/sites-root
+//   node scripts/check-argument-layout.cjs --cli /path/to/generated-site [route]
 // Requires playwright-core 1.66.1 and Chrome. This optional browser check is not run in CI.
-// Consumer: doc-quality, gating argument-table layout against card overflow and clipped cells.
-// Retire when equivalent browser coverage runs in CI.
+// Consumer: doc-quality, gating argument-table, schema-page, and CLI-route layout against overflow.
+// Retire when equivalent argument, schema, and CLI-route browser coverage runs in CI.
 "use strict";
+if (process.argv[2] === "--cli") { require("./check-cli-route-layout.cjs"); return; }
+if (process.argv[2] === "--schema") { require("./check-schema-layout.cjs"); return; }
 const { chromium } = require("playwright-core");
 const { pathToFileURL } = require("url");
 const path = require("path");

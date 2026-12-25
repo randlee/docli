@@ -7,11 +7,45 @@
   <style>
     body { font-family: -apple-system, system-ui, sans-serif; max-width: 52rem; margin: 3rem auto; padding: 0 1.5rem; line-height: 1.6; color: #1a1a2e; }
     nav a { margin-right: 1rem; }
+    ul.announcement-list { list-style: none; padding: 0; }
+    ul.announcement-list li { margin: 0 0 1.6rem; padding-bottom: 1.2rem; border-bottom: 1px solid #e6e6ef; }
+    ul.announcement-list li:last-child { border-bottom: none; }
+    .when { display: block; font-size: 0.85rem; letter-spacing: 0.02em; text-transform: uppercase; color: #6b6b85; }
+    ul.announcement-list a { font-size: 1.05rem; font-weight: 600; text-decoration: none; }
+    .what { display: block; color: #3d3d55; }
   </style>
 </head>
 <body>
   <nav><a href="../">&#8592; docli home</a></nav>
   <h1>Announcements</h1>
-  <p>Release announcements for docli will appear here.</p>
+  <p>Release announcements for docli. The Rust crate is <code>sc-docli</code>; the binaries are <code>docli</code> and <code>cargo-docli</code>.</p>
+
+  <ul class="announcement-list">
+    <li>
+      <span class="when">20 Dec 2026 · v0.4.0</span>
+      <a href="docli-v0.4.0.md">Error Catalog Rendering, Honest Severity Tables</a>
+      <span class="what">Generate the error reference from the catalogs the binary enforces: validated inputs, wire-code grouping, an index with severity tables, and a page per code.</span>
+    </li>
+    <li>
+      <span class="when">19 Dec 2026 · v0.3.1</span>
+      <a href="docli-v0.3.1.md">Readable Identifier Columns, Multi-CLI Navigation</a>
+      <span class="what">Long argument and section names wrap instead of stretching tables, multi-CLI indexes and switchers lay out predictably, and <code>cargo docli</code> accepts Cargo's subcommand argument.</span>
+    </li>
+    <li>
+      <span class="when">18 Dec 2026 · v0.3.0</span>
+      <a href="docli-v0.3.0.md">Sections, See-Also Links, Multi-Page Generation</a>
+      <span class="what">Environment variables, exit codes and error codes become first-class sections; see-also links resolve across models; one invocation can emit several pages with a static index.</span>
+    </li>
+    <li>
+      <span class="when">14 Oct 2026 · v0.2.0</span>
+      <a href="docli-v0.2.0.md">Published as sc-docli</a>
+      <span class="what">The crates.io package id settles on <code>sc-docli</code>, since the <code>docli</code> name is owned elsewhere. Binaries and release archives are unchanged.</span>
+    </li>
+    <li>
+      <span class="when">14 Oct 2026 · v0.1.0</span>
+      <a href="docli-v0.1.0.md">First Public Release</a>
+      <span class="what">A neutral command-tree model, a clap adapter, deterministic HTML and Markdown renderers, two embedded HTML packs, and the verification tooling behind them.</span>
+    </li>
+  </ul>
 </body>
 </html>

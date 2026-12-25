@@ -13,6 +13,33 @@ use serde::{Deserialize, Serialize};
 
 use crate::schema::CliModel;
 
+/// Windows device names reserved in generated paths and schema names.
+pub(crate) const RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// Additional names reserved by schema reference directories.
+pub(crate) const SCHEMA_INDEX_NAME: &str = "index";
+pub(crate) const SCHEMA_RESERVED_NAMES: &[&str] = &[SCHEMA_INDEX_NAME, "changes"];
+
+#[cfg(feature = "render")]
+pub(crate) fn schema_reserved_names() -> Vec<&'static str> {
+    RESERVED_NAMES
+        .iter()
+        .copied()
+        .chain(SCHEMA_RESERVED_NAMES.iter().copied())
+        .collect()
+}
+#[cfg(feature = "render")]
+pub(crate) fn error_reserved_names() -> Vec<&'static str> {
+    RESERVED_NAMES
+        .iter()
+        .copied()
+        .chain(std::iter::once(SCHEMA_INDEX_NAME))
+        .collect()
+}
+
 /// Searchable terms for one command and its ancestor anchors.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct SearchEntry {
@@ -127,6 +154,17 @@ pub fn matching_anchors(index: &[SearchEntry], query: &str) -> BTreeSet<String> 
         }
     }
     hits
+}
+
+#[cfg(feature = "render")]
+pub(crate) fn reference_name(value: &str, prefix: &str, used: &mut BTreeSet<String>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut name = slug(value);
+    if name.is_empty() {
+        name = format!("{prefix}-{:x}", Sha256::digest(value.as_bytes()))[..prefix.len() + 9]
+            .to_owned();
+    }
+    unique_anchor(&name, used)
 }
 
 /// DOM ids owned by bundled pack templates and their app scripts.

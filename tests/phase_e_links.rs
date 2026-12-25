@@ -73,25 +73,31 @@ fn request(
                 .join(pack),
         )
     });
-    GenerateRequest {
-        inputs,
-        html_dir: Some(html_dir),
-        html_file: None,
-        up_href: (!no_up_link).then(|| "https://docs.example.test/home".into()),
-        up_label: (!no_up_link).then(|| "Documentation home".into()),
-        no_up_link,
-        preview: false,
-        template,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index,
-        cross_links,
-        error_catalogs: Vec::new(),
-        error_overlays: Vec::new(),
-        error_catalog_dir: None,
-        strict_links: true,
+    {
+        let mut request = GenerateRequest::new(inputs);
+        request.html_dir = Some(html_dir);
+        request.html_file = None;
+        request.up_href = (!no_up_link).then(|| "https://docs.example.test/home".into());
+        request.up_label = (!no_up_link).then(|| "Documentation home".into());
+        request.no_up_link = no_up_link;
+        request.preview = false;
+        request.template = template;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = no_index;
+        request.cross_links = cross_links;
+        request.error_catalogs = Vec::new();
+        request.error_overlays = Vec::new();
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.strict_links = true;
+        request
     }
 }
 

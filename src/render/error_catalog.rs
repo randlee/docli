@@ -1,43 +1,234 @@
 //! Static HTML for catalog-wide error reference pages.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::contract::ErrorBody;
+use crate::render::reference_style::{
+    DEFAULT_MOBILE_BOUNDARY, DOCUMENT_END, ERROR, SELECTED_PACK_BOUNDARY,
+};
+use crate::search::reference_name;
+use crate::templates::page::escape_html as escape;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
-use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use crate::schema::ErrorCodeSpec;
 
+/// Type of error reference page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ErrorPageKind {
+    /// Catalog-wide index of error codes.
+    Index,
+    /// Detail page for one error code.
+    Entry,
+}
+impl ErrorPageKind {
+    /// Stable artifact classification.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Index => "error-index",
+            Self::Entry => "error-entry",
+        }
+    }
+}
+
 /// A generated error reference page and its relative output name.
+#[non_exhaustive]
 pub struct ErrorPage {
     /// Filename beneath `errors/`.
     pub filename: String,
     /// Complete UTF-8 HTML document.
     pub html: String,
-    /// `error-index` or `error-entry`.
-    pub kind: &'static str,
+    /// Page classification; use [`ErrorPageKind::as_str`] for the artifact name.
+    pub kind: ErrorPageKind,
+}
+
+impl ErrorPage {
+    /// Construct a rendered page and its output classification.
+    pub fn new(filename: String, html: String, kind: ErrorPageKind) -> Self {
+        Self {
+            filename,
+            html,
+            kind,
+        }
+    }
 }
 
 /// Render an index and one page per error code.
-pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Vec<ErrorPage> {
+pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Result<Vec<ErrorPage>, ErrorBody> {
+    render_pages_with_style(
+        catalog,
+        &crate::render::reference_style::default_style(),
+        "../index.html",
+        false,
+        false,
+    )
+}
+
+pub(crate) fn render_pages_with_style(
+    catalog: &[ErrorCodeSpec],
+    style: &str,
+    crumb: &str,
+    has_schema: bool,
+    composite_style: bool,
+) -> Result<Vec<ErrorPage>, ErrorBody> {
     if catalog.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let filenames = filenames(catalog);
+    let mut codes = BTreeSet::new();
+    for entry in catalog {
+        if !codes.insert(&entry.code) {
+            return Err(ErrorBody::committed_input_invalid(
+                "error catalog",
+                "",
+                &format!("duplicate error code {:?}", entry.code),
+            ));
+        }
+    }
+    let mut used: BTreeSet<String> = crate::search::error_reserved_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let filenames: BTreeMap<String, String> = catalog
+        .iter()
+        .map(|entry| {
+            (
+                entry.code.clone(),
+                format!("{}.html", reference_name(&entry.code, "error", &mut used)),
+            )
+        })
+        .collect();
     let mut pages = vec![ErrorPage {
         filename: "index.html".into(),
-        html: render_index(catalog, &filenames),
-        kind: "error-index",
+        html: render_index(catalog, &filenames).map_err(|e| ErrorBody::internal(e.to_string()))?,
+        kind: ErrorPageKind::Index,
     }];
     pages.extend(catalog.iter().map(|entry| ErrorPage {
         filename: filenames[&entry.code].clone(),
         html: render_entry(entry),
-        kind: "error-entry",
+        kind: ErrorPageKind::Entry,
     }));
-    pages
+    for page in &mut pages {
+        let mut nav = String::new();
+        for (target, label) in std::iter::once(("index.html", "All errors")).chain(
+            filenames
+                .iter()
+                .filter(|(_, file)| page.filename == "index.html" || **file == page.filename)
+                .map(|(code, file)| (file.as_str(), code.as_str())),
+        ) {
+            let current = if page.filename == target {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            nav.push_str(&format!(
+                "<a href=\"{}\"{}>{}</a>",
+                escape(target),
+                current,
+                escape(label)
+            ));
+        }
+        if has_schema {
+            nav.push_str("<a href=\"../schema/index.html\">Schemas</a>");
+        }
+        let content = error_content(&page.html)?;
+        let header_search = if page.filename == "index.html" {
+            "<label class=\"search\">Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>"
+        } else {
+            "<label class=\"search\">Search <input id=\"error-nav-search\" type=\"search\"></label>"
+        };
+        let compact_style = compact_reference_style(style, composite_style)?;
+        let detail_style;
+        let extra = if page.filename == "index.html" {
+            ERROR
+        } else {
+            detail_style = ERROR
+                .split_inclusive('}')
+                .filter(|rule| {
+                    !rule.starts_with(".error-crate")
+                        && !rule.starts_with(".error-class")
+                        && !rule.starts_with(".error-index-table")
+                        && !rule.starts_with("#no-error-matches")
+                        && !rule.starts_with(".error-description")
+                })
+                .collect::<String>();
+            &detail_style
+        };
+        page.html = crate::render::reference_style::shell(
+            &content,
+            &compact_style,
+            extra,
+            &nav,
+            crumb,
+            header_search,
+        )?;
+        if page.filename != "index.html" {
+            page.html = replace_slot(&page.html, DOCUMENT_END, &format!("<script>document.getElementById('error-nav-search').oninput=e=>document.querySelectorAll('#tree a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()))</script>{DOCUMENT_END}"))?;
+        }
+    }
+    Ok(pages)
 }
 
-fn render_index(catalog: &[ErrorCodeSpec], filenames: &BTreeMap<String, String>) -> String {
+fn replace_slot(html: &str, marker: &str, replacement: &str) -> Result<String, ErrorBody> {
+    if !html.contains(marker) {
+        return Err(ErrorBody::internal(format!(
+            "error page slot missing: {marker}"
+        )));
+    }
+    Ok(html.replacen(marker, replacement, 1))
+}
+
+fn error_content(html: &str) -> Result<String, ErrorBody> {
+    let (header, _) = html
+        .split_once("<header>")
+        .and_then(|(_, rest)| rest.split_once("</header>"))
+        .ok_or_else(|| ErrorBody::internal("error header slot missing"))?;
+    let mut header = header.to_owned();
+    let start = header
+        .find("<h1>")
+        .ok_or_else(|| ErrorBody::internal("error heading start slot missing"))?;
+    let end = header[start..]
+        .find("</h1>")
+        .map(|n| start + n)
+        .ok_or_else(|| ErrorBody::internal("error heading end slot missing"))?;
+    header.replace_range(start..end + 5, "");
+    replace_slot(
+        html,
+        "<main>",
+        &format!("<main><div class=\"error-summary\">{header}</div>"),
+    )
+}
+
+fn compact_reference_style(style: &str, composite: bool) -> Result<String, ErrorBody> {
+    let (base, selected) = if composite {
+        let (base, selected) = style
+            .split_once(SELECTED_PACK_BOUNDARY)
+            .ok_or_else(|| ErrorBody::internal("selected pack boundary missing"))?;
+        if selected.contains(SELECTED_PACK_BOUNDARY) {
+            return Err(ErrorBody::internal("duplicate selected pack boundary"));
+        }
+        (base, selected)
+    } else {
+        let (base, _) = style
+            .split_once(DEFAULT_MOBILE_BOUNDARY)
+            .ok_or_else(|| ErrorBody::internal("reference stylesheet boundary missing"))?;
+        (base, "")
+    };
+    let compact: String = base
+        .lines()
+        .filter(|line| {
+            !(line.ends_with('}')
+                && (line.starts_with(".card")
+                    || line.starts_with("pre.usage")
+                    || line.starts_with("#tree ")))
+        })
+        .collect();
+    Ok(format!("{compact}{selected}"))
+}
+
+fn render_index(
+    catalog: &[ErrorCodeSpec],
+    filenames: &BTreeMap<String, String>,
+) -> Result<String, serde_json::Error> {
     let mut groups = BTreeMap::<String, BTreeMap<String, Vec<&ErrorCodeSpec>>>::new();
     let mut modules = BTreeSet::new();
     for entry in catalog {
@@ -115,16 +306,22 @@ fn render_index(catalog: &[ErrorCodeSpec], filenames: &BTreeMap<String, String>)
         }
         groups_html.push_str("</section>");
     }
-    let data = serde_json::to_value(catalog).expect("ErrorCodeSpec values are serializable");
-    format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title><style>{STYLE}</style></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
+    #[derive(serde::Serialize)]
+    struct CatalogData<'a> {
+        error_catalog: &'a [ErrorCodeSpec],
+    }
+    let data = crate::templates::embed_json(&CatalogData {
+        error_catalog: catalog,
+    })?;
+    Ok(format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script>{DOCUMENT_END}",
         groups_html = groups_html,
         module_options = modules
             .iter()
             .map(|module| format!("<option value=\"{}\">{}</option>", escape(module), escape(module)))
             .collect::<String>(),
-        data = crate::templates::embed_json(&json!({"error_catalog": data})),
-    )
+        data = data,
+    ))
 }
 
 fn render_entry(entry: &ErrorCodeSpec) -> String {
@@ -204,7 +401,7 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
         .map(|description| format!("<p class=\"class-description\">{}</p>", escape(description)))
         .unwrap_or_default();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title><style>{STYLE}</style></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main>{DOCUMENT_END}",
         code = escape(&entry.code),
         crate_name = escape(entry.crate_name.as_deref().unwrap_or("Unspecified crate")),
         class = escape(entry.class.as_deref().unwrap_or("Unclassified")),
@@ -216,43 +413,6 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
             format!("<section><h2>Message placeholders</h2><dl>{placeholder_html}</dl></section>")
         },
     )
-}
-
-fn filenames(catalog: &[ErrorCodeSpec]) -> BTreeMap<String, String> {
-    let mut filenames = BTreeMap::new();
-    let mut used = HashSet::from(["index.html".to_owned()]);
-    for entry in catalog {
-        let slug = slug(&entry.code);
-        let mut filename = format!("{slug}.html");
-        let mut suffix = 2usize;
-        while !used.insert(filename.clone()) {
-            filename = format!("{slug}-{suffix}.html");
-            suffix += 1;
-        }
-        filenames.insert(entry.code.clone(), filename);
-    }
-    filenames
-}
-
-fn slug(value: &str) -> String {
-    let mut out = String::new();
-    let mut dash = false;
-    for ch in value.chars() {
-        if ch.is_ascii_alphanumeric() {
-            if dash && !out.is_empty() {
-                out.push('-');
-            }
-            out.push(ch.to_ascii_lowercase());
-            dash = false;
-        } else {
-            dash = true;
-        }
-    }
-    if out.is_empty() {
-        format!("error-{:x}", Sha256::digest(value.as_bytes()))[..14].to_owned()
-    } else {
-        out
-    }
 }
 
 fn metadata_row(out: &mut String, label: &str, value: Option<&str>) {
@@ -354,25 +514,62 @@ fn render_inline_markdown(markdown: &str) -> String {
         .to_owned()
 }
 
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-const STYLE: &str = r#"
-:root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif;--surface:#fff;--ink:#18212a;--muted:#536273;--line:#d7e0e8;--accent:#176b87;--severity-error:#b42318;--severity-warning:#805400;--severity-info:#006c8e}
-@media(prefers-color-scheme:dark){:root{--surface:#131a20;--ink:#e8eef3;--muted:#b0bdc8;--line:#35424d;--accent:#78cbe5;--severity-error:#ff7166;--severity-warning:#ffd166;--severity-info:#80d8f0}}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}a{color:var(--accent)}.error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--severity-error)}.severity-warning{color:var(--severity-warning)}.severity-info{color:var(--severity-info)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
-"#;
-
 const SEARCH_SCRIPT: &str = r#"const search=document.getElementById('error-search');const moduleFilter=document.getElementById('module-filter');const noMatches=document.getElementById('no-error-matches');function filterRows(){const query=search.value.trim().toLowerCase();const module=moduleFilter.value;const rows=document.querySelectorAll('[data-error-row]');let visibleCount=0;for(const row of rows){row.hidden=!row.dataset.search.includes(query)||(module!==''&&row.dataset.module!==module);if(!row.hidden)visibleCount++;}for(const section of document.querySelectorAll('[data-error-class]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-row]')).some(row=>!row.hidden);for(const section of document.querySelectorAll('[data-error-crate]'))section.hidden=!Array.from(section.querySelectorAll('[data-error-class]')).some(group=>!group.hidden);noMatches.hidden=visibleCount!==0;}search.addEventListener('input',filterRows);moduleFilter.addEventListener('change',filterRows);"#;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn missing_error_page_slots_are_typed_errors() {
+        fn check(result: Result<String, crate::contract::ErrorBody>, cause: &str) {
+            let err = result.unwrap_err();
+            assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+            assert_eq!(err.details["cause"], cause);
+        }
+        let valid = "<header><h1>Title</h1></header><main>body</main></body></html>";
+        assert!(super::error_content(valid).is_ok());
+        for (marker, cause) in [
+            ("<header>", "error header slot missing"),
+            ("</header>", "error header slot missing"),
+            ("<h1>", "error heading start slot missing"),
+            ("</h1>", "error heading end slot missing"),
+            ("<main>", "error page slot missing: <main>"),
+        ] {
+            check(super::error_content(&valid.replacen(marker, "", 1)), cause);
+        }
+        assert!(super::replace_slot(valid, super::DOCUMENT_END, "x").is_ok());
+        check(
+            super::replace_slot("<body>", super::DOCUMENT_END, "x"),
+            "error page slot missing: </body></html>",
+        );
+        check(
+            super::compact_reference_style("no boundary", false),
+            "reference stylesheet boundary missing",
+        );
+        check(
+            super::compact_reference_style("no boundary", true),
+            "selected pack boundary missing",
+        );
+        let duplicate = format!(
+            "base{}selected{}duplicate",
+            super::SELECTED_PACK_BOUNDARY,
+            super::SELECTED_PACK_BOUNDARY
+        );
+        check(
+            super::compact_reference_style(&duplicate, true),
+            "duplicate selected pack boundary",
+        );
+        let composite = format!("base{}selected", super::SELECTED_PACK_BOUNDARY);
+        assert_eq!(
+            super::compact_reference_style(&composite, true).unwrap(),
+            "baseselected"
+        );
+        let normal = format!("base{}{{}}", super::DEFAULT_MOBILE_BOUNDARY);
+        assert_eq!(
+            super::compact_reference_style(&normal, false).unwrap(),
+            "base"
+        );
+    }
+
     use super::{render_message, render_pages};
     use crate::schema::ErrorCodeSpec;
     use serde_json::json;
@@ -390,7 +587,7 @@ mod tests {
             "hint":"inspect {name}"
         }))
         .unwrap();
-        let pages = render_pages(&[entry]);
+        let pages = render_pages(&[entry]).unwrap();
         assert_eq!(pages.len(), 2);
         let detail = &pages[1].html;
         assert!(detail.contains("<code class=\"error-placeholder\">{name}</code>"));
@@ -404,6 +601,50 @@ mod tests {
     }
 
     #[test]
+    fn reserved_names_and_collisions_use_shared_unique_names() {
+        let catalog: Vec<ErrorCodeSpec> = serde_json::from_value(json!([
+            {"code":"INDEX", "meaning":"index"},
+            {"code":"CON", "meaning":"device"},
+            {"code":"a.b", "meaning":"first"},
+            {"code":"a-b", "meaning":"second"}
+        ]))
+        .unwrap();
+        let names: Vec<_> = render_pages(&catalog)
+            .unwrap()
+            .into_iter()
+            .map(|page| page.filename)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "index.html",
+                "index-2.html",
+                "con-2.html",
+                "a-b.html",
+                "a-b-2.html"
+            ]
+        );
+    }
+
+    #[test]
+    fn error_index_embeds_hostile_catalog_losslessly() {
+        let hostile = "<>&\u{2028}\u{2029}</script><!--";
+        let entry: ErrorCodeSpec =
+            serde_json::from_value(json!({"code":"HOSTILE", "meaning":hostile})).unwrap();
+        let pages = render_pages(&[entry]).unwrap();
+        let html = &pages[0].html;
+        let marker = "<script id=\"docli-data\" type=\"application/json\">";
+        let start = html.find(marker).unwrap() + marker.len();
+        let end = start + html[start..].find("</script>").unwrap();
+        let payload = &html[start..end];
+        for c in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+            assert!(!payload.contains(c));
+        }
+        let data: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(data["error_catalog"][0]["meaning"], hostile);
+    }
+
+    #[test]
     fn long_error_codes_wrap_in_headings_messages_and_lists() {
         let entry: ErrorCodeSpec = serde_json::from_value(json!({
             "code":"ERR_EXTRACT_XML_CHILD_STRUCTURE_MISMATCH_WITH_EXTRA_LONG_SUFFIX",
@@ -411,7 +652,7 @@ mod tests {
             "severity":"error"
         }))
         .unwrap();
-        let pages = render_pages(&[entry]);
+        let pages = render_pages(&[entry]).unwrap();
         assert!(pages.iter().all(|page| page
             .html
             .contains("h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}")));
@@ -423,7 +664,7 @@ mod tests {
             "code":"SAFE", "meaning":"example", "description":
               "[ok](https://example.com) [mail](mailto:a@example.com) [relative](../guide) [fragment](#part) [bad](javascript:alert) ![bad image](data:image/png;base64,AAAA) [vb](vbscript:run)"
         })).unwrap();
-        for page in render_pages(&[entry]) {
+        for page in render_pages(&[entry]).unwrap() {
             assert!(page.html.contains("href=\"https://example.com\""));
             assert!(page.html.contains("href=\"mailto:a@example.com\""));
             assert!(page.html.contains("href=\"../guide\""));
@@ -443,7 +684,7 @@ mod tests {
             {"code":"C.OTHER","meaning":"c","crate":"a-crate","class":"OUTPUT","module":"module-c","severity":"info"}
         ]))
         .unwrap();
-        let pages = render_pages(&catalog);
+        let pages = render_pages(&catalog).unwrap();
         let index = &pages[0].html;
         let a_crate = index.find("<h2>a-crate</h2>").unwrap();
         let z_crate = index.find("<h2>z-crate</h2>").unwrap();
@@ -479,7 +720,7 @@ mod tests {
             }
         ]))
         .unwrap();
-        let pages = render_pages(&catalog);
+        let pages = render_pages(&catalog).unwrap();
         let index = &pages[0].html;
         let severity = index.find("<th scope=\"col\">Severity</th>").unwrap();
         let code = index.find("<th scope=\"col\">Code</th>").unwrap();

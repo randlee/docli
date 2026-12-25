@@ -1,0 +1,129 @@
+{
+  "name": "synthetic",
+  "tables": [
+    {
+      "name": "parents",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "x_column": {
+            "a": 1
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "name": "parents_pk",
+          "table": "parents",
+          "columns": [
+            "id"
+          ],
+          "x_index": true,
+          "def": "CREATE INDEX parents_pk"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "parents_pk",
+          "type": "PRIMARY KEY",
+          "table": "parents",
+          "columns": [
+            "id"
+          ],
+          "x_constraint": 3,
+          "def": "PRIMARY KEY (id)"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "parents_touch",
+          "def": "CREATE TRIGGER x",
+          "x_trigger": "v"
+        }
+      ],
+      "x_table": {
+        "z": 2
+      }
+    },
+    {
+      "name": "children",
+      "columns": [
+        {
+          "name": "parent_id",
+          "type": "integer",
+          "nullable": true
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "name": "parents",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "x_column": {
+            "a": 1
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "name": "parents_pk",
+          "table": "parents",
+          "columns": [
+            "id"
+          ],
+          "x_index": true,
+          "def": "CREATE INDEX parents_pk"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "parents_pk",
+          "type": "PRIMARY KEY",
+          "table": "parents",
+          "columns": [
+            "id"
+          ],
+          "x_constraint": 3,
+          "def": "PRIMARY KEY (id)"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "parents_touch",
+          "def": "CREATE TRIGGER x",
+          "x_trigger": "v"
+        }
+      ],
+      "x_table": {
+        "z": 2
+      }
+    }
+  ],
+  "relations": [
+    {
+      "table": "children",
+      "parent_table": "parents",
+      "columns": [
+        "parent_id"
+      ],
+      "parent_columns": [
+        "id"
+      ],
+      "def": "children.parent_id = parents.id",
+      "x_relation": [
+        1
+      ]
+    }
+  ],
+  "x_top": {
+    "hello": "world"
+  }
+}

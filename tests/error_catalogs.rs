@@ -50,27 +50,33 @@ fn generate_request(
     overlays: Vec<PathBuf>,
     directory: Option<PathBuf>,
 ) -> GenerateRequest {
-    GenerateRequest {
-        inputs: vec![InputSource::File(
+    {
+        let mut request = GenerateRequest::new(vec![InputSource::File(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/contract/model.json"),
-        )],
-        html_dir: Some(temp.join("site")),
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: catalogs,
-        error_overlays: overlays,
-        error_catalog_dir: directory,
-        strict_links: false,
+        )]);
+        request.html_dir = Some(temp.join("site"));
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = catalogs;
+        request.error_overlays = overlays;
+        request.error_catalog_dir = directory;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.strict_links = false;
+        request
     }
 }
 
@@ -212,7 +218,7 @@ fn every_catalog_conflict_is_input_invalid() {
     unknown_major["schema"] = json!("sc-error/catalog/9");
     let unknown_path = write_json(temp.path(), "unknown.errors.json", &unknown_major);
     let unknown_error = assert_invalid_generate(temp.path(), vec![unknown_path], Vec::new());
-    assert!(unknown_error.details["cause"]
+    assert!(unknown_error.details["detail"]
         .as_str()
         .unwrap()
         .contains("sc-error/catalog/9"));
@@ -222,7 +228,7 @@ fn every_catalog_conflict_is_input_invalid() {
     let unknown_overlay_path = write_json(temp.path(), "unknown.overlay.json", &unknown_overlay);
     let overlay_error =
         assert_invalid_generate(temp.path(), Vec::new(), vec![unknown_overlay_path]);
-    assert!(overlay_error.details["cause"]
+    assert!(overlay_error.details["detail"]
         .as_str()
         .unwrap()
         .contains("sc-error/overlay/9"));
@@ -378,6 +384,19 @@ fn real_sc_compose_catalogs_render_end_to_end() {
         .filter(|path| path.file_name().unwrap() != "index.html")
         .collect::<Vec<_>>();
     assert_eq!(detail_pages.len(), 146);
+    let mut actual_names: Vec<_> = fs::read_dir(&error_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    actual_names.sort();
+    let expected_names: Vec<_> =
+        include_str!("fixtures/error-catalog/sc-compose-0.4.0-filenames.txt")
+            .lines()
+            .collect();
+    assert_eq!(
+        actual_names, expected_names,
+        "0.4.0 sc-compose error filenames must remain stable"
+    );
     for page in detail_pages {
         let html = fs::read_to_string(page).unwrap();
         assert!(!html.contains("id=\"docli-data\""));
@@ -397,11 +416,16 @@ fn repeated_code_requires_exactly_one_primary() {
         .unwrap()
         .extend([primary, shared]);
     let path = write_json(temp.path(), "duplicate.errors.json", &base);
-    let typed: error_catalog::CatalogError =
+    let typed: docli::input_error::InputError =
         error_catalog::load(std::slice::from_ref(&path), &[], None).unwrap_err();
     assert!(typed.to_string().contains("ERR_MULTIPLE_PRIMARY"));
-    let error = assert_invalid_generate(temp.path(), vec![path], vec![]);
-    assert!(error.details["cause"]
+    assert_eq!(typed.file, path.display().to_string());
+    assert_eq!(typed.key, "");
+    assert!(typed.detail.contains("ERR_MULTIPLE_PRIMARY"));
+    let error = assert_invalid_generate(temp.path(), vec![path.clone()], vec![]);
+    assert_eq!(error.details["file"], path.display().to_string());
+    assert_eq!(error.details["key"], "");
+    assert!(error.details["detail"]
         .as_str()
         .unwrap()
         .contains("ERR_MULTIPLE_PRIMARY"));
@@ -421,7 +445,7 @@ fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
         &json!({"schema":"sc-error/overlay/1","adapter":"demo-cli","codes":{},"omitted":["ERR_MISSING"]}),
     );
     let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![orphan]);
-    assert!(error.details["cause"]
+    assert!(error.details["detail"]
         .as_str()
         .unwrap()
         .contains("ERR_MISSING"));
@@ -440,7 +464,7 @@ fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
             &overlay("ERR_PRESENT", json!({field:second})),
         );
         let error = assert_invalid_generate(temp.path(), vec![base.clone()], vec![one, two]);
-        let cause = error.details["cause"].as_str().unwrap();
+        let cause = error.details["detail"].as_str().unwrap();
         assert!(
             cause.contains("ERR_PRESENT") && cause.contains(field),
             "{cause}"
@@ -473,7 +497,8 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
     assert!(dir.join("a-b.html").exists() && dir.join("a-b-2.html").exists());
     let pages = docli::render::error_catalog::render_pages(
         &error_catalog::load(&[path], &[], None).unwrap(),
-    );
+    )
+    .unwrap();
     let names: Vec<_> = pages
         .iter()
         .map(|p| p.filename.clone())
@@ -492,7 +517,8 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
             None,
         )
         .unwrap(),
-    );
+    )
+    .unwrap();
     let reverse_names: Vec<_> = reverse
         .iter()
         .map(|p| p.filename.clone())
