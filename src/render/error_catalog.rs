@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::contract::ErrorBody;
 use crate::render::reference_style::{
-    DEFAULT_MOBILE_BOUNDARY, DOCUMENT_END, ERROR, ERROR_SEARCH_LABEL, SELECTED_PACK_BOUNDARY,
+    DEFAULT_MOBILE_BOUNDARY, DOCUMENT_END, ERROR, SELECTED_PACK_BOUNDARY,
 };
 use crate::search::{reference_name, RESERVED_NAMES};
 use crate::templates::page::escape_html as escape;
@@ -91,7 +91,7 @@ pub(crate) fn render_pages_with_style(
         if has_schema {
             nav.push_str("<a href=\"../schema/index.html\">Schemas</a>");
         }
-        let content = error_content(&page.html, page.filename == "index.html")?;
+        let content = error_content(&page.html)?;
         let header_search = if page.filename == "index.html" {
             "<label class=\"search\">Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>"
         } else {
@@ -138,16 +138,12 @@ fn replace_slot(html: &str, marker: &str, replacement: &str) -> Result<String, E
     Ok(html.replacen(marker, replacement, 1))
 }
 
-fn error_content(html: &str, is_index: bool) -> Result<String, ErrorBody> {
+fn error_content(html: &str) -> Result<String, ErrorBody> {
     let (header, _) = html
         .split_once("<header>")
         .and_then(|(_, rest)| rest.split_once("</header>"))
         .ok_or_else(|| ErrorBody::internal("error header slot missing"))?;
-    let mut header = if is_index {
-        replace_slot(header, ERROR_SEARCH_LABEL, "")?
-    } else {
-        header.to_owned()
-    };
+    let mut header = header.to_owned();
     let start = header
         .find("<h1>")
         .ok_or_else(|| ErrorBody::internal("error heading start slot missing"))?;
@@ -279,7 +275,7 @@ fn render_index(
         error_catalog: catalog,
     })?;
     Ok(format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1>{ERROR_SEARCH_LABEL}<label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script>{DOCUMENT_END}",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script>{DOCUMENT_END}",
         groups_html = groups_html,
         module_options = modules
             .iter()
@@ -491,7 +487,7 @@ mod tests {
             assert_eq!(err.details["cause"], cause);
         }
         let valid = "<header><h1>Title</h1></header><main>body</main></body></html>";
-        assert!(super::error_content(valid, false).is_ok());
+        assert!(super::error_content(valid).is_ok());
         for (marker, cause) in [
             ("<header>", "error header slot missing"),
             ("</header>", "error header slot missing"),
@@ -499,19 +495,12 @@ mod tests {
             ("</h1>", "error heading end slot missing"),
             ("<main>", "error page slot missing: <main>"),
         ] {
-            check(
-                super::error_content(&valid.replacen(marker, "", 1), false),
-                cause,
-            );
+            check(super::error_content(&valid.replacen(marker, "", 1)), cause);
         }
         assert!(super::replace_slot(valid, super::DOCUMENT_END, "x").is_ok());
         check(
             super::replace_slot("<body>", super::DOCUMENT_END, "x"),
             "error page slot missing: </body></html>",
-        );
-        check(
-            super::error_content(valid, true),
-            &format!("error page slot missing: {}", super::ERROR_SEARCH_LABEL),
         );
         check(
             super::compact_reference_style("no boundary", false),

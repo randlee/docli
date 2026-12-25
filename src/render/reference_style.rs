@@ -21,7 +21,6 @@ pub(crate) const ERROR: &str = r#".error-crate{margin:1.25rem auto}.error-crate>
 pub(crate) const DEFAULT_MOBILE_BOUNDARY: &str = "@media screen and (max-width:760px)";
 pub(crate) const SELECTED_PACK_BOUNDARY: &str = "/*docli-selected-pack*/";
 pub(crate) const DOCUMENT_END: &str = "</body></html>";
-pub(crate) const ERROR_SEARCH_LABEL: &str = "<label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>";
 
 pub(crate) const NAV_END: &str = "</nav></aside>";
 

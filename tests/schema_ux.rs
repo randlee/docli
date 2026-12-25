@@ -324,7 +324,22 @@ fn removed_table_page_uses_its_last_snapshot_and_is_in_navigation() {
         .iter()
         .filter(|item| item["kind"].as_str().unwrap_or("").starts_with("schema-"))
         .collect();
-    assert!(schema_outputs.len() >= 5);
+    let kinds = schema_outputs
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    for expected in [
+        "schema-index",
+        "schema-table",
+        "schema-removed-table",
+        "schema-changes-index",
+        "schema-changes",
+    ] {
+        assert!(
+            kinds.contains(expected),
+            "missing schema output kind {expected}: {kinds:?}"
+        );
+    }
     for item in schema_outputs {
         let path = item["path"].as_str().unwrap();
         let html = fs::read_to_string(path).unwrap();
@@ -898,6 +913,26 @@ fn composite_style_is_retained_for_error_catalog_with_nondefault_pack() {
         let data = envelope(&result);
         assert_eq!(data["ok"], true, "{data}");
         let index = fs::read_to_string(out.join("errors/index.html")).unwrap();
+        assert_eq!(index.matches("id=\"error-nav-search\"").count(), 0);
+        let details: Vec<_> = data["data"]["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["kind"] == "error-entry")
+            .collect();
+        assert!(!details.is_empty());
+        for detail in details {
+            let path = detail["path"].as_str().unwrap();
+            let html = fs::read_to_string(path).unwrap();
+            assert_eq!(html.matches("id=\"error-nav-search\"").count(), 1, "{path}");
+            assert_eq!(
+                html.matches("document.getElementById('error-nav-search').oninput")
+                    .count(),
+                1,
+                "{path}"
+            );
+        }
+
         assert!(
             index.contains("--sidebar-bg:"),
             "selected template tokens must survive compaction"
