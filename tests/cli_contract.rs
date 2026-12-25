@@ -438,30 +438,31 @@ fn ops_generate_writes_index_html_in_tmp() {
     let model = write_model(&dir);
     let tmp = dir.join("tmp");
 
-    let envelope = generate(GenerateRequest {
-        strict_links: false,
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        inputs: vec![InputSource::File(model)],
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: Vec::new(),
-        error_overlays: Vec::new(),
-        error_catalog_dir: None,
-        schema_dir: None,
-        schema_files: Vec::new(),
-        schema_membership: None,
-        schema_history: Vec::new(),
-        schema_label: None,
-        html_dir: Some(tmp.clone()),
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
+    let envelope = generate({
+        let mut request = GenerateRequest::new(vec![InputSource::File(model)]);
+        request.strict_links = false;
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = Vec::new();
+        request.error_overlays = Vec::new();
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.html_dir = Some(tmp.clone());
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request
     });
 
     assert!(envelope.ok);
@@ -796,7 +797,7 @@ fn generate_dotnet_project_writes_sample_html_when_tool_is_available() {
     let export = repo.join("dotnet/samples/Docli.Sample.Export/Docli.Sample.Export.csproj");
     let dir = unique_dir();
     let html_dir = dir.join("html");
-    let started = std::time::SystemTime::now();
+    let isolated_tmp = tempfile::tempdir().unwrap();
     let output = bin()
         .args([
             "generate",
@@ -808,6 +809,9 @@ fn generate_dotnet_project_writes_sample_html_when_tool_is_available() {
         .current_dir(repo)
         .env("PATH", path_without_docli_dotnet())
         .env("MSBUILDDISABLENODEREUSE", "1")
+        .env("TMPDIR", isolated_tmp.path())
+        .env("TMP", isolated_tmp.path())
+        .env("TEMP", isolated_tmp.path())
         .output()
         .expect("run generate --dotnet-project");
 
@@ -825,7 +829,7 @@ fn generate_dotnet_project_writes_sample_html_when_tool_is_available() {
         html.contains("<title>sample CLI Reference</title>"),
         "index.html did not render the sample command"
     );
-    let leaked = leaked_dotnet_project_json(started);
+    let leaked = leaked_dotnet_project_json(isolated_tmp.path());
     assert!(
         leaked.is_empty(),
         "generate left temp export JSON: {}",
@@ -898,24 +902,14 @@ fn path_without_docli_dotnet() -> std::ffi::OsString {
     std::env::join_paths(dirs).expect("join PATH without docli-dotnet")
 }
 
-fn leaked_dotnet_project_json(started: std::time::SystemTime) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if !name.starts_with("docli-dotnet-project-") {
-                return false;
-            }
-            entry
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .is_ok_and(|modified| modified >= started)
+fn leaked_dotnet_project_json(temp_dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(temp_dir)
+        .expect("read isolated temp directory")
+        .map(|entry| entry.expect("read temp entry").path())
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("docli-dotnet-project-"))
         })
-        .map(|entry| entry.path())
         .collect()
 }
 

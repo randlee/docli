@@ -139,10 +139,10 @@ pub struct ErrorCatalogArgs {
 
 #[derive(clap::Args)]
 pub struct SchemaInputArgs {
-    /// Directory containing <database>/<engine>.tbls.json snapshots.
+    /// Directory containing `<database>/<engine>.tbls.json` snapshots.
     #[arg(long = "schema-dir", value_name = "DIR")]
     pub schema_dir: Option<PathBuf>,
-    /// Explicit schema input: <database>/<engine>=<FILE> (repeatable).
+    /// Explicit schema input: `<database>/<engine>=<FILE>` (repeatable).
     #[arg(long = "schema", value_name = "DATABASE/ENGINE=FILE", action = clap::ArgAction::Append)]
     pub schema: Vec<String>,
     /// Optional membership TOML applied to every database.

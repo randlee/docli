@@ -61,7 +61,8 @@ pub struct ArtifactReport {
 }
 
 /// Request for [`generate`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct GenerateRequest {
     /// Model JSON sources, in output order.
     pub inputs: Vec<InputSource>,
@@ -111,6 +112,16 @@ pub struct GenerateRequest {
     pub schema_label: Option<String>,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
+}
+
+impl GenerateRequest {
+    /// Construct a request for the provided input sources using default options.
+    pub fn new(inputs: Vec<InputSource>) -> Self {
+        Self {
+            inputs,
+            ..Self::default()
+        }
+    }
 }
 
 /// One model page written by a multi-input generation.
@@ -176,6 +187,7 @@ impl SchemaWarningCode {
 
 /// Actionable warning about missing information in a committed schema snapshot.
 #[derive(Debug, Clone, Serialize)]
+#[non_exhaustive]
 pub struct SchemaWarning {
     /// Stable machine-readable warning code.
     pub code: SchemaWarningCode,
@@ -189,8 +201,27 @@ pub struct SchemaWarning {
     pub fix: &'static str,
 }
 
+impl SchemaWarning {
+    /// Construct an actionable warning with the correction for its code.
+    pub fn new(
+        code: SchemaWarningCode,
+        snapshot: String,
+        table: Option<String>,
+        field: String,
+    ) -> Self {
+        Self {
+            code,
+            snapshot,
+            table,
+            field,
+            fix: code.fix(),
+        }
+    }
+}
+
 /// Successful `generate` response.
 #[derive(Debug, Clone, Serialize)]
+#[non_exhaustive]
 pub struct GenerateResponse {
     /// Always `"generate"`.
     pub operation: &'static str,
@@ -335,11 +366,9 @@ fn windows_device_name(name: &str) -> bool {
         .next()
         .unwrap_or("")
         .trim_end_matches([' ', '.']);
-    let upper = stem.to_ascii_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+    crate::search::RESERVED_NAMES
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(stem))
 }
 
 fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
@@ -620,7 +649,7 @@ fn load_schema_inputs(
             "no tbls JSON snapshots found",
         ));
     }
-    let mut grouped = BTreeMap::<String, Vec<crate::schema_snapshot::EngineSnapshot>>::new();
+    let mut grouped = BTreeMap::<SafeName, Vec<crate::schema_snapshot::EngineSnapshot>>::new();
     let schema: serde_json::Value = serde_json::from_str(include_str!(
         "../spec/tbls.schema.json_schema.json"
     ))
@@ -633,7 +662,7 @@ fn load_schema_inputs(
     for (database, engine, path) in inputs {
         let file = schema_input_file(req.schema_dir.as_deref(), &path);
         let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
-        db_reserved.extend(["index", "changes"]);
+        db_reserved.extend(crate::search::SCHEMA_RESERVED_NAMES);
         let flag_input = req.schema_dir.is_none();
         let db = SafeName::parse(&database, &db_reserved).map_err(|e| {
             if flag_input {
@@ -662,7 +691,7 @@ fn load_schema_inputs(
         }
         let snap = parse_snapshot(&text, &db, &eng)
             .map_err(|e| ErrorBody::committed_input_invalid(&file, &e.key, &e.detail))?;
-        grouped.entry(database).or_default().push(snap);
+        grouped.entry(db).or_default().push(snap);
     }
     let membership = if let Some(path) = &req.schema_membership {
         let text = fs::read_to_string(path).map_err(|e| {
@@ -695,13 +724,10 @@ fn load_schema_inputs(
     let mut databases = grouped
         .into_iter()
         .map(|(name, engines)| {
-            let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
-            db_reserved.extend(["index", "changes"]);
-            let safe = SafeName::parse(&name, &db_reserved).expect("validated database name");
             let mut engines = engines;
             engines.sort_by(|a, b| a.engine.cmp(&b.engine));
             DatabaseSchema {
-                name: safe,
+                name,
                 engines,
                 membership: membership.clone(),
             }
@@ -756,7 +782,14 @@ pub fn diff_schema_dirs(
         Ok(set) => set,
         Err(error) => return Envelope::failure(error),
     };
-    let report = crate::diff::diff_schema(&old, &new, "old", "new");
+    let report = match crate::diff::diff_schema(&old, &new, "old", "new") {
+        Ok(report) => report,
+        Err(e) => {
+            return Envelope::failure(ErrorBody::committed_input_invalid(
+                &e.file, &e.key, &e.detail,
+            ))
+        }
+    };
     let failed = match fail_on {
         None => false,
         Some("breaking") => report.summary.breaking > 0,
@@ -796,7 +829,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         let mut names = std::collections::BTreeSet::new();
         let mut slugs = std::collections::BTreeSet::new();
         let mut reserved = crate::search::RESERVED_NAMES.to_vec();
-        reserved.push("index");
+        reserved.push(crate::search::SCHEMA_INDEX_NAME);
         for label in req
             .schema_history
             .iter()
@@ -913,7 +946,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                     label: pair[1].0.clone(),
                     report: crate::diff::diff_schema(
                         &pair[0].1, &pair[1].1, &pair[0].0, &pair[1].0,
-                    ),
+                    )
+                    .map_err(|e| ErrorBody::committed_input_invalid(&e.file, &e.key, &e.detail))?,
                 });
             }
         }

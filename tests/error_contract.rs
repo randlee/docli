@@ -1137,6 +1137,8 @@ fn dotnet_project_rejects_reserved_see_also_shape_and_semantics_before_writes() 
             paths.extend(std::env::split_paths(&existing));
         }
         command.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+        #[cfg(unix)]
+        command.current_dir(&dir);
         command.env("DOCLI_FAKE_STDOUT", json);
         let output = run(
             &mut command,
@@ -1234,6 +1236,8 @@ fn run_generate_dotnet_project_from(
         paths.extend(std::env::split_paths(&existing));
     }
     command.env("PATH", std::env::join_paths(paths).expect("join PATH"));
+    #[cfg(unix)]
+    command.current_dir(path_dirs.last().expect("fake tool directory"));
     for (key, value) in env {
         command.env(key, value);
     }
@@ -1253,24 +1257,9 @@ fn run_generate_dotnet_project_from(
 fn install_fake_docli_dotnet(dir: &std::path::Path) {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-
-        let path = dir.join("docli-dotnet");
-        fs::write(
-            &path,
-            "#!/bin/sh\n\
-             if [ -n \"${DOCLI_FAKE_STDERR:-}\" ]; then\n\
-               printf '%s' \"$DOCLI_FAKE_STDERR\" >&2\n\
-             fi\n\
-             if [ -n \"${DOCLI_FAKE_STDOUT:-}\" ]; then\n\
-               printf '%s' \"$DOCLI_FAKE_STDOUT\"\n\
-             fi\n\
-             exit \"${DOCLI_FAKE_EXIT:-0}\"\n",
-        )
-        .expect("write fake docli-dotnet");
-        let mut permissions = fs::metadata(&path).expect("fake metadata").permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&path, permissions).expect("chmod fake docli-dotnet");
+        use std::os::unix::fs::symlink;
+        symlink("/bin/sh", dir.join("docli-dotnet")).expect("link shell");
+        fs::write(dir.join("project"), "if [ -n \"${DOCLI_FAKE_STDERR:-}\" ]; then printf '%s' \"$DOCLI_FAKE_STDERR\" >&2; fi\nif [ -n \"${DOCLI_FAKE_STDOUT:-}\" ]; then printf '%s' \"$DOCLI_FAKE_STDOUT\"; fi\nexit \"${DOCLI_FAKE_EXIT:-0}\"\n").expect("write fake tool script");
     }
     #[cfg(windows)]
     {

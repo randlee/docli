@@ -13,6 +13,7 @@ use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use crate::schema::ErrorCodeSpec;
 
 /// A generated error reference page and its relative output name.
+#[non_exhaustive]
 pub struct ErrorPage {
     /// Filename beneath `errors/`.
     pub filename: String,
@@ -20,6 +21,17 @@ pub struct ErrorPage {
     pub html: String,
     /// `error-index` or `error-entry`.
     pub kind: &'static str,
+}
+
+impl ErrorPage {
+    /// Construct a rendered page and its output classification.
+    pub fn new(filename: String, html: String, kind: &'static str) -> Self {
+        Self {
+            filename,
+            html,
+            kind,
+        }
+    }
 }
 
 /// Render an index and one page per error code.
@@ -46,7 +58,12 @@ pub(crate) fn render_pages_with_style(
     let mut used: BTreeSet<String> = RESERVED_NAMES
         .iter()
         .copied()
-        .chain(["index"])
+        .chain(
+            crate::search::SCHEMA_RESERVED_NAMES
+                .iter()
+                .copied()
+                .filter(|s| *s == crate::search::SCHEMA_INDEX_NAME),
+        )
         .map(str::to_owned)
         .collect();
     let filenames: BTreeMap<String, String> = catalog

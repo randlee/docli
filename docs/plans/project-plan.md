@@ -28,7 +28,7 @@ Operator guide: [`.plan-hardening/README.md`](../../.plan-hardening/README.md).
 | C | — | [phase-c/README.md](phase-c/README.md) | Retired redirect. No Phase C release |
 | D | `integrate/phase-d` | [phase-d/README.md](phase-d/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
 | E | `integrate/phase-e` | [phase-e/README.md](phase-e/README.md) | Complete (merged to `develop`; released 0.3.0) |
-| F | `integrate/phase-f` | [phase-f/README.md](phase-f/README.md) | Execution complete on integrate; phase-end QA and 0.5.0 release preparation |
+| F | `integrate/phase-f` | [phase-f/README.md](phase-f/README.md) | 0.5.0 prepared; phase-end QA in progress before merge to `develop` |
 
 ## Branch model (every phase)
 

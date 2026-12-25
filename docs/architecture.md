@@ -37,10 +37,10 @@ Docli.CommandLineAdapter.FromCommand produces CliModel JSON and does not call ht
 
 | Layer | Module(s) | Responsibility |
 |-------|-----------|----------------|
-| Operations API | `src/ops.rs`, `src/contract.rs` | Stable integration boundary; I/O, hashing, envelopes; Planned (e.2): `render` feature only |
-| CLI transport | `src/cli.rs` (`#[doc(hidden)]`) | clap argv → ops; not for other crates; Planned (e.2): `render` feature only |
-| Render bytes | `src/render/` | `render(model) -> String`; no I/O, no envelope; Planned (e.2): `render` feature only |
-| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; Planned (e.6): optional index template and `render_index_pack`; Planned (e.2): `render` feature only |
+| Operations API | `src/ops.rs`, `src/contract.rs` | Stable integration boundary; I/O, hashing, envelopes; Accepted (e.2): `render` feature only |
+| CLI transport | `src/cli.rs` (`#[doc(hidden)]`) | clap argv → ops; not for other crates; Accepted (e.2): `render` feature only |
+| Render bytes | `src/render/` | `render(model) -> String`; no I/O, no envelope; Accepted (e.2): `render` feature only |
+| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; Planned (e.6): optional index template and `render_index_pack`; Accepted (e.2): `render` feature only |
 | Search index | `src/search.rs` | `SearchEntry`, `search_index`, `matching_anchors` |
 | Input model | `src/schema.rs` | `CliModel`, `OptionSpec`, `ArgumentSpec` |
 | clap adapter | `src/clap_model.rs` | `from_clap` |
@@ -62,16 +62,17 @@ historical sprint artifacts; **do not** treat them as a second source of truth.
 | [ADR-003](#adr-003--cli-contract-is-ai-first-normative) | CLI contract is AI-first normative | Accepted |
 | [ADR-004](#adr-004--bundled-template-packs-are-embedded) | Bundled template packs are embedded | Accepted |
 | [ADR-005](#adr-005--net-emits-climodel-json-rust-renders-html) | .NET emits CliModel JSON; Rust renders HTML | Accepted |
-| [ADR-006](#adr-006--model-additions-are-backward-readable-and-forward-complete) | Model additions are backward-readable and forward-complete | Planned (e.3a–e.8) |
-| [ADR-007](#adr-007--renderer-is-an-optional-default-on-cargo-feature) | Renderer is an optional, default-on cargo feature | Planned (e.2) |
-| [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Planned (e.5–e.7) |
-| [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Planned (e.7–e.9b) |
-| [ADR-010](#adr-010--documentation-inputs-are-committed-snapshots) | Documentation inputs are committed snapshots | Planned (f.1) |
+| [ADR-006](#adr-006--model-additions-are-backward-readable-and-forward-complete) | Model additions are backward-readable and forward-complete | Accepted (e.3a–e.8) |
+| [ADR-007](#adr-007--renderer-is-an-optional-default-on-cargo-feature) | Renderer is an optional, default-on cargo feature | Accepted (e.2) |
+| [ADR-008](#adr-008--a-multi-input-run-writes-a-flat-site) | A multi-input run writes a flat site | Accepted (e.5–e.7) |
+| [ADR-009](#adr-009--cross-link-resolution) | Cross-link resolution | Accepted (e.7–e.9b) |
+| [ADR-010](#adr-010--documentation-inputs-are-committed-snapshots) | Documentation inputs are committed snapshots | Accepted (f.1) |
+| [ADR-011](#adr-011--schema-change-reports-are-typed-and-rule-classified) | Schema change reports are typed and rule-classified | Accepted (f.3) |
 | [ADR-012](#adr-012--generated-reference-subtrees-share-building-blocks) | Shared reference-page building blocks | Accepted (f.2a) |
 
 ### ADR-010 — Documentation inputs are committed snapshots
 
-**Status**: Planned (f.1)
+**Status**: Accepted (f.1)
 **Requirements**: `REQ-DOCLI-SCHEMA-001`, `REQ-DOCLI-SCHEMA-002`, `REQ-DOCLI-SCHEMA-003`
 
 Docli consumes committed files produced by the consumer. For database schema documentation, tbls JSON is the single schema interchange format; no second schema format is planned. Producers own database creation, migration execution, tbls invocation and drift checks. Docli does not connect to a database, run migrations, invoke tbls or parse source code. Snapshot shape is checked with the vendored tbls JSON Schema, with `additionalProperties: false` removed so forward-compatible keys are preserved. Schema snapshot parsing and validation are adapter-side data logic and compile without `render`; filesystem reads stay in `ops`.
@@ -289,7 +290,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
 
 ### ADR-006 — Model additions are backward-readable and forward-complete
 
-**Status**: Planned (e.3a–e.8)
+**Status**: Accepted (e.3a–e.8)
 **Requirements**: `REQ-DOCLI-INPUT-006`, `REQ-DOCLI-INPUT-007`, `REQ-DOCLI-INPUT-008`, `REQ-DOCLI-RUST-003`, `REQ-DOCLI-HTML-011`
 
 Every Phase E model field uses `#[serde(default)]` and none uses
@@ -309,12 +310,12 @@ to the new fields and their items, not pre-existing model fields. Rust and
 
 ### ADR-007 — Renderer is an optional, default-on cargo feature
 
-**Status**: Planned (e.2)
+**Status**: Accepted (e.2)
 **Requirements**: `REQ-DOCLI-LIB-001`
 
 `default = ["render"]`; adapter-only consumers select
 `default-features = false`. Without `render`, the library exposes `schema`,
-`clap_model`, and `search`, including `from_clap`; `cli`, `contract`, `ops`,
+`clap_model`, `search`, `schema_snapshot`, `input_error`, and `diff`, including `from_clap`; `cli`, `contract`, `ops`,
 `render`, `templates`, and the `docli`, `cargo-docli`, `dump-cli-model`
 binaries require `render`. `gen-fixtures` also requires `render`. The
 renderer-only dependencies `include_dir`, `minijinja`, `sha2`, and `toml`
@@ -324,7 +325,7 @@ feature keeps existing installation behavior.
 
 ### ADR-008 — A multi-input run writes a flat site
 
-**Status**: Planned (e.5–e.7)
+**Status**: Accepted (e.5–e.7)
 **Requirements**: `REQ-DOCLI-CLI-013`, `REQ-DOCLI-HTML-012`, `REQ-DOCLI-CLI-014`
 
 One input retains `<html>/index.html` and writes no separate index. Two or
@@ -339,7 +340,7 @@ only (ADR-001/004).
 
 ### ADR-009 — Cross-link resolution
 
-**Status**: Planned (e.7–e.9b)
+**Status**: Accepted (e.7–e.9b)
 **Requirements**: `REQ-DOCLI-INPUT-008`, `REQ-DOCLI-HTML-013`, `REQ-DOCLI-HTML-014`, `REQ-DOCLI-CLI-015`
 
 `ops` resolves targets by exact case-sensitive root model name and shared
@@ -359,6 +360,8 @@ default `RenderContext` and emits null resolved hrefs, intentionally differing
 from the `ops` path with resolution.
 
 ### ADR-011 — Schema change reports are typed and rule-classified
+
+**Status:** Accepted (f.3).
 
 Schema diffs use kind-neutral `DiffReport` and `Change` types. One closed
 `RuleRow` table per differ owns rule IDs and compatibility. The matcher names
@@ -393,7 +396,7 @@ These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
 | **ARCH-RULE-008** | ADR-001 | Widening `cli` visibility or moving argv parsing into `ops` requires a new ADR and requirements update. |
 | **ARCH-RULE-009** | ADR-004 | `default` and `cli-doc` are embedded with `include_dir`; `quarto-docs` and `fancytree-nav` are loaded from disk. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Planned e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
 | **ARCH-RULE-010** | ADR-005 | The `dotnet/` tree may serialize `CliModel` JSON and walk `System.CommandLine`. It must not render HTML or Markdown, embed template packs, or define a second renderer. HTML bytes for that JSON come from the Rust `docli generate` path. arch-qa runs the three ARCH-RULE-010 gate commands listed directly under this table. |
-| **ARCH-RULE-011** | ADR-007 | Planned e.2/f.1: `src/schema.rs`, `src/clap_model.rs`, `src/search.rs`, and `src/schema_snapshot.rs` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
+| **ARCH-RULE-011** | ADR-007 | Accepted e.2/f.1/f.3: `src/schema.rs`, `src/clap_model.rs`, `src/search.rs`, `src/schema_snapshot.rs`, `src/input_error.rs`, and `src/diff/` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
 | **ARCH-RULE-012** | ADR-008 | Planned e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |
 | **ARCH-RULE-013** | ADR-011 | A schema `Change` gets compatibility only from its `RuleRow`; fields stay private and schema matcher references named constants in the sole schema rule table. |
 

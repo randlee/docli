@@ -1,7 +1,7 @@
 ---
 id: f.7
 title: Phase-end QA and close
-status: planned
+status: ready-for-qa
 branch: feature/phase-f-f7-phase-close
 worktree: ../docli-worktrees/feature/phase-f-f7-phase-close
 target: integrate/phase-f

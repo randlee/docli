@@ -20,6 +20,7 @@ pub enum ChangeOp {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct RuleRow {
     pub id: &'static str,
     pub compatibility: Compatibility,

@@ -50,32 +50,33 @@ fn generate_request(
     overlays: Vec<PathBuf>,
     directory: Option<PathBuf>,
 ) -> GenerateRequest {
-    GenerateRequest {
-        inputs: vec![InputSource::File(
+    {
+        let mut request = GenerateRequest::new(vec![InputSource::File(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/contract/model.json"),
-        )],
-        html_dir: Some(temp.join("site")),
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: catalogs,
-        error_overlays: overlays,
-        error_catalog_dir: directory,
-        schema_dir: None,
-        schema_files: Vec::new(),
-        schema_membership: None,
-        schema_history: Vec::new(),
-        schema_label: None,
-        strict_links: false,
+        )]);
+        request.html_dir = Some(temp.join("site"));
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = catalogs;
+        request.error_overlays = overlays;
+        request.error_catalog_dir = directory;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.strict_links = false;
+        request
     }
 }
 

@@ -15,7 +15,10 @@ Release and channel checklists for maintainers are in
 ### Added
 
 - Schema overview relationship diagrams, removed-table snapshot pages, and
-  actionable missing-input warnings in human and JSON output.
+  actionable missing-input warnings in human and JSON output. Warning codes are
+  `DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,
+  `DOCLI.SCHEMA.UNNAMED_CONSTRAINT`, `DOCLI.SCHEMA.DEFINITION`, and
+  `DOCLI.SCHEMA.NO_HISTORY_LABELS`.
 - Schema history from labelled snapshots, with classified changes pages, table
   and column badges, and tombstones for removed tables.
 - `docli diff --kind schema` compares validated tbls snapshots with typed,
@@ -32,12 +35,18 @@ Release and channel checklists for maintainers are in
 - Rust callers constructing or destructuring `GenerateResponse` must account
   for its new `schema`, `ignored`, and `warnings` fields.
 - Rust library callers constructing `GenerateRequest` must initialize its schema
-  input and history fields. `CatalogError` is replaced by the shared public `InputError`
-  file/key/detail type; committed input failures use that details shape.
-
-- Exhaustive matches on `ErrorCode` must handle the new `DiffGateFailed` variant.
+  fields `schema_dir`, `schema_files`, `schema_membership`, `schema_history`,
+  and `schema_label`; use `GenerateRequest::new(inputs)` or `Default` and set
+  options afterward. `GenerateRequest` and `GenerateResponse` are now
+  non-exhaustive. `error_catalog::load` returns `InputError` instead of
+  `CatalogError`; committed input failures expose file/key/detail.
+- `ErrorCode` and `ErrorKind` are non-exhaustive. Matches must account for the
+  new `DiffGateFailed` variant (`DOCLI.DIFF_GATE_FAILED`).
   Its insertion changes the numeric discriminant of `ErrorCode::Internal` from 7
   to 8; callers casting variants to integers must account for the change.
+- `diff::diff_schema` validates both inputs and returns `Result`; `SafeName::new`
+  validates library-supplied names. `SchemaWarning`, `RuleRow`, and `ErrorPage`
+  are non-exhaustive and have constructors. `ErrorBody` implements `Error`.
 - `render::error_catalog::render_pages` returns a `Result` so callers can
   handle embedded JSON serialization errors.
 - Error codes whose slug is a reserved Windows device name now receive a

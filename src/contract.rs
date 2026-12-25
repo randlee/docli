@@ -79,6 +79,7 @@ impl<T> Envelope<T> {
 /// Stable error category used by automation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorKind {
     /// Caller supplied an invalid command, flag, or model.
     Validation,
@@ -94,6 +95,7 @@ macro_rules! declare_error_codes {
     ($( $variant:ident, $wire:literal, $meaning:literal, $kind:ident, $exit:ident; )+) => {
         /// Stable machine-readable error code.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[non_exhaustive]
         pub enum ErrorCode { $(#[serde(rename = $wire)] $variant,)+ }
 
         impl ErrorCode {
@@ -203,6 +205,8 @@ pub struct ErrorBody {
     /// Documentation URL, or JSON `null` when none applies.
     pub docs: Option<String>,
 }
+
+impl std::error::Error for ErrorBody {}
 
 impl Display for ErrorBody {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {

@@ -8,6 +8,10 @@ use std::collections::BTreeSet;
 #[serde(transparent)]
 pub struct SafeName(String);
 impl SafeName {
+    /// Validate a safe database, engine, or release identifier.
+    pub fn new(value: &str) -> Result<Self, String> {
+        Self::parse(value, crate::search::RESERVED_NAMES)
+    }
     pub(crate) fn parse(s: &str, reserved: &[&str]) -> Result<Self, String> {
         let valid = (1..=64).contains(&s.len())
             && s.bytes()
@@ -368,6 +372,16 @@ fn push_pointer_segment(pointer: &mut String, segment: &mut String) {
 pub fn check_set(set: &SchemaSet) -> Result<(), InputError> {
     let mut dbs = BTreeSet::new();
     for db in &set.databases {
+        if crate::search::SCHEMA_RESERVED_NAMES
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(db.name.as_str()))
+        {
+            return Err(InputError::new(
+                db.name.as_str(),
+                "",
+                "reserved database name",
+            ));
+        }
         if !dbs.insert(db.name.as_str().to_ascii_lowercase()) {
             return Err(InputError::new(
                 db.name.as_str(),

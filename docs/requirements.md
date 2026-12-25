@@ -583,6 +583,13 @@ substitute for those sections.
 | `REQ-DOCLI-SCHEMA-001` | tbls snapshot loading and unknown-key preservation | Phase F schema snapshot inputs | ADR-010 |
 | `REQ-DOCLI-SCHEMA-002` | Snapshot shape and safe-name validation | Phase F schema snapshot inputs | ADR-010 |
 | `REQ-DOCLI-SCHEMA-003` | Shared-table membership parity | Phase F schema snapshot inputs | ADR-010 |
+| `REQ-DOCLI-SCHEMA-004` | Schema reference pages | `tests/schema_snapshot.rs::schema_pages_render_relations_and_details` | ADR-010 |
+| `REQ-DOCLI-SCHEMA-005` | Embedded, path-independent snapshot data | `tests/schema_snapshot.rs::schema_pages_group_engines_and_are_independent_of_input_paths` | ADR-010 |
+| `REQ-DOCLI-SCHEMA-006` | Schema history and badges | `tests/schema_history.rs::lifecycle_badges_and_removed_column_tombstones_are_scoped` | ADR-011 |
+| `REQ-DOCLI-SCHEMA-007` | Classified changes and links | `tests/schema_history.rs::three_versions_match_diff_reports_and_show_readdition` | ADR-011 |
+| `REQ-DOCLI-SCHEMA-008` | Safe embedded JSON | `tests/schema_snapshot.rs::schema_pages_escape_hostile_snapshot_values` | ADR-012 |
+| `REQ-DOCLI-DIFF-001` | Schema diff envelope and deterministic inputs | `tests/schema_diff_cli.rs::schema_diff_json_is_root_independent` | ADR-011 |
+| `REQ-DOCLI-DIFF-002` | Rule classification and compatibility gates | `tests/schema_diff_cli.rs::breaking_and_unknown_compatibility_gates_use_the_report_summary` | ADR-011 |
 | `REQ-DOCLI-HTML-001` | Self-contained single-file HTML with hash routes | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-002` | Two-pane tree and detail layout | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-003` | Indented tree, selection, and expand/collapse | section 6 | ADR-002 |

@@ -14,8 +14,8 @@ categories = [
     "development-tools::cargo-plugins",
     "development-tools::build-utils",
 ]
-# Published sources must include the include_dir! paths. Dev-only trees
-# (docs, scripts, site, CI) stay out; see docs/release-first-crates-io.md.
+# Published sources include embedded templates and inputs needed by packaged tests.
+# Unneeded docs and CI stay out.
 include = [
     "/Cargo.toml",
     "/Cargo.lock",
@@ -28,6 +28,13 @@ include = [
     "/tests/**",
     "/fixtures/**",
     "/examples/**",
+    "/scripts/backfill-atm-core-schema.sh",
+    "/scripts/tbls-atm-core.yml",
+    "/site/cli/index.html",
+    "/dotnet/**",
+    "!/dotnet/**/bin/**",
+    "!/dotnet/**/obj/**",
+    "/global.json",
 ]
 
 [lib]

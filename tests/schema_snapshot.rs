@@ -29,30 +29,31 @@ fn copy_widgets(root: &Path) -> PathBuf {
 }
 
 fn request(out: &Path, dir: PathBuf, membership: Option<PathBuf>) -> GenerateRequest {
-    GenerateRequest {
-        inputs: vec![],
-        html_dir: Some(out.to_path_buf()),
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: vec![],
-        error_overlays: vec![],
-        error_catalog_dir: None,
-        schema_dir: Some(dir),
-        schema_files: vec![],
-        schema_membership: membership,
-        schema_history: Vec::new(),
-        schema_label: None,
-        strict_links: false,
+    {
+        let mut request = GenerateRequest::new(vec![]);
+        request.html_dir = Some(out.to_path_buf());
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = vec![];
+        request.error_overlays = vec![];
+        request.error_catalog_dir = None;
+        request.schema_dir = Some(dir);
+        request.schema_files = vec![];
+        request.schema_membership = membership;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.strict_links = false;
+        request
     }
 }
 fn run(
@@ -535,10 +536,11 @@ fn schema_pages_render_relations_and_details() {
 #[test]
 fn schema_pages_escape_hostile_snapshot_values() {
     let hostile = "</script><script>window.__x=1</script><img onerror=alert(1)>&\"\u{2028}";
-    let raw: Value = serde_json::from_str(
+    let mut raw: Value = serde_json::from_str(
         &fs::read_to_string(fixtures().join("hostile/sqlite.tbls.json")).unwrap(),
     )
     .unwrap();
+    raw["tables"][0]["x_both_separators"] = serde_json::json!("<>&\u{2028}\u{2029}");
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().join("schema");
     fs::create_dir_all(dir.join("synthetic")).unwrap();
@@ -555,6 +557,18 @@ fn schema_pages_escape_hostile_snapshot_values() {
         assert_eq!(html.matches("</script").count(), 2);
         assert!(!html.contains(hostile));
         assert!(!html.contains("<img onerror"));
+        let body = html
+            .split("<script id=\"docli-data\" type=\"application/json\">")
+            .nth(1)
+            .unwrap()
+            .split("</script>")
+            .next()
+            .unwrap();
+        for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+            assert!(!body.contains(raw), "raw character in embedded schema JSON");
+        }
+        assert!(body.contains("\\u2028") && body.contains("\\u2029"));
+
         assert_eq!(
             embedded_data(&html)["databases"][0]["engines"][0]["tbls"]["tables"][0]["name"],
             hostile
@@ -664,4 +678,45 @@ fn self_referential_relation_is_both_incoming_and_outgoing() {
     let html = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
     assert!(html.contains("outgoing: <a href=\"node.html\">node</a>"));
     assert!(html.contains("incoming: <a href=\"node.html\">node</a>"));
+}
+
+#[test]
+fn public_diff_rejects_duplicate_tables_and_safe_name_validates() {
+    use docli::schema_snapshot::{SafeName, SchemaSet};
+    assert!(SafeName::new("normal-name").is_ok());
+    assert!(SafeName::new("CON").is_err());
+    assert!(SafeName::new("../bad").is_err());
+    let set: SchemaSet = serde_json::from_value(serde_json::json!({"databases":[{"name":"demo", "engines":[{"engine":"sqlite", "source":"demo/sqlite.tbls.json", "tbls":{"tables":[{"name":"duplicate"}, {"name":"duplicate"}]}}]}]})).unwrap();
+    let err = docli::diff::diff_schema(&set, &set, "old", "new").unwrap_err();
+    assert!(err.detail.contains("duplicate table duplicate"));
+    let reserved: SchemaSet =
+        serde_json::from_value(serde_json::json!({"databases":[{"name":"index", "engines":[]}]}))
+            .unwrap();
+    assert!(docli::diff::diff_schema(&reserved, &reserved, "old", "new")
+        .unwrap_err()
+        .detail
+        .contains("reserved database"));
+}
+
+#[test]
+fn error_catalog_render_error_converts_to_box_error() -> Result<(), Box<dyn std::error::Error>> {
+    let pages = docli::render::error_catalog::render_pages(&[])?;
+    assert!(pages.is_empty());
+    Ok(())
+}
+
+#[test]
+fn request_constructor_and_warning_constructor_use_defaults() {
+    use docli::ops::{GenerateRequest, InputSource, SchemaWarning, SchemaWarningCode};
+    let request = GenerateRequest::new(vec![InputSource::Stdin]);
+    assert_eq!(request.inputs.len(), 1);
+    assert!(request.html_dir.is_none() && request.schema_files.is_empty() && !request.strict_links);
+    assert!(GenerateRequest::default().inputs.is_empty());
+    let warning = SchemaWarning::new(
+        SchemaWarningCode::Definition,
+        "demo/sqlite.tbls.json".into(),
+        Some("items".into()),
+        "table.def".into(),
+    );
+    assert_eq!(warning.fix, warning.code.fix());
 }
