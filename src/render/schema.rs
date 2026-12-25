@@ -10,7 +10,7 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 use crate::schema_snapshot::{DatabaseSchema, EngineSnapshot, SchemaSet, TblsTable};
-use crate::search::{reference_name, slug, RESERVED_NAMES};
+use crate::search::{reference_name, slug};
 use crate::templates::page::escape_html as esc;
 
 pub(crate) struct SchemaPage {
@@ -219,10 +219,8 @@ fn build_links(set: &SchemaSet) -> Result<Links, SchemaRenderError> {
                     .unwrap_or_default(),
             });
         }
-        let mut used: BTreeSet<String> = RESERVED_NAMES
-            .iter()
-            .copied()
-            .chain(crate::search::SCHEMA_RESERVED_NAMES.iter().copied())
+        let mut used: BTreeSet<String> = crate::search::schema_reserved_names()
+            .into_iter()
             .map(str::to_owned)
             .collect();
         let files = table_names(db)
@@ -966,6 +964,7 @@ fn table_timeline(
 mod tests {
     #[test]
     fn schema_serialization_error_reaches_the_renderer_caller() {
+        // Snapshot JSON values always serialize, so this failure cannot be driven through ops::generate.
         struct Fails;
         impl serde::Serialize for Fails {
             fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {

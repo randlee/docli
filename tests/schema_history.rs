@@ -172,6 +172,8 @@ fn invalid_labels_and_slug_collisions_fail_before_writes() {
         "a..b",
         "index",
         "Index",
+        "changes",
+        "Changes",
         "con",
         &"a".repeat(65),
         "v3",

@@ -9,8 +9,8 @@ Sprint plans under `docs/plans/` add sequencing and deliverables. When a sprint
 doc conflicts with this file or `requirements.md`, treat the conflict as a
 **blocking** compliance failure until resolved.
 
-Phase E decisions below are **planned**, not yet implemented; their owning
-sprints are listed in [the Phase E plan](plans/phase-e/README.md).
+Phase E decisions below are implemented; their owning sprints are recorded in
+[the Phase E plan](plans/phase-e/README.md).
 
 ## System overview
 
@@ -40,7 +40,7 @@ Docli.CommandLineAdapter.FromCommand produces CliModel JSON and does not call ht
 | Operations API | `src/ops.rs`, `src/contract.rs` | Stable integration boundary; I/O, hashing, envelopes; Accepted (e.2): `render` feature only |
 | CLI transport | `src/cli.rs` (`#[doc(hidden)]`) | clap argv → ops; not for other crates; Accepted (e.2): `render` feature only |
 | Render bytes | `src/render/` | `render(model) -> String`; no I/O, no envelope; Accepted (e.2): `render` feature only |
-| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; Planned (e.6): optional index template and `render_index_pack`; Accepted (e.2): `render` feature only |
+| Template packs | `src/templates/` | Embedded `default` and `cli-doc` packs; filesystem pack resolution; MiniJinja render; Implemented (e.6): optional index template and `render_index_pack`; Accepted (e.2): `render` feature only |
 | Search index | `src/search.rs` | `SearchEntry`, `search_index`, `matching_anchors` |
 | Input model | `src/schema.rs` | `CliModel`, `OptionSpec`, `ArgumentSpec` |
 | clap adapter | `src/clap_model.rs` | `from_clap` |
@@ -86,7 +86,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
 ### ADR-001 — Operations are the library boundary
 
 **Status**: Accepted  
-**Requirements**: `REQ-DOCLI-PRODUCT-003`, `REQ-DOCLI-CLI-001`–`007`, `REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`; planned `REQ-DOCLI-LIB-001`, `REQ-DOCLI-CLI-013`, `REQ-DOCLI-CLI-014`
+**Requirements**: `REQ-DOCLI-PRODUCT-003`, `REQ-DOCLI-CLI-001`–`007`, `REQ-DOCLI-CLI-011`, `REQ-DOCLI-CLI-012`; implemented `REQ-DOCLI-LIB-001`, `REQ-DOCLI-CLI-013`, `REQ-DOCLI-CLI-014`
 
 **Decision**
 
@@ -107,7 +107,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
   paths, hashes, and errors use `ops`. `ops` calls render.
 - **Amended by ADR-004:** `html::render` still takes only `&CliModel` and
   still returns `String`. The HTML body is the embedded `default` pack, not
-  an inline string in `src/render/html.rs`. **Planned ADR-007 amendment (e.2):**
+  an inline string in `src/render/html.rs`. **Implemented ADR-007 amendment (e.2):**
   the operations and render boundaries are available only with `render`, which
   is enabled by default; adapter-only builds retain schema, clap adapter, and search.
 
@@ -119,12 +119,12 @@ Docli consumes committed files produced by the consumer. For database schema doc
 ### ADR-002 — Search index is embedded JSON
 
 **Status**: Accepted  
-**Requirements**: `REQ-DOCLI-HTML-005`, `REQ-DOCLI-GEN-001`; planned `REQ-DOCLI-HTML-011`, `REQ-DOCLI-HTML-012`, `REQ-DOCLI-HTML-014`, `REQ-DOCLI-INPUT-008`
+**Requirements**: `REQ-DOCLI-HTML-005`, `REQ-DOCLI-GEN-001`; implemented `REQ-DOCLI-HTML-011`, `REQ-DOCLI-HTML-012`, `REQ-DOCLI-HTML-014`, `REQ-DOCLI-INPUT-008`
 
 **Decision**
 
 - The CLI page keeps `<script id="docli-data" type="application/json">` as the full
-  `CliModel`. **Planned (e.8, ADR-009):** that tag additionally carries a
+  `CliModel`. **Implemented (e.8, ADR-009):** that tag additionally carries a
   per-entry `resolved_href` render projection for nonempty `see_also`. Tree
   building and the detail panel read only that tag. With empty `see_also`, the
   projection adds no bytes beyond the separately intended empty model keys.
@@ -137,7 +137,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
   `search_index` in `src/templates/mod.rs` (`render_pack`) and embeds the
   result in `#docli-search`. `src/render/html.rs` delegates to that pack and
   **must not** define `SearchEntry`.
-- **Planned (e.6):** an index page instead embeds only `#docli-site` with
+- **Implemented (e.6):** an index page instead embeds only `#docli-site` with
   `{index, pages: [{name, file, version, description}]}`. It does not require
   the CLI page tags; its content and links work without JavaScript.
 - Later language implementations that match `fixtures/contract/index.html` emit
@@ -151,7 +151,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
 ### ADR-003 — CLI contract is AI-first normative
 
 **Status**: Accepted  
-**Requirements**: `REQ-DOCLI-NORM-001`, `REQ-DOCLI-CLI-001`–`010`; planned `REQ-DOCLI-CLI-015`
+**Requirements**: `REQ-DOCLI-NORM-001`, `REQ-DOCLI-CLI-001`–`010`; implemented `REQ-DOCLI-CLI-015`
 
 **Decision**
 
@@ -173,7 +173,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
 
 **Consequences**
 
-- **Planned (e.3b–e.9a):** the section 9 `DOCLI.INPUT_INVALID` details
+- **Implemented (e.3b–e.9a):** the section 9 `DOCLI.INPUT_INVALID` details
   variants distinguish existing parse/read causes, structured model issues,
   and strict unresolved links. Each `unresolved_links` item is
   `{from, cli, command}`: `from` is a display-only space-joined command path,
@@ -196,7 +196,7 @@ Docli consumes committed files produced by the consumer. For database schema doc
 
 **Status**: Accepted
 
-**Requirements**: `REQ-DOCLI-HTML-007`, `REQ-DOCLI-HTML-008`, `REQ-DOCLI-HTML-009`, `REQ-DOCLI-HTML-010`; planned `REQ-DOCLI-LIB-001`, `REQ-DOCLI-HTML-011`, `REQ-DOCLI-HTML-012`
+**Requirements**: `REQ-DOCLI-HTML-007`, `REQ-DOCLI-HTML-008`, `REQ-DOCLI-HTML-009`, `REQ-DOCLI-HTML-010`; implemented `REQ-DOCLI-LIB-001`, `REQ-DOCLI-HTML-011`, `REQ-DOCLI-HTML-012`
 
 **Amends**: ADR-001
 
@@ -209,11 +209,11 @@ Docli consumes committed files produced by the consumer. For database schema doc
   pack directories contains `template.toml`, `page.html.j2`, `style.css.j2`,
   and `script.js`; `fancytree-nav` additionally contains `docli-app.js`,
   `build-script.sh`, and vendored dependencies.
-- **Planned (e.6):** `index.html.j2` is optional for a pack; it will ship in
-  all four in-repo directories and be embedded for `default` and `cli-doc`.
-  Validation will compile it when present, and a pack without it will fall
+- **Implemented (e.6):** `index.html.j2` is optional for a pack; it ships in
+  all four in-repo directories and is embedded for `default` and `cli-doc`.
+  Validation compiles it when present, and a pack without it falls
   back to the embedded default template.
-- **Planned 0.3 API:** e.5 replaces the single input with
+- **Implemented 0.3 API:** e.5 replaces the single input with
   `GenerateRequest.inputs`; e.6 introduces render context for `render_pack`
   and introduces `render_index_pack`; e.7 extends the request inputs and
   render context. `ops` retains ownership of output writes and envelopes;
@@ -244,14 +244,14 @@ Docli consumes committed files produced by the consumer. For database schema doc
   `class="option-card"`. Those markers are not in the `default` pack. The page
   still embeds `#docli-data` and `#docli-search` (`REQ-DOCLI-HTML-008`).
 - CLI pages embed `#docli-data` and `#docli-search`, with search JSON from
-  `search_index`; planned e.6 index pages use `#docli-site` instead and planned
+  `search_index`; implemented e.6 index pages use `#docli-site` instead and implemented
   e.8 CLI data includes the ADR-002 resolved-link projection.
 
 **Consequences**
 
 - `src/render/html.rs` does not contain the Phase A CSS or JavaScript bodies.
 - `html::render` of `fixtures/contract/model.json` matches
-  `fixtures/contract/index.html`, including the pack marker. Planned e.3a/e.8
+  `fixtures/contract/index.html`, including the pack marker. Implemented e.3a/e.8
   fixture changes add only new empty model keys; an empty `see_also` adds no
   projection-only change.
 - MiniJinja is the pack renderer. Phase B does not add Askama.
@@ -267,9 +267,9 @@ Docli consumes committed files produced by the consumer. For database schema doc
 - The Rust binary remains the HTML and Markdown renderer. `docli generate --input <json>` writes HTML. `docli generate --dotnet-project <csproj>` obtains JSON by running `docli-dotnet project` and then uses that same renderer. `--markdown` stays on that command. There is no .NET renderer.
 - The dotnet global tool command name is `docli-dotnet`. `docli-dotnet model` emits JSON for the tool's own tree. `docli-dotnet project` is an allowed JSON-only export-host command: it runs the .NET project named by `--project` and writes that host's CliModel JSON. It does not implement `generate` or `show`, it does not render HTML or Markdown, and it does not walk a third-party app without an export host. `FromCommand` is how a host app emits its own tree. The Rust `docli` binary is the user-facing doc product for `generate` and `show`. This ADR is the only normative pin. Only Docli.csproj (dotnet/src/Docli/Docli.csproj) repeats the System.CommandLine package version. Every project file under dotnet/ repeats the TFM. A pin change edits the ADR first.
 - JSON object keys are the snake_case field names in `src/schema.rs`. Unknown keys are preserved. Same JSON means that schema field set and those snake_case names. It does not mean byte-identical output with `from_clap` for an arbitrary tree. This phase does not add a live clap dump harness.
-- **Planned (e.3a/e.8):** new section and see-also item types preserve
+- **Implemented (e.3a/e.8):** new section and see-also item types preserve
   unknown nested keys via flattened Rust maps and .NET `JsonExtensionData`;
-  Rust and .NET round-trip tests will cover unknown keys in each nested
+  Rust and .NET round-trip tests cover unknown keys in each nested
   section and see-also type. The reserved `resolved_href` input key is
   rejected under ADR-009.
 - C# types and the serializer are sprint d.2. `Docli.CommandLineAdapter.FromCommand` and its mapping are sprint d.3 (the only signature source). Tool argv is sprint d.4. The sample proof is sprint d.5.
@@ -391,16 +391,16 @@ These rules implement the ADRs above. **Severity: BLOCKING** unless noted.
 | **ARCH-RULE-003** | ADR-001 | `src/cli.rs` must delegate to `ops`; no duplicated generate/show/templates logic in binaries. |
 | **ARCH-RULE-004** | ADR-001 | `Envelope`, `ErrorBody`, and exit codes live in `src/contract.rs`; ops returns envelopes CLI serializes verbatim. |
 | **ARCH-RULE-005** | ADR-002 | `SearchEntry`, `search_index`, `matching_anchors` are defined only in `src/search.rs`. |
-| **ARCH-RULE-006** | ADR-002 | CLI pages embed `docli-data` and `docli-search`; search JSON comes from `search_index(model)` and the detail panel reads only `docli-data`. Planned e.6 index pages instead embed `docli-site`; planned e.8 CLI data includes the resolved-link projection. `html.rs` must not redefine search types. |
+| **ARCH-RULE-006** | ADR-002 | CLI pages embed `docli-data` and `docli-search`; search JSON comes from `search_index(model)` and the detail panel reads only `docli-data`. Implemented e.6 index pages instead embed `docli-site`; implemented e.8 CLI data includes the resolved-link projection. `html.rs` must not redefine search types. |
 | **ARCH-RULE-007** | ADR-003 | CLI envelope and error shape changes require `REQ-DOCLI-CLI-*` and creating-ai-clis alignment. |
 | **ARCH-RULE-008** | ADR-001 | Widening `cli` visibility or moving argv parsing into `ops` requires a new ADR and requirements update. |
-| **ARCH-RULE-009** | ADR-004 | `default` and `cli-doc` are embedded with `include_dir`; `quarto-docs` and `fancytree-nav` are loaded from disk. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Planned e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
+| **ARCH-RULE-009** | ADR-004 | `default` and `cli-doc` are embedded with `include_dir`; `quarto-docs` and `fancytree-nav` are loaded from disk. `html::render` takes `&CliModel` only and uses the embedded `default` pack. Implemented e.6 `render_pack` accepts explicit context and `render_index_pack` renders an index; both return strings only. `ops` owns resolution, writes and envelopes. `src/render/**` does not select a caller template or return an envelope. |
 | **ARCH-RULE-010** | ADR-005 | The `dotnet/` tree may serialize `CliModel` JSON and walk `System.CommandLine`. It must not render HTML or Markdown, embed template packs, or define a second renderer. HTML bytes for that JSON come from the Rust `docli generate` path. arch-qa runs the three ARCH-RULE-010 gate commands listed directly under this table. |
 | **ARCH-RULE-011** | ADR-007 | Accepted e.2/f.1/f.3: `src/schema.rs`, `src/clap_model.rs`, `src/search.rs`, `src/schema_snapshot.rs`, `src/input_error.rs`, and `src/diff/` compile without `render` and do not import `cli`, `contract`, `ops`, `render`, or `templates`; gate `cargo build --no-default-features --lib`. |
-| **ARCH-RULE-012** | ADR-008 | Planned e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |
+| **ARCH-RULE-012** | ADR-008 | Implemented e.5/e.6: Rust and `.j2` derive page filenames and anchors through crate-private `search::slug`, `anchor_for_path`, `unique_anchor`; `.j2` templates must not compute anchors independently; JS mirrors in all four in-repo packs (`default/script.js`, `cli-doc/script.js`, `quarto-docs/script.js`, `fancytree-nav/docli-app.js`, and generated `fancytree-nav/script.js`) must match Rust. e.6 owns the parity gate; e.9a extends it. |
 | **ARCH-RULE-013** | ADR-011 | A schema `Change` gets compatibility only from its `RuleRow`; fields stay private and schema matcher references named constants in the sole schema rule table. |
 
-### Planned ARCH-RULE-012 parity gate (e.6)
+### Implemented ARCH-RULE-012 parity gate (e.6)
 
 `javascript_anchor_parity` must run the unmodified scripts for the four in-repo
 packs: `default`, `cli-doc`, `quarto-docs`, and fancytree `docli-app.js`,
@@ -414,15 +414,15 @@ or hooks into the IIFEs are allowed.
 The fancytree app must receive stub jQuery/fancytree; `build-script.sh` must
 rebuild the shipped bundle from `docli-app.js`, and a separate byte test must
 check the bundle ends with that app source. e.6 owns the stub's exhaustive
-exported supported API list and self-test; e.8/e.9a will extend both when
+exported supported API list and self-test; e.8/e.9a extend both when
 needed. Unsupported operations must throw. The stub models a browser but does
 not prove browser rendering. CI must pin Node 22 via `actions/setup-node` on
 the three-OS test matrix. Missing Node must fail the test; render-gated
-parity/panel tests must not run in adapter-only builds. e.4 layout checks will
+parity/panel tests must not run in adapter-only builds. e.4 layout checks
 inspect static CSS and DOM structure, not automated viewport rendering.
 
-The e.6 gates will be `cargo test --lib javascript_anchor_parity` and
-`cargo test --lib index_anchors_match_search_helpers`; e.9a will add
+The e.6 gates are `cargo test --lib javascript_anchor_parity` and
+`cargo test --lib index_anchors_match_search_helpers`; e.9a adds
 `cargo test --lib cross_links_match_search_helpers`. The stub self-test must
 check its exported surface and execute each app script with controlled inputs.
 See the e.6 sprint for harness and CI ownership.
@@ -458,9 +458,8 @@ would depend on process scheduling; other `DOCLI.IO` scenarios retain CLI
 integration coverage. Embedded default-pack failures reuse
 `DOCLI.INTERNAL`. Filesystem pack reads reuse `DOCLI.IO`. Invalid filesystem
 pack content is `DOCLI.TEMPLATE_INVALID` (`REQ-DOCLI-CLI-011`). Unknown template
-ids are `DOCLI.TEMPLATE_NOT_FOUND` (`REQ-DOCLI-CLI-012`). Planned e.3b/e.8
-semantic and shape failures will additionally exercise `{command_path, kind,
-message}` and reserved-key cases in `tests/error_contract.rs`; e.9a will
-exercise `{unresolved_links}`, non-strict success reporting, omission when
+ids are `DOCLI.TEMPLATE_NOT_FOUND` (`REQ-DOCLI-CLI-012`). Implemented e.3b/e.8
+semantic and shape failures additionally exercise `{command_path, kind,
+message}` and reserved-key cases in `tests/error_contract.rs`; e.9a exercises `{unresolved_links}`, non-strict success reporting, omission when
 empty, and matching human diagnostics. Existing parse/read cause and stderr
 assertions remain unchanged.

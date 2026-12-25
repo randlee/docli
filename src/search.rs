@@ -23,6 +23,23 @@ pub(crate) const RESERVED_NAMES: &[&str] = &[
 pub(crate) const SCHEMA_INDEX_NAME: &str = "index";
 pub(crate) const SCHEMA_RESERVED_NAMES: &[&str] = &[SCHEMA_INDEX_NAME, "changes"];
 
+#[cfg(feature = "render")]
+pub(crate) fn schema_reserved_names() -> Vec<&'static str> {
+    RESERVED_NAMES
+        .iter()
+        .copied()
+        .chain(SCHEMA_RESERVED_NAMES.iter().copied())
+        .collect()
+}
+#[cfg(feature = "render")]
+pub(crate) fn error_reserved_names() -> Vec<&'static str> {
+    RESERVED_NAMES
+        .iter()
+        .copied()
+        .chain(std::iter::once(SCHEMA_INDEX_NAME))
+        .collect()
+}
+
 /// Searchable terms for one command and its ancestor anchors.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct SearchEntry {

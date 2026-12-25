@@ -118,11 +118,8 @@ macro_rules! declare_error_codes {
             }
 
             /// Process exit code for this error code.
-            pub fn exit_code(self) -> i32 {
-                let declared = match self { $(Self::$variant => $exit,)+ };
-                EXIT_CODES.iter()
-                    .find_map(|(code, _)| (*code == declared).then_some(*code))
-                    .expect("every error code must use a declared process exit code")
+            pub const fn exit_code(self) -> i32 {
+                match self { $(Self::$variant => $exit,)+ }
             }
         }
     };

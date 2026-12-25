@@ -124,12 +124,28 @@ impl DiffSummary {
 #[derive(Clone, Debug, Serialize)]
 #[non_exhaustive]
 pub struct DiffReport {
-    pub old: String,
-    pub new: String,
-    pub changes: Vec<Change>,
-    pub summary: DiffSummary,
+    pub(crate) old: String,
+    pub(crate) new: String,
+    pub(crate) changes: Vec<Change>,
+    pub(crate) summary: DiffSummary,
 }
 impl DiffReport {
+    /// Old snapshot label.
+    pub fn old(&self) -> &str {
+        &self.old
+    }
+    /// New snapshot label.
+    pub fn new_label(&self) -> &str {
+        &self.new
+    }
+    /// Immutable changes represented by this report.
+    pub fn changes(&self) -> &[Change] {
+        &self.changes
+    }
+    /// Counts derived from the immutable changes.
+    pub fn summary(&self) -> &DiffSummary {
+        &self.summary
+    }
     pub fn new(old: String, new: String, changes: Vec<Change>) -> Self {
         let mut summary = DiffSummary::default();
         for change in &changes {

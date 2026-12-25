@@ -659,10 +659,9 @@ fn load_schema_inputs(
     let validator = jsonschema::validator_for(&schema).map_err(|e| {
         ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
     })?;
+    let db_reserved = crate::search::schema_reserved_names();
     for (database, engine, path) in inputs {
         let file = schema_input_file(req.schema_dir.as_deref(), &path);
-        let mut db_reserved = crate::search::RESERVED_NAMES.to_vec();
-        db_reserved.extend(crate::search::SCHEMA_RESERVED_NAMES);
         let flag_input = req.schema_dir.is_none();
         let db = SafeName::parse(&database, &db_reserved).map_err(|e| {
             if flag_input {
@@ -746,33 +745,20 @@ pub fn diff_schema_dirs(
     new_dir: &Path,
     fail_on: Option<&str>,
 ) -> Envelope<crate::diff::report::DiffReport> {
+    let gate = match fail_on {
+        None => None,
+        Some("breaking") => Some(false),
+        Some("unknown") => Some(true),
+        Some(value) => {
+            return Envelope::failure(ErrorBody::usage(format!(
+                "unknown --fail-on value {value:?}"
+            )))
+        }
+    };
     let load = |dir: &Path| {
-        load_schema_inputs(&GenerateRequest {
-            inputs: Vec::new(),
-            html_dir: None,
-            html_file: None,
-            up_href: None,
-            up_label: None,
-            no_up_link: false,
-            preview: false,
-            template: None,
-            theme: None,
-            markdown: None,
-            index_name: None,
-            index_title: None,
-            no_index: false,
-            cross_links: false,
-            error_catalogs: Vec::new(),
-            error_overlays: Vec::new(),
-            error_catalog_dir: None,
-            schema_dir: Some(dir.to_path_buf()),
-            schema_files: Vec::new(),
-            schema_membership: None,
-            schema_history: Vec::new(),
-            schema_label: None,
-            strict_links: false,
-        })
-        .map(|(set, _)| set)
+        let mut request = GenerateRequest::new(Vec::new());
+        request.schema_dir = Some(dir.to_path_buf());
+        load_schema_inputs(&request).map(|(set, _)| set)
     };
     let old = match load(old_dir) {
         Ok(set) => set,
@@ -782,6 +768,8 @@ pub fn diff_schema_dirs(
         Ok(set) => set,
         Err(error) => return Envelope::failure(error),
     };
+    // The loader validates its inputs; the public diff API independently validates
+    // callers that construct SchemaSet values directly.
     let report = match crate::diff::diff_schema(&old, &new, "old", "new") {
         Ok(report) => report,
         Err(e) => {
@@ -790,15 +778,10 @@ pub fn diff_schema_dirs(
             ))
         }
     };
-    let failed = match fail_on {
+    let failed = match gate {
         None => false,
-        Some("breaking") => report.summary.breaking > 0,
-        Some("unknown") => report.summary.breaking + report.summary.unknown > 0,
-        Some(value) => {
-            return Envelope::failure(ErrorBody::usage(format!(
-                "unknown --fail-on value {value:?}"
-            )))
-        }
+        Some(false) => report.summary.breaking > 0,
+        Some(true) => report.summary.breaking + report.summary.unknown > 0,
     };
     if failed {
         Envelope::failure(ErrorBody::diff_gate_failed(&report))
@@ -828,8 +811,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         let mut names = std::collections::BTreeSet::new();
         let mut slugs = std::collections::BTreeSet::new();
-        let mut reserved = crate::search::RESERVED_NAMES.to_vec();
-        reserved.push(crate::search::SCHEMA_INDEX_NAME);
+        let reserved = crate::search::schema_reserved_names();
         for label in req
             .schema_history
             .iter()
@@ -1338,7 +1320,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             let written = if outputs.is_empty() {
                 None
             } else {
-                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
+                Some(serialize_artifacts(&outputs)?)
             };
             return Err(ErrorBody::io(error, &path, written));
         }
@@ -1389,7 +1371,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     if let Some(html) = index_html {
         let path = html_dir.join(index_name);
         if let Err(error) = write_file(&path, html.as_bytes()) {
-            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            let written = serialize_artifacts(&outputs)?;
             return Err(ErrorBody::io(error, &path, Some(written)));
         }
         let report = artifact("index", path, html.as_bytes());
@@ -1407,7 +1389,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     if let Some(markdown_path) = req.markdown {
         let markdown = render::markdown::render(&models[0].1);
         if let Err(error) = write_file(&markdown_path, markdown.as_bytes()) {
-            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            let written = serialize_artifacts(&outputs)?;
             return Err(ErrorBody::io(error, &markdown_path, Some(written)));
         }
         outputs.push(artifact("markdown", markdown_path, markdown.as_bytes()));
@@ -1593,6 +1575,12 @@ fn reference_base_shell(base: &str) -> Result<&str, ErrorBody> {
         .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))
 }
 
+fn serialize_artifacts(outputs: &[ArtifactReport]) -> Result<serde_json::Value, ErrorBody> {
+    serde_json::to_value(outputs).map_err(|error| {
+        ErrorBody::internal(format!("failed to serialize written artifacts: {error}"))
+    })
+}
+
 fn write_error_pages(
     html_dir: &Path,
     pages: Vec<render::error_catalog::ErrorPage>,
@@ -1604,11 +1592,11 @@ fn write_error_pages(
             let written = if outputs.is_empty() {
                 None
             } else {
-                Some(serde_json::to_value(&*outputs).expect("artifacts serialize"))
+                Some(serialize_artifacts(outputs)?)
             };
             return Err(ErrorBody::io(error, &path, written));
         }
-        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
+        outputs.push(artifact(page.kind.as_str(), path, page.html.as_bytes()));
     }
     Ok(())
 }
@@ -1624,7 +1612,7 @@ fn write_schema_pages(
             let written = if outputs.is_empty() {
                 None
             } else {
-                Some(serde_json::to_value(&*outputs).expect("artifacts serialize"))
+                Some(serialize_artifacts(outputs)?)
             };
             return Err(ErrorBody::io(error, &path, written));
         }
@@ -2762,6 +2750,24 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_artifact_serialization_returns_typed_error() {
+        use std::os::unix::ffi::OsStringExt;
+        let report = super::ArtifactReport {
+            kind: "html",
+            path: std::path::PathBuf::from(std::ffi::OsString::from_vec(vec![0xff])),
+            bytes: 1,
+            sha256: "hash".into(),
+        };
+        let err = super::serialize_artifacts(&[report]).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert!(err.details["cause"]
+            .as_str()
+            .unwrap()
+            .contains("failed to serialize written artifacts"));
+    }
+
     #[test]
     fn missing_default_reference_stylesheet_boundary_is_typed_error() {
         let err = super::reference_base_shell("no media rule").unwrap_err();

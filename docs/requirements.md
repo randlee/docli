@@ -5,8 +5,8 @@
 **Consumers**: `req-qa` (compliance), implementers, sprint plans.
 
 **Hard requirements**: every `REQ-DOCLI-*` id with a requirement sentence in
-this document is normative for **Phase A, Phase B, and Phase D** unless marked **(later)**. Planned Phase E ids are normative targets for their
-named future sprints, not claims that the behavior is already implemented.
+this document is normative for **Phases A, B, D, E, and F** unless marked
+**(later)**. Phase E requirements were implemented in the named sprints.
 Use **MUST** / **MUST NOT** semantics when implementing or reviewing. Section 11
 rows whose body is not yet written are traceability-only until the owning sprint
 lands the normative sentence in this file (Phase B bodies for **b.7–b.11** are
@@ -60,7 +60,7 @@ not a site framework or a theme library.
 |---|---|---|
 | A | Rust library, `docli` CLI, `cargo docli`, clap adapter, HTML and Markdown renderer, `generate` / `show` envelope, and `fixtures/contract/` produced by that Rust tool | Go, .NET, Python, crates.io publish, MCP wrapper |
 | D | REQ-DOCLI-NET-002: host FromCommand JSON, the tool's own docli-dotnet model JSON, and Rust docli generate --input HTML | a .NET HTML or Markdown renderer, a template-engine port, Go, Python, MCP, NuGet publish, and a tool that walks a third-party app |
-| E (planned) | Phase E model, renderer feature, multi-CLI sites and links as assigned in [the Phase E plan](plans/phase-e/README.md) | completion and publication before the owning sprints and phase-end QA |
+| E (implemented) | Phase E model, renderer feature, multi-CLI sites and links as assigned in [the Phase E plan](plans/phase-e/README.md) | database schema documentation (Phase F), other language renderers |
 | Later | `REQ-DOCLI-GO-001`, `REQ-DOCLI-PY-001`, the renderer sentence of `REQ-DOCLI-NET-001`, `REQ-DOCLI-PRODUCT-004`, `REQ-DOCLI-GEN-003`, and `REQ-DOCLI-MD-002`. The crates.io upload (`cargo publish`) stays a maintainer step after publish-readiness | — |
 
 Phase A acceptance is the Rust rows in the sections below. A later-phase id is not a Phase A gap.
@@ -174,7 +174,7 @@ These rules apply to every language implementation.
   test repos (atm-core, sc-compose, sc-observability all use `--html site/cli`).
   The default applies only when `--html` is omitted and `--preview` is not set
   (`REQ-DOCLI-CLI-012`). The resolved path is still reported in the `generate`
-  envelope. The generator creates the directory when it is missing. **Planned
+  envelope. The generator creates the directory when it is missing. **Implemented
   (e.7):** in a multi-input run the default header-link target is the index
   filename; with `--no-index` it remains `../`.
 - `REQ-DOCLI-HTML-007`: the `default` HTML template pack is embedded in the
@@ -437,7 +437,7 @@ prompts.
 | Code | Exit | `kind` | `details` (required keys) | Covered by |
 |------|------|--------|---------------------------|------------|
 | `DOCLI.USAGE` | 2 | `validation` | `{ "cause" }` | `docli_usage_unknown_command_json`, `docli_usage_invalid_flag_json`, `docli_usage_show_without_paths_json`, `docli_usage_show_without_paths_human`, `docli_usage_preview_with_html_json` |
-| `DOCLI.INPUT_INVALID` | 2 | `validation` | `{}` or `{ "cause" }`; committed catalog, overlay, and schema input failures use `{ "cause", "file", "key", "detail" }`, with `cause` equal to `detail`; planned e.3b/e.8 semantic or shape errors: `{ "command_path", "kind", "message" }`; planned e.9a strict links: `{ "unresolved_links" }` | `docli_input_invalid_parse_error_json`, `docli_input_invalid_empty_file_json`, `docli_stdin_empty_is_input_invalid`, `docli_input_invalid_human`, `docli_input_invalid_theme_json`, `docli_input_invalid_dotnet_project_stdout_json`, `docli_input_invalid_dotnet_project_exit_empty_json`, `docli_input_invalid_dotnet_project_exit_parse_json`; planned e.3b/e.8 model shape/semantic error-contract families and e.9a strict-link error-contract family |
+| `DOCLI.INPUT_INVALID` | 2 | `validation` | `{}` or `{ "cause" }`; committed catalog, overlay, and schema input failures use `{ "cause", "file", "key", "detail" }`, with `cause` equal to `detail`; implemented e.3b/e.8 semantic or shape errors: `{ "command_path", "kind", "message" }`; implemented e.9a strict links: `{ "unresolved_links" }` | `docli_input_invalid_parse_error_json`, `docli_input_invalid_empty_file_json`, `docli_stdin_empty_is_input_invalid`, `docli_input_invalid_human`, `docli_input_invalid_theme_json`, `docli_input_invalid_dotnet_project_stdout_json`, `docli_input_invalid_dotnet_project_exit_empty_json`, `docli_input_invalid_dotnet_project_exit_parse_json`; implemented e.3b/e.8 model shape/semantic error-contract families and e.9a strict-link error-contract family |
 | `DOCLI.INPUT_NOT_FOUND` | 3 | `not_found` | `{ "path" }` | `docli_input_not_found_json`, `docli_input_not_found_human` |
 | `DOCLI.OUTPUT_NOT_FOUND` | 3 | `not_found` | `{ "artifacts": [{ "path", "exists" }] }` | `docli_output_not_found_single_html_json`, `docli_output_not_found_html_and_markdown_json`, `docli_output_not_found_human` |
 | `DOCLI.IO` | 4 | `dependency` | `{ "cause" }`; optional `{ "outputs_written" }` after partial write | `docli_io_generate_html_dir_not_writable_json`, `docli_io_generate_partial_write_lists_outputs_written_json`, `docli_io_show_unreadable_index_json`, `docli_io_show_unreadable_index_human`, `docli_io_dotnet_project_subprocess_failure_json`, `docli_io_dotnet_project_non_validation_exit_stays_io`, `dotnet_project_timeout_is_driven_by_controlled_wait` |
@@ -464,56 +464,55 @@ The stable codes are `DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`
 `DOCLI.SCHEMA.NO_HISTORY_LABELS`. Hidden SQLite autoindexes do not produce
 missing-definition warnings. Required input validation remains an error.
 
-### 9.1 Planned Phase E requirements
+### 9.1 Phase E requirements
 
-The following are normative targets for the named execution sprints, not
-claims that Phase E has already been implemented. See
+The following requirements were implemented by the named Phase E sprints. See
 [the Phase E plan](plans/phase-e/README.md) for sequencing and validation.
 
-- `REQ-DOCLI-LIB-001` (planned, e.2): the `render` Cargo feature MUST be on by
+- `REQ-DOCLI-LIB-001` (implemented, e.2): the `render` Cargo feature MUST be on by
   default, and an adapter-only `default-features = false` library MUST expose
   `schema`, `clap_model`, and `search` without pulling `include_dir`,
   `minijinja`, `sha2`, or `toml` (ADR-007).
-- `REQ-DOCLI-INPUT-006` (planned, closes e.8; contributions e.3a/e.3b): new model fields MUST default
+- `REQ-DOCLI-INPUT-006` (implemented, closes e.8; contributions e.3a/e.3b): new model fields MUST default
   on deserialization and MUST be serialized by every emitter, including empty
   values, while old models without the reserved `sections` and `see_also` keys
   MUST load, validate and render, and an old model using either reserved key
   with incompatible shape or invalid content MUST fail with
   `DOCLI.INPUT_INVALID` naming that key (ADR-006).
-- `REQ-DOCLI-INPUT-007` (planned, e.3b): each command MUST accept fixed
+- `REQ-DOCLI-INPUT-007` (implemented, e.3b): each command MUST accept fixed
   `sections` kinds `environment`, `exit_codes`, and `error_codes`, preserve
   unknown nested keys, and reject empty required values or duplicate names or
   codes with typed model-validation details.
-- `REQ-DOCLI-RUST-003` (planned, e.3a): `from_clap` MUST derive each visible
+- `REQ-DOCLI-RUST-003` (implemented, e.3a): `from_clap` MUST derive each visible
   argument's declared environment variable into the defining command's
   `environment` section, retaining the option reference and avoiding duplicate
   global entries.
-- `REQ-DOCLI-HTML-011` (planned, e.4): all four in-repo HTML packs (`default` and `cli-doc` embedded;
+- `REQ-DOCLI-HTML-011` (implemented, e.4): all four in-repo HTML packs (`default` and `cli-doc` embedded;
   `quarto-docs` and `fancytree-nav` disk-loaded) and Markdown MUST render nonempty fixed sections in Environment, Exit codes, Error codes
   order with escaped content, and search MUST find their names and codes.
-- `REQ-DOCLI-CLI-013` (planned, closes e.6; contribution e.5): `generate` MUST accept repeatable
+- `REQ-DOCLI-CLI-013` (implemented, closes e.6; contribution e.5): `generate` MUST accept repeatable
   `--input` and write one flat `<slug>.html` per CLI plus an index named by
   `--index-name` and titled by `--index-title`, unless `--no-index` is set,
   while one input without new flags retains its existing output and envelope
   and invalid combinations or collisions fail before writing (ADR-008).
-- `REQ-DOCLI-HTML-012` (planned, e.6): the selected pack MUST render a
+- `REQ-DOCLI-HTML-012` (implemented, e.6): the selected pack MUST render a
   self-contained, JavaScript-independent index of input-ordered summary cards
   containing only CLI name, version, description, top-level usage, and links
   to the page and its top-level subcommands, with a `#docli-site` block for
   `show` readback.
-- `REQ-DOCLI-CLI-014` (planned, e.7): `generate --html-file` and
+- `REQ-DOCLI-CLI-014` (implemented, e.7): `generate --html-file` and
   `show --html-file` MUST write and inspect the exact single-input file path,
   preserve real artifact hashes and reject conflicting options before writing.
-- `REQ-DOCLI-HTML-013` (planned, e.7): `--up-href`, `--up-label`, and
+- `REQ-DOCLI-HTML-013` (implemented, e.7): `--up-href`, `--up-label`, and
   `--no-up-link` MUST configure or remove the header link, preserve existing
   single-input defaults, use the index by default for multi-input, and reject
   conflicting flags and unsafe URL schemes.
-- `REQ-DOCLI-INPUT-008` (planned, e.8): each command MAY carry defaulted
+- `REQ-DOCLI-INPUT-008` (implemented, e.8): each command MAY carry defaulted
   `see_also` entries that MUST validate mutually exclusive local/external
   targets and http(s) external URLs, preserve unknown nonreserved item keys,
   render local and external links in HTML, and render internal references as
   text and external URLs as links in Markdown.
-- `REQ-DOCLI-CLI-015` (planned, closes e.9a; contributions e.3b/e.8): `DOCLI.INPUT_INVALID` MUST
+- `REQ-DOCLI-CLI-015` (implemented, closes e.9a; contributions e.3b/e.8): `DOCLI.INPUT_INVALID` MUST
   retain the existing `{}` or `{cause}` details and human cause for parse/read
   failures, use `{command_path, kind, message}` for semantic or shape errors
   with kinds `empty_field`, `duplicate_name`, `duplicate_code`, `invalid_link`,
@@ -522,7 +521,7 @@ claims that Phase E has already been implemented. See
   source path, optional target CLI, and command-path array, with human-mode
   parse/read causes, model issue messages, and matching non-strict/strict
   unresolved-link diagnostics drawn from the same data.
-- `REQ-DOCLI-HTML-014` (planned, closes e.9b; contribution e.9a): `see_also` MUST resolve
+- `REQ-DOCLI-HTML-014` (implemented, closes e.9b; contribution e.9a): `see_also` MUST resolve
   other-CLI targets within the current run, render unresolved targets as text
   and report them in `data.unresolved_links` only when nonempty (with no
   unresolved-link stderr when empty), fail before writes under `--strict-links`, and provide an optional input-ordered
@@ -557,8 +556,8 @@ Schema input alone does not read stdin or write a CLI page; it renders schema re
 
 Use this table for traceability in QA findings (`source_refs` must cite ids).
 Every `REQ-DOCLI-*` id in this repository is one row. The **Text** column points
-to the normative section in this file (or notes **(later)** when no body exists
-yet). Phase B execution sprints **b.7–b.11** landed template, CLI, and publish
+to the normative section or a test that exercises the requirement (or notes
+**(later)** when no body exists yet). Phase B execution sprints **b.7–b.11** landed template, CLI, and publish
 bodies in sections 6, 8, and 9; the index row records ownership but is not a
 substitute for those sections.
 
@@ -595,7 +594,7 @@ substitute for those sections.
 | `REQ-DOCLI-HTML-003` | Indented tree, selection, and expand/collapse | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-004` | Detail panel fields for arguments and options | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-005` | Search keeps matching nested commands and ancestors | section 6 | ADR-002 |
-| `REQ-DOCLI-HTML-006` | Default HTML directory is `site/cli`; planned e.7 multi-input up link targets the index | section 6 | ADR-002 |
+| `REQ-DOCLI-HTML-006` | Default HTML directory is `site/cli`; implemented e.7 multi-input up link targets the index | section 6 | ADR-002 |
 | `REQ-DOCLI-HTML-007` | Embedded `default` template pack; byte match without `--template` | section 6 | ADR-004 |
 | `REQ-DOCLI-HTML-008` | `cli-doc` pack layout markers, still self-contained | section 6 | ADR-004 |
 | `REQ-DOCLI-HTML-009` | `_skeleton` validates and is omitted from `templates list` | section 6 | ADR-004 |
@@ -617,17 +616,17 @@ substitute for those sections.
 | `REQ-DOCLI-CLI-010` | `cargo docli` matches `docli` exit and stdout on error scenarios | text lands in sprint b.1 (section 9); test closure is sprint b.2 | ADR-003 |
 | `REQ-DOCLI-CLI-011` | `docli templates` list, show, and validate | section 9 | ADR-001 |
 | `REQ-DOCLI-CLI-012` | `generate --template`, `--theme`, and `--preview` | section 9 | ADR-001 |
-| `REQ-DOCLI-LIB-001` | Adapter-only library feature | planned §9.1 (e.2) | ADR-001, ADR-004, ADR-007 |
-| `REQ-DOCLI-INPUT-006` | Model compatibility and complete emission | planned §9.1 (closes e.8; contributions e.3a/e.3b) | ADR-006 |
-| `REQ-DOCLI-INPUT-007` | Fixed sections and validation | planned §9.1 (e.3b) | ADR-006 |
-| `REQ-DOCLI-RUST-003` | clap environment derivation | planned §9.1 (e.3a) | ADR-006 |
-| `REQ-DOCLI-HTML-011` | Render and search sections | planned §9.1 (e.4) | ADR-002, ADR-004, ADR-006 |
-| `REQ-DOCLI-CLI-013` | Multi-input generation and index flags | planned §9.1 (closes e.6; contribution e.5) | ADR-001, ADR-008 |
-| `REQ-DOCLI-HTML-012` | Static summary-card index | planned §9.1 (e.6) | ADR-002, ADR-004, ADR-008 |
-| `REQ-DOCLI-CLI-014` | Exact HTML file path | planned §9.1 (e.7) | ADR-001, ADR-008 |
-| `REQ-DOCLI-HTML-013` | Configurable header up link | planned §9.1 (e.7) | ADR-009 |
-| `REQ-DOCLI-INPUT-008` | See-also model and local rendering | planned §9.1 (e.8) | ADR-002, ADR-006, ADR-009 |
-| `REQ-DOCLI-CLI-015` | Input-invalid details variants | planned §9.1 (closes e.9a; contributions e.3b/e.8) | ADR-003, ADR-009 |
+| `REQ-DOCLI-LIB-001` | Adapter-only library feature | §9.1 (e.2) | ADR-001, ADR-004, ADR-007 |
+| `REQ-DOCLI-INPUT-006` | Model compatibility and complete emission | §9.1 (closes e.8; contributions e.3a/e.3b) | ADR-006 |
+| `REQ-DOCLI-INPUT-007` | Fixed sections and validation | §9.1 (e.3b) | ADR-006 |
+| `REQ-DOCLI-RUST-003` | clap environment derivation | §9.1 (e.3a) | ADR-006 |
+| `REQ-DOCLI-HTML-011` | Render and search sections | §9.1 (e.4) | ADR-002, ADR-004, ADR-006 |
+| `REQ-DOCLI-CLI-013` | Multi-input generation and index flags | §9.1 (closes e.6; contribution e.5) | ADR-001, ADR-008 |
+| `REQ-DOCLI-HTML-012` | Static summary-card index | §9.1 (e.6) | ADR-002, ADR-004, ADR-008 |
+| `REQ-DOCLI-CLI-014` | Exact HTML file path | §9.1 (e.7) | ADR-001, ADR-008 |
+| `REQ-DOCLI-HTML-013` | Configurable header up link | §9.1 (e.7) | ADR-009 |
+| `REQ-DOCLI-INPUT-008` | See-also model and local rendering | §9.1 (e.8) | ADR-002, ADR-006, ADR-009 |
+| `REQ-DOCLI-CLI-015` | Input-invalid details variants | §9.1 (closes e.9a; contributions e.3b/e.8) | ADR-003, ADR-009 |
 | `REQ-DOCLI-CLI-016` | Schema completeness warning contract | section 9 | — |
-| `REQ-DOCLI-HTML-014` | Cross-CLI links and switcher | planned §9.1 (closes e.9b; contribution e.9a) | ADR-002, ADR-009 |
+| `REQ-DOCLI-HTML-014` | Cross-CLI links and switcher | §9.1 (closes e.9b; contribution e.9a) | ADR-002, ADR-009 |
 | `REQ-DOCLI-DIST-001` | MIT license | section 10 | — |

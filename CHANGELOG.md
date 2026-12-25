@@ -46,9 +46,12 @@ Release and channel checklists for maintainers are in
   to 8; callers casting variants to integers must account for the change.
 - `diff::diff_schema` validates both inputs and returns `Result`; `SafeName::new`
   validates library-supplied names. `SchemaWarning`, `RuleRow`, and `ErrorPage`
-  are non-exhaustive and have constructors. `ErrorBody` implements `Error`.
+  are non-exhaustive and have constructors; `ErrorPage.kind` now uses
+  `ErrorPageKind`. `DiffReport` exposes immutable changes and summary through
+  accessors. `ErrorBody` implements `Error`.
 - `render::error_catalog::render_pages` returns a `Result` so callers can
   handle embedded JSON serialization errors.
+- Schema history labels now reserve `changes` as well as `index`.
 - Error codes whose slug is a reserved Windows device name now receive a
   numeric suffix (for example, `CON` renders as `con-2.html`).
 

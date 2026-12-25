@@ -720,3 +720,42 @@ fn request_constructor_and_warning_constructor_use_defaults() {
     );
     assert_eq!(warning.fix, warning.code.fix());
 }
+
+#[test]
+fn duplicate_error_codes_are_rejected_before_rendering() {
+    let entry: docli::ErrorCodeSpec =
+        serde_json::from_value(serde_json::json!({"code":"DUPLICATE", "meaning":"test"})).unwrap();
+    let err = match docli::render::error_catalog::render_pages(&[entry.clone(), entry]) {
+        Ok(_) => panic!("duplicate accepted"),
+        Err(error) => error,
+    };
+    assert_eq!(err.code, docli::contract::ErrorCode::InputInvalid);
+    assert!(err.details["detail"]
+        .as_str()
+        .unwrap()
+        .contains("duplicate error code"));
+}
+
+#[test]
+fn invalid_diff_gate_is_rejected_before_reading_inputs() {
+    let result = docli::ops::diff_schema_dirs(
+        std::path::Path::new("missing-old"),
+        std::path::Path::new("missing-new"),
+        Some("invalid"),
+    );
+    let err = result.error.unwrap();
+    assert_eq!(err.code, docli::contract::ErrorCode::Usage);
+    assert!(err.suggested_action.contains("unknown --fail-on"));
+}
+
+#[test]
+fn diff_report_exposes_read_only_derived_summary() {
+    let empty = docli::schema_snapshot::SchemaSet::new(Vec::new());
+    let report = docli::diff::diff_schema(&empty, &empty, "before", "after").unwrap();
+    assert_eq!(report.old(), "before");
+    assert_eq!(report.new_label(), "after");
+    assert!(report.changes().is_empty());
+    assert_eq!(report.summary().breaking, 0);
+    assert_eq!(report.summary().compatible, 0);
+    assert_eq!(report.summary().unknown, 0);
+}
