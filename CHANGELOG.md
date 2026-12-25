@@ -1,16 +1,16 @@
 # Changelog
 
 The Rust crate is **`sc-docli`**; CLI binaries remain **`docli`** and
-**`cargo-docli`**. Current version **`0.4.0`**. Until `CHANGELOG.md` declares
+**`cargo-docli`**. Current version **`0.5.0`**. Until `CHANGELOG.md` declares
 a stable API, versions follow semver **0.x**. Pin with
-`cargo install sc-docli --version 0.4.0` when you need a fixed binary.
+`cargo install sc-docli --version 0.5.0` when you need a fixed binary.
 `1.0.0` is the stable-API release. It is not this version.
 
 Release and channel checklists for maintainers are in
 [docs/release-first-crates-io.md](docs/release-first-crates-io.md) and
 [README.sc-publish.md](README.sc-publish.md).
 
-## [Unreleased]
+## [0.5.0] — 2026-12-25
 
 ### Added
 
@@ -30,11 +30,14 @@ Release and channel checklists for maintainers are in
 ### Changed (breaking)
 
 - Rust callers constructing or destructuring `GenerateResponse` must account
-  for its new schema `warnings` field.
+  for its new `schema`, `ignored`, and `warnings` fields.
 - Rust library callers constructing `GenerateRequest` must initialize its schema
   input and history fields. `CatalogError` is replaced by the shared public `InputError`
   file/key/detail type; committed input failures use that details shape.
 
+- Exhaustive matches on `ErrorCode` must handle the new `DiffGateFailed` variant.
+  Its insertion changes the numeric discriminant of `ErrorCode::Internal` from 7
+  to 8; callers casting variants to integers must account for the change.
 - `render::error_catalog::render_pages` returns a `Result` so callers can
   handle embedded JSON serialization errors.
 - Error codes whose slug is a reserved Windows device name now receive a
@@ -44,8 +47,8 @@ Release and channel checklists for maintainers are in
 
 - Schema and error references share the CLI shell and selected pack theme;
   schema navigation, table details, and release descriptions were redesigned.
-- The `cli-doc` pack keeps long section-table identifiers contained at narrow
-  desktop widths.
+- Default and reference layouts stack their navigation at narrow desktop
+  widths; the `cli-doc` pack also contains long section-table identifiers.
 - Embedded JSON in generated CLI and error pages escapes HTML-sensitive and
   JavaScript line-separator characters while preserving the JSON values.
   Custom template packs receive these strict serialized strings in

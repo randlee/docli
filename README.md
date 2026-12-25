@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.4.0`.
+need a specific version, for example `cargo install sc-docli --version 0.5.0`.
 
 ### GitHub Releases (prebuilt binaries)
 
@@ -498,7 +498,7 @@ renderer dependencies:
 
 ```toml
 [dev-dependencies]
-sc-docli = { version = "0.3", default-features = false }
+sc-docli = { version = "0.5", default-features = false }
 ```
 
 A model written by library version X renders with any `docli` binary from the
