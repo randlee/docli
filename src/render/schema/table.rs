@@ -122,110 +122,9 @@ fn render_removed_columns(
 }
 fn render_definitions(body: &mut String, table: &TblsTable, engine: &EngineSnapshot) {
     for (label, entries) in [
-        (
-            "Indexes",
-            table
-                .indexes
-                .iter()
-                .filter(|i| {
-                    !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
-                        && i.name.starts_with("sqlite_autoindex"))
-                })
-                .map(|i| {
-                    format!(
-                        "{}: {} — columns: {} {}",
-                        i.name,
-                        i.def
-                            .as_deref()
-                            .filter(|s| !s.trim().is_empty())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| format!(
-                                "No definition recorded for index {}",
-                                i.name
-                            )),
-                        i.columns.join(", "),
-                        i.comment
-                            .as_deref()
-                            .filter(|c| !c.trim().is_empty())
-                            .map(|c| format!(" — comment: {c}"))
-                            .unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>(),
-        ),
-        (
-            "Constraints",
-            table
-                .constraints
-                .iter()
-                .filter(|c| {
-                    !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
-                        && c.name.starts_with("sqlite_autoindex"))
-                })
-                .map(|c| {
-                    let name = if c.name.is_empty() || c.name == "-" {
-                        ""
-                    } else {
-                        c.name.as_str()
-                    };
-                    let definition = c
-                        .def
-                        .as_deref()
-                        .filter(|s| !s.trim().is_empty())
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| {
-                            format!("No definition text recorded for {} constraint", c.kind)
-                        });
-                    let named = if name.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" {name}")
-                    };
-                    let columns = if c.columns.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" — columns: {}", c.columns.join(", "))
-                    };
-                    let references = c
-                        .referenced_table
-                        .as_deref()
-                        .map(|table| {
-                            format!(
-                                " — references: {table} ({})",
-                                c.referenced_columns.join(", ")
-                            )
-                        })
-                        .unwrap_or_default();
-                    format!("{}{named}: {definition}{columns}{references}", c.kind)
-                })
-                .collect(),
-        ),
-        (
-            "Triggers",
-            table
-                .triggers
-                .iter()
-                .map(|t| {
-                    format!(
-                        "{}: {} {}",
-                        t.name,
-                        t.def
-                            .as_deref()
-                            .filter(|s| !s.trim().is_empty())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| format!(
-                                "No definition recorded for trigger {}",
-                                t.name
-                            )),
-                        t.comment
-                            .as_deref()
-                            .filter(|c| !c.trim().is_empty())
-                            .map(|c| format!(" — comment: {c}"))
-                            .unwrap_or_default()
-                    )
-                })
-                .collect(),
-        ),
+        ("Indexes", index_entries(table, engine)),
+        ("Constraints", constraint_entries(table, engine)),
+        ("Triggers", trigger_entries(table)),
     ] {
         if entries.is_empty() {
             continue;
@@ -237,6 +136,102 @@ fn render_definitions(body: &mut String, table: &TblsTable, engine: &EngineSnaps
         body.push_str("</ul>");
     }
 }
+fn index_entries(table: &TblsTable, engine: &EngineSnapshot) -> Vec<String> {
+    table
+        .indexes
+        .iter()
+        .filter(|i| {
+            !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                && i.name.starts_with("sqlite_autoindex"))
+        })
+        .map(|i| {
+            format!(
+                "{}: {} — columns: {} {}",
+                i.name,
+                i.def
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("No definition recorded for index {}", i.name)),
+                i.columns.join(", "),
+                i.comment
+                    .as_deref()
+                    .filter(|c| !c.trim().is_empty())
+                    .map(|c| format!(" — comment: {c}"))
+                    .unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+}
+fn constraint_entries(table: &TblsTable, engine: &EngineSnapshot) -> Vec<String> {
+    table
+        .constraints
+        .iter()
+        .filter(|c| {
+            !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                && c.name.starts_with("sqlite_autoindex"))
+        })
+        .map(|c| {
+            let name = if c.name.is_empty() || c.name == "-" {
+                ""
+            } else {
+                c.name.as_str()
+            };
+            let definition = c
+                .def
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    format!("No definition text recorded for {} constraint", c.kind)
+                });
+            let named = if name.is_empty() {
+                String::new()
+            } else {
+                format!(" {name}")
+            };
+            let columns = if c.columns.is_empty() {
+                String::new()
+            } else {
+                format!(" — columns: {}", c.columns.join(", "))
+            };
+            let references = c
+                .referenced_table
+                .as_deref()
+                .map(|table| {
+                    format!(
+                        " — references: {table} ({})",
+                        c.referenced_columns.join(", ")
+                    )
+                })
+                .unwrap_or_default();
+            format!("{}{named}: {definition}{columns}{references}", c.kind)
+        })
+        .collect()
+}
+fn trigger_entries(table: &TblsTable) -> Vec<String> {
+    table
+        .triggers
+        .iter()
+        .map(|t| {
+            format!(
+                "{}: {} {}",
+                t.name,
+                t.def
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("No definition recorded for trigger {}", t.name)),
+                t.comment
+                    .as_deref()
+                    .filter(|c| !c.trim().is_empty())
+                    .map(|c| format!(" — comment: {c}"))
+                    .unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
 fn render_relations(
     body: &mut String,
     table: &TblsTable,

@@ -311,115 +311,132 @@ fn render_overview(
         index.push_str("<p class=\"note\">No history labels provided; pass --schema-history and --schema-label to show releases.</p>");
     }
     for db in &set.databases {
-        let label = if set.databases.len() > 1 {
-            format!("{} relationships", db.name.as_str())
-        } else {
-            "Relationships".into()
-        };
-        index.push_str(&relationship_diagram(db, &links[db.name.as_str()], &label));
-        write!(index, "<section><h2>{}</h2><p>Engines: {}</p><table class=\"schema-overview\"><thead><tr><th>Table</th><th>Primary key</th><th>Columns</th><th>Availability</th><th>Last changed</th></tr></thead><tbody>", esc(db.name.as_str()), db.engines.iter().map(|e| esc(e.engine.as_str())).collect::<Vec<_>>().join(", ")).unwrap();
-        for name in table_names(db) {
-            let present: Vec<_> = db
-                .engines
-                .iter()
-                .filter_map(|e| table_for(db, e, &name).map(|t| (e, t)))
-                .collect();
-            let (_, first) = present[0];
-            let engines = present
-                .iter()
-                .map(|(e, _)| esc(e.engine.as_str()))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let search = present
-                .iter()
-                .flat_map(|(_, t)| {
-                    std::iter::once(t.comment.as_deref().unwrap_or("")).chain(
-                        t.columns
-                            .iter()
-                            .flat_map(|c| [c.name.as_str(), c.comment.as_deref().unwrap_or("")]),
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            let membership = if shared(db, &name) {
-                "shared"
-            } else if present.len() < db.engines.len() {
-                "engine-specific"
-            } else {
-                "all engines"
-            };
-            let keys: Vec<_> = present
-                .iter()
-                .filter_map(|(engine, table)| {
-                    table
-                        .constraints
-                        .iter()
-                        .find(|c| c.kind.eq_ignore_ascii_case("PRIMARY KEY"))
-                        .map(|c| (engine.engine.as_str(), c.columns.join(", ")))
-                })
-                .collect();
-            let primary = if keys
-                .iter()
-                .map(|(_, columns)| columns)
-                .collect::<BTreeSet<_>>()
-                .len()
-                <= 1
-            {
-                keys.first()
-                    .map(|(_, columns)| esc(columns))
-                    .unwrap_or_default()
-            } else {
-                keys.iter()
-                    .map(|(engine, columns)| format!("{}: {}", esc(engine), esc(columns)))
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            };
-            let last = badges
-                .tables
-                .get(&(db.name.as_str().to_owned(), name.clone()))
-                .and_then(|events| events.last())
-                .map(|(_, label)| {
-                    format!(
-                        "<a href=\"changes/{}.html\">{}</a>",
-                        slug(label),
-                        esc(label)
-                    )
-                })
-                .unwrap_or_default();
-            write!(index, "<tr data-search=\"{}\"><td><a href=\"{}\">{}</a></td><td>{primary}</td><td>{}</td><td>{membership} · {engines}</td><td>{last}</td></tr>", esc(&search), esc(&links[db.name.as_str()][&name]), esc(&name), first.columns.len()).unwrap();
-        }
-        index.push_str("</tbody></table></section>");
+        render_database_overview(&mut index, db, set.databases.len() > 1, links, badges);
     }
     if !history.is_empty() {
-        index.push_str("<p><a href=\"changes/index.html\">Schema changes</a></p>");
-        let current = table_presence(set);
-        let removed: Vec<_> = badges
-            .tables
-            .iter()
-            .filter(|(key, events)| {
-                !current.contains(*key)
-                    && events.iter().any(|(kind, _)| *kind == EventKind::Removed)
-            })
-            .collect();
-        if !removed.is_empty() {
-            index.push_str("<section><h2>Removed tables</h2><ul>");
-            for ((db, table), events) in removed {
-                write!(
-                    index,
-                    "<li><a href=\"{}\">{}.{}</a> {}</li>",
-                    esc(&removed_links[&(db.clone(), table.clone())]),
-                    esc(db),
-                    esc(table),
-                    render_badges(events, "changes/")
-                )
-                .unwrap();
-            }
-            index.push_str("</ul></section>");
-        }
+        render_removed_overview(&mut index, set, removed_links, badges);
     }
     index
 }
+fn render_database_overview(
+    index: &mut String,
+    db: &DatabaseSchema,
+    multiple_databases: bool,
+    links: &Links,
+    badges: &HistoryBadges,
+) {
+    let label = if multiple_databases {
+        format!("{} relationships", db.name.as_str())
+    } else {
+        "Relationships".into()
+    };
+    index.push_str(&relationship_diagram(db, &links[db.name.as_str()], &label));
+    write!(index, "<section><h2>{}</h2><p>Engines: {}</p><table class=\"schema-overview\"><thead><tr><th>Table</th><th>Primary key</th><th>Columns</th><th>Availability</th><th>Last changed</th></tr></thead><tbody>", esc(db.name.as_str()), db.engines.iter().map(|e| esc(e.engine.as_str())).collect::<Vec<_>>().join(", ")).unwrap();
+    for name in table_names(db) {
+        let present: Vec<_> = db
+            .engines
+            .iter()
+            .filter_map(|e| table_for(db, e, &name).map(|t| (e, t)))
+            .collect();
+        let (_, first) = present[0];
+        let engines = present
+            .iter()
+            .map(|(e, _)| esc(e.engine.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let search = present
+            .iter()
+            .flat_map(|(_, t)| {
+                std::iter::once(t.comment.as_deref().unwrap_or("")).chain(
+                    t.columns
+                        .iter()
+                        .flat_map(|c| [c.name.as_str(), c.comment.as_deref().unwrap_or("")]),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        let membership = if shared(db, &name) {
+            "shared"
+        } else if present.len() < db.engines.len() {
+            "engine-specific"
+        } else {
+            "all engines"
+        };
+        let keys: Vec<_> = present
+            .iter()
+            .filter_map(|(engine, table)| {
+                table
+                    .constraints
+                    .iter()
+                    .find(|c| c.kind.eq_ignore_ascii_case("PRIMARY KEY"))
+                    .map(|c| (engine.engine.as_str(), c.columns.join(", ")))
+            })
+            .collect();
+        let primary = if keys
+            .iter()
+            .map(|(_, columns)| columns)
+            .collect::<BTreeSet<_>>()
+            .len()
+            <= 1
+        {
+            keys.first()
+                .map(|(_, columns)| esc(columns))
+                .unwrap_or_default()
+        } else {
+            keys.iter()
+                .map(|(engine, columns)| format!("{}: {}", esc(engine), esc(columns)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        };
+        let last = badges
+            .tables
+            .get(&(db.name.as_str().to_owned(), name.clone()))
+            .and_then(|events| events.last())
+            .map(|(_, label)| {
+                format!(
+                    "<a href=\"changes/{}.html\">{}</a>",
+                    slug(label),
+                    esc(label)
+                )
+            })
+            .unwrap_or_default();
+        write!(index, "<tr data-search=\"{}\"><td><a href=\"{}\">{}</a></td><td>{primary}</td><td>{}</td><td>{membership} · {engines}</td><td>{last}</td></tr>", esc(&search), esc(&links[db.name.as_str()][&name]), esc(&name), first.columns.len()).unwrap();
+    }
+    index.push_str("</tbody></table></section>");
+}
+fn render_removed_overview(
+    index: &mut String,
+    set: &SchemaSet,
+    removed_links: &BTreeMap<TableKey, String>,
+    badges: &HistoryBadges,
+) {
+    index.push_str("<p><a href=\"changes/index.html\">Schema changes</a></p>");
+    let current = table_presence(set);
+    let removed: Vec<_> = badges
+        .tables
+        .iter()
+        .filter(|(key, events)| {
+            !current.contains(*key) && events.iter().any(|(kind, _)| *kind == EventKind::Removed)
+        })
+        .collect();
+    if !removed.is_empty() {
+        index.push_str("<section><h2>Removed tables</h2><ul>");
+        for ((db, table), events) in removed {
+            write!(
+                index,
+                "<li><a href=\"{}\">{}.{}</a> {}</li>",
+                esc(&removed_links[&(db.clone(), table.clone())]),
+                esc(db),
+                esc(table),
+                render_badges(events, "changes/")
+            )
+            .unwrap();
+        }
+        index.push_str("</ul></section>");
+    }
+}
+
 fn render_current_pages(
     set: &SchemaSet,
     versions: &[(String, SchemaSet)],
@@ -429,10 +446,17 @@ fn render_current_pages(
     data: &str,
     index: &str,
 ) -> Vec<SchemaPage> {
-    let mut pages = vec![SchemaPage { path: "index.html".into(), html: page("Database schemas", &format!("<label>Search tables, columns and comments <input id=\"schema-search\" class=\"schema-search\" type=\"search\"></label>{index}"), data), kind: SchemaPageKind::Index }];
+    let mut pages = vec![SchemaPage {
+        path: "index.html".into(),
+        html: page("Database schemas", index, data),
+        kind: SchemaPageKind::Index,
+    }];
     for db in &set.databases {
         for name in table_names(db) {
-            let mut body = format!("<p><a href=\"../index.html\">All schemas</a></p><h2>{}</h2><label>Search columns and comments <input id=\"schema-search\" class=\"schema-search\" type=\"search\"></label>", esc(&name));
+            let mut body = format!(
+                "<p><a href=\"../index.html\">All schemas</a></p><h2>{}</h2>",
+                esc(&name)
+            );
             if let Some(events) = badges
                 .tables
                 .get(&(db.name.as_str().to_owned(), name.clone()))
@@ -537,11 +561,9 @@ fn apply_shells(
         let current = item.path.to_string_lossy().replace('\\', "/");
         let prefix = "../".repeat(item.path.components().count().saturating_sub(1));
         let nav = schema_navigation(set, history, links, removed_links, &current, &prefix);
-        let content = item.html.replace("<label>Search tables, columns and comments <input id=\"schema-search\" class=\"schema-search\" type=\"search\"></label>", "")
-            .replace("<label>Search columns and comments <input id=\"schema-search\" class=\"schema-search\" type=\"search\"></label>", "");
         let search = "<label class=\"search\">Search <input id=\"schema-search\" type=\"search\" autocomplete=\"off\" placeholder=\"tables and columns\"></label>";
         item.html = crate::render::reference_style::shell(
-            &content,
+            &item.html,
             style,
             SCHEMA_STYLE,
             &nav,
@@ -642,7 +664,8 @@ fn schema_navigation(
 }
 
 fn page(title: &str, body: &str, data: &str) -> String {
-    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title></head><body><header><h1>{}</h1></header><main>{body}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SCRIPT}</script></body></html>", esc(title), esc(title))
+    let document_end = crate::render::reference_style::DOCUMENT_END;
+    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title></head><body><header><h1>{}</h1></header><main>{body}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SCRIPT}</script>{document_end}", esc(title), esc(title))
 }
 
 type TableKey = (String, String);

@@ -318,6 +318,18 @@ fn removed_table_page_uses_its_last_snapshot_and_is_in_navigation() {
     ]);
     let data = envelope(&output);
     assert_eq!(data["ok"], true, "{data}");
+    let schema_outputs: Vec<_> = data["data"]["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"].as_str().unwrap_or("").starts_with("schema-"))
+        .collect();
+    assert!(schema_outputs.len() >= 5);
+    for item in schema_outputs {
+        let path = item["path"].as_str().unwrap();
+        let html = fs::read_to_string(path).unwrap();
+        assert_eq!(html.matches("id=\"schema-search\"").count(), 1, "{path}");
+    }
     let page = fs::read_to_string(out.join("schema/removed/demo/gone.html")).unwrap();
     assert!(page.contains("last present in v1"));
     assert!(page.contains("last_column"));
@@ -857,4 +869,53 @@ fn diagram_scales_and_bounds_long_table_names() {
     assert!(svg.contains("height:auto\""));
     assert!(svg.contains("textLength=\"180\" lengthAdjust=\"spacingAndGlyphs\""));
     assert!(svg.contains(long));
+}
+
+#[test]
+fn composite_style_is_retained_for_error_catalog_with_nondefault_pack() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = snapshot(&tmp.path().join("in"), json!([table("alpha")]), json!([]));
+    for with_cli in [false, true] {
+        let out = tmp
+            .path()
+            .join(if with_cli { "cli" } else { "schema-only" });
+        let mut args = vec![
+            "generate",
+            "--schema-dir",
+            root.to_str().unwrap(),
+            "--error-catalog",
+            "tests/fixtures/error-catalog/real/sc-composer.errors.json",
+            "--template",
+            "templates/html/quarto-docs",
+            "--html",
+            out.to_str().unwrap(),
+            "--json",
+        ];
+        if with_cli {
+            args.extend(["--input", "fixtures/contract/model.json"]);
+        }
+        let result = run(&args);
+        let data = envelope(&result);
+        assert_eq!(data["ok"], true, "{data}");
+        let index = fs::read_to_string(out.join("errors/index.html")).unwrap();
+        assert!(
+            index.contains("--sidebar-bg:"),
+            "selected template tokens must survive compaction"
+        );
+        assert!(
+            index.contains("@media print"),
+            "selected template trailing rules must survive compaction"
+        );
+        let detail = data["data"]["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["kind"] == "error-entry")
+            .unwrap()["path"]
+            .as_str()
+            .unwrap();
+        assert!(fs::read_to_string(detail)
+            .unwrap()
+            .contains("--sidebar-bg:"));
+    }
 }

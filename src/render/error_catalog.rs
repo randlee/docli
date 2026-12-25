@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::contract::ErrorBody;
-use crate::render::reference_style::ERROR;
+use crate::render::reference_style::{
+    DEFAULT_MOBILE_BOUNDARY, DOCUMENT_END, ERROR, ERROR_SEARCH_LABEL, SELECTED_PACK_BOUNDARY,
+};
 use crate::search::{reference_name, RESERVED_NAMES};
 use crate::templates::page::escape_html as escape;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
@@ -121,7 +123,7 @@ pub(crate) fn render_pages_with_style(
             header_search,
         )?;
         if page.filename != "index.html" {
-            page.html = replace_slot(&page.html, "</body></html>", "<script>document.getElementById('error-nav-search').oninput=e=>document.querySelectorAll('#tree a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()))</script></body></html>")?;
+            page.html = replace_slot(&page.html, DOCUMENT_END, &format!("<script>document.getElementById('error-nav-search').oninput=e=>document.querySelectorAll('#tree a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()))</script>{DOCUMENT_END}"))?;
         }
     }
     Ok(pages)
@@ -141,9 +143,8 @@ fn error_content(html: &str, is_index: bool) -> Result<String, ErrorBody> {
         .split_once("<header>")
         .and_then(|(_, rest)| rest.split_once("</header>"))
         .ok_or_else(|| ErrorBody::internal("error header slot missing"))?;
-    let search = "<label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>";
     let mut header = if is_index {
-        replace_slot(header, search, "")?
+        replace_slot(header, ERROR_SEARCH_LABEL, "")?
     } else {
         header.to_owned()
     };
@@ -163,19 +164,17 @@ fn error_content(html: &str, is_index: bool) -> Result<String, ErrorBody> {
 }
 
 fn compact_reference_style(style: &str, composite: bool) -> Result<String, ErrorBody> {
-    const SELECTED: &str = "/*docli-selected-pack*/";
-    const MOBILE: &str = "@media screen and (max-width:760px)";
     let (base, selected) = if composite {
         let (base, selected) = style
-            .split_once(SELECTED)
+            .split_once(SELECTED_PACK_BOUNDARY)
             .ok_or_else(|| ErrorBody::internal("selected pack boundary missing"))?;
-        if selected.contains(SELECTED) {
+        if selected.contains(SELECTED_PACK_BOUNDARY) {
             return Err(ErrorBody::internal("duplicate selected pack boundary"));
         }
         (base, selected)
     } else {
         let (base, _) = style
-            .split_once(MOBILE)
+            .split_once(DEFAULT_MOBILE_BOUNDARY)
             .ok_or_else(|| ErrorBody::internal("reference stylesheet boundary missing"))?;
         (base, "")
     };
@@ -280,7 +279,7 @@ fn render_index(
         error_catalog: catalog,
     })?;
     Ok(format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1>{ERROR_SEARCH_LABEL}<label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script>{DOCUMENT_END}",
         groups_html = groups_html,
         module_options = modules
             .iter()
@@ -367,7 +366,7 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
         .map(|description| format!("<p class=\"class-description\">{}</p>", escape(description)))
         .unwrap_or_default();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main>{DOCUMENT_END}",
         code = escape(&entry.code),
         crate_name = escape(entry.crate_name.as_deref().unwrap_or("Unspecified crate")),
         class = escape(entry.class.as_deref().unwrap_or("Unclassified")),
@@ -486,35 +485,61 @@ const SEARCH_SCRIPT: &str = r#"const search=document.getElementById('error-searc
 mod tests {
     #[test]
     fn missing_error_page_slots_are_typed_errors() {
+        fn check(result: Result<String, crate::contract::ErrorBody>, cause: &str) {
+            let err = result.unwrap_err();
+            assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+            assert_eq!(err.details["cause"], cause);
+        }
         let valid = "<header><h1>Title</h1></header><main>body</main></body></html>";
         assert!(super::error_content(valid, false).is_ok());
-        for marker in ["<header>", "</header>", "<h1>", "</h1>", "<main>"] {
-            assert!(
-                super::error_content(&valid.replacen(marker, "", 1), false).is_err(),
-                "{marker}"
+        for (marker, cause) in [
+            ("<header>", "error header slot missing"),
+            ("</header>", "error header slot missing"),
+            ("<h1>", "error heading start slot missing"),
+            ("</h1>", "error heading end slot missing"),
+            ("<main>", "error page slot missing: <main>"),
+        ] {
+            check(
+                super::error_content(&valid.replacen(marker, "", 1), false),
+                cause,
             );
         }
-        assert!(super::replace_slot(valid, "</body></html>", "x").is_ok());
-        assert!(super::replace_slot("<body>", "</body></html>", "x").is_err());
-        assert!(super::error_content(valid, true).is_err());
-        assert!(super::compact_reference_style("no boundary", false).is_err());
-        assert!(
-            super::compact_reference_style("base@media screen and (max-width:760px)", true)
-                .is_err()
+        assert!(super::replace_slot(valid, super::DOCUMENT_END, "x").is_ok());
+        check(
+            super::replace_slot("<body>", super::DOCUMENT_END, "x"),
+            "error page slot missing: </body></html>",
         );
-        assert!(super::compact_reference_style(
-            "base/*docli-selected-pack*/selected/*docli-selected-pack*/duplicate",
-            true
-        )
-        .is_err());
-        assert!(
-            super::compact_reference_style("base/*docli-selected-pack*/selected", true).is_ok()
+        check(
+            super::error_content(valid, true),
+            &format!("error page slot missing: {}", super::ERROR_SEARCH_LABEL),
         );
-        assert!(super::compact_reference_style(
-            "base@media screen and (max-width:760px){} ",
-            false
-        )
-        .is_ok());
+        check(
+            super::compact_reference_style("no boundary", false),
+            "reference stylesheet boundary missing",
+        );
+        check(
+            super::compact_reference_style("no boundary", true),
+            "selected pack boundary missing",
+        );
+        let duplicate = format!(
+            "base{}selected{}duplicate",
+            super::SELECTED_PACK_BOUNDARY,
+            super::SELECTED_PACK_BOUNDARY
+        );
+        check(
+            super::compact_reference_style(&duplicate, true),
+            "duplicate selected pack boundary",
+        );
+        let composite = format!("base{}selected", super::SELECTED_PACK_BOUNDARY);
+        assert_eq!(
+            super::compact_reference_style(&composite, true).unwrap(),
+            "baseselected"
+        );
+        let normal = format!("base{}{{}}", super::DEFAULT_MOBILE_BOUNDARY);
+        assert_eq!(
+            super::compact_reference_style(&normal, false).unwrap(),
+            "base"
+        );
     }
 
     use super::{render_message, render_pages};

@@ -18,6 +18,11 @@ pub(crate) fn default_style() -> String {
 pub(crate) const ERROR: &str = r#".error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--accent)}.severity-warning{color:var(--accent)}.severity-info{color:var(--accent)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--border);padding-bottom:1rem}
 "#;
 
+pub(crate) const DEFAULT_MOBILE_BOUNDARY: &str = "@media screen and (max-width:760px)";
+pub(crate) const SELECTED_PACK_BOUNDARY: &str = "/*docli-selected-pack*/";
+pub(crate) const DOCUMENT_END: &str = "</body></html>";
+pub(crate) const ERROR_SEARCH_LABEL: &str = "<label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>";
+
 pub(crate) const NAV_END: &str = "</nav></aside>";
 
 /// Wrap previously rendered, escaped page content in the same two-pane shell as CLI pages.
@@ -43,19 +48,31 @@ pub(crate) fn shell(
         })?;
     let scripts = html
         .split_once("</main>")
-        .and_then(|(_, rest)| rest.strip_suffix("</body></html>"))
+        .and_then(|(_, rest)| rest.strip_suffix(DOCUMENT_END))
         .ok_or_else(|| {
             crate::contract::ErrorBody::internal("reference body or script slot missing")
         })?;
-    Ok(format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}{NAV_END}<article class=\"pane\">{body}</article></main>{scripts}</body></html>"))
+    Ok(format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}{NAV_END}<article class=\"pane\">{body}</article></main>{scripts}{DOCUMENT_END}"))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn missing_slots_are_typed_errors() {
-        assert!(super::shell("<main>content</main>", "", "", "", "", "").is_err());
-        assert!(super::shell("<title>title</title>", "", "", "", "", "").is_err());
-        assert!(super::shell("<title>title</title><main>body</main>", "", "", "", "", "").is_err());
+        for (html, cause) in [
+            ("<main>content</main>", "reference title slot missing"),
+            (
+                "<title>title</title>",
+                "reference body or script slot missing",
+            ),
+            (
+                "<title>title</title><main>body</main>",
+                "reference body or script slot missing",
+            ),
+        ] {
+            let err = super::shell(html, "", "", "", "", "").unwrap_err();
+            assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+            assert_eq!(err.details["cause"], cause);
+        }
     }
 }

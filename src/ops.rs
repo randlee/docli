@@ -1539,10 +1539,7 @@ fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
     }
     let base_pack = resolve_pack(&TemplateRef::bundled_default()).map_err(pack_failure)?;
     let base = crate::templates::render_style(&base_pack, theme).map_err(map_render_failure)?;
-    let base_shell = base
-        .split_once("@media screen and (max-width:760px)")
-        .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))?
-        .0;
+    let base_shell = reference_base_shell(&base)?;
     let border_alias = if !pack.manifest.theme_schema.contains_key("border")
         && pack.manifest.theme_schema.contains_key("sidebar_border")
     {
@@ -1550,9 +1547,16 @@ fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
     } else {
         ""
     };
+    let boundary = crate::render::reference_style::SELECTED_PACK_BOUNDARY;
     Ok(format!(
-        "{base_shell}\n/*docli-selected-pack*/\n{border_alias}{selected}"
+        "{base_shell}\n{boundary}\n{border_alias}{selected}"
     ))
+}
+
+fn reference_base_shell(base: &str) -> Result<&str, ErrorBody> {
+    base.split_once(crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY)
+        .map(|(head, _)| head)
+        .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))
 }
 
 fn write_error_pages(
@@ -2725,6 +2729,20 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn missing_default_reference_stylesheet_boundary_is_typed_error() {
+        let err = super::reference_base_shell("no media rule").unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(
+            err.details["cause"],
+            "default reference stylesheet boundary missing"
+        );
+        let css = format!(
+            "base{}tail",
+            crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY
+        );
+        assert_eq!(super::reference_base_shell(&css).unwrap(), "base");
+    }
+    #[test]
     fn warning_codes_match_serialized_wire_names() {
         use super::SchemaWarningCode::*;
         for code in [
@@ -2746,11 +2764,15 @@ mod tests {
             html: "<main></main>".into(),
             kind: crate::render::schema::SchemaPageKind::Index,
         }];
-        assert!(super::add_error_navigation(&mut pages, true).is_err());
+        let err = super::add_error_navigation(&mut pages, true).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "schema navigation slot missing");
     }
     #[test]
     fn missing_cli_header_slot_is_a_hard_error() {
-        assert!(super::add_reference_links("<main></main>".into(), true, false).is_err());
+        let err = super::add_reference_links("<main></main>".into(), true, false).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "CLI header slot missing");
     }
 
     use super::*;
