@@ -105,25 +105,24 @@ fn three_versions_match_diff_reports_and_show_readdition() {
         assert_eq!(actual["changes"], report["data"]["changes"]);
         assert_eq!(actual["summary"], report["data"]["summary"]);
         let html = fs::read_to_string(out.join(format!("schema/changes/v{}.html", n + 2))).unwrap();
-        assert!(html.find("<h2>Breaking</h2>").unwrap() < html.find("<h2>Unknown</h2>").unwrap());
-        assert!(html.find("<h2>Unknown</h2>").unwrap() < html.find("<h2>Compatible</h2>").unwrap());
         assert!(html.contains("href=\"../db/node.html\""));
+        let mut previous = 0;
         for (heading, field) in [
             ("Breaking", "breaking"),
-            ("Unknown", "unknown"),
+            ("Needs review", "unknown"),
             ("Compatible", "compatible"),
         ] {
-            let section = html
-                .split(&format!("<section><h2>{heading}</h2><ul>"))
-                .nth(1)
-                .unwrap()
-                .split("</ul></section>")
-                .next()
-                .unwrap();
-            assert_eq!(
-                section.matches("<li>").count() as u64,
-                actual["summary"][field].as_u64().unwrap()
-            );
+            let marker = format!("<section><h2>{heading}</h2>");
+            let count = actual["summary"][field].as_u64().unwrap();
+            if count == 0 {
+                assert!(!html.contains(&marker));
+                continue;
+            }
+            let offset = html.find(&marker).unwrap();
+            assert!(offset >= previous);
+            previous = offset;
+            let section = html[offset..].split("</section>").next().unwrap();
+            assert_eq!(section.matches("<li>").count() as u64, count);
         }
         for change in actual["changes"].as_array().unwrap() {
             assert!(html.contains(change["rule"].as_str().unwrap()));
@@ -308,7 +307,8 @@ fn history_escapes_hostile_values_in_changes_and_tombstones() {
     }
     let changes = fs::read_to_string(out.join("schema/changes/v2.html")).unwrap();
     assert!(changes.contains("&lt;/script&gt;"));
-    assert!(changes.contains("Before:") && changes.contains("After:"));
+    assert!(changes.contains("<code>&lt;/script&gt;&lt;script&gt;window.__x=1"));
+    assert!(changes.contains(" → <code>changed &lt;/script&gt;"));
     let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
     assert!(index.contains("Removed tables") && index.contains("&lt;/script&gt;"));
     let node = fs::read_to_string(out.join("schema/db/node.html")).unwrap();
@@ -386,6 +386,26 @@ fn real_atm_core_history_reports_match_every_pair() {
         );
         let label = pair[1].replace('.', "-");
         let page = fs::read_to_string(out.join(format!("schema/changes/{label}.html"))).unwrap();
+        for (heading, field) in [
+            ("Breaking", "breaking"),
+            ("Needs review", "unknown"),
+            ("Compatible", "compatible"),
+        ] {
+            let marker = format!("<section><h2>{heading}</h2>");
+            let count = summary[field].as_u64().unwrap();
+            if count == 0 {
+                assert!(!page.contains(&marker));
+            } else {
+                let section = page
+                    .split(&marker)
+                    .nth(1)
+                    .unwrap()
+                    .split("</section>")
+                    .next()
+                    .unwrap();
+                assert_eq!(section.matches("<li>").count() as u64, count);
+            }
+        }
         for change in report["changes"].as_array().unwrap() {
             assert!(page.contains(change["rule"].as_str().unwrap()));
         }
@@ -417,15 +437,18 @@ fn removed_qualified_table_does_not_link_to_an_unrelated_current_table() {
     ]);
     assert_eq!(response["ok"], true, "{response}");
     let html = fs::read_to_string(out.join("schema/changes/v2.html")).unwrap();
-    for name in ["public.foo", "other.foo"] {
-        let item = html
-            .split("<li>")
-            .find(|item| item.contains(name))
+    for (name, file) in [("public.foo", "public-foo"), ("other.foo", "other-foo")] {
+        let group = format!("<h3><a href=\"../removed/db/{file}.html\">db.{name}</a></h3>");
+        assert!(html.contains(&group), "{group}");
+        let section = html
+            .split(&group)
+            .nth(1)
             .unwrap()
-            .split("</li>")
+            .split("</ul>")
             .next()
             .unwrap();
-        assert!(!item.contains("<a href="), "{item}");
+        assert!(section.contains("SCHEMA.TABLE.REMOVED"));
+        assert!(!section.contains("../db/foo.html"));
     }
 }
 
@@ -712,6 +735,9 @@ fn lifecycle_badges_and_removed_column_tombstones_are_scoped() {
     let index = fs::read_to_string(out.join("schema/index.html")).unwrap();
     assert!(index.contains("<a href=\"changes/index.html\">Schema changes</a>"));
     let removed = index
+        .split("<article class=\"pane\">")
+        .nth(1)
+        .unwrap()
         .split("<h2>Removed tables</h2>")
         .nth(1)
         .unwrap()

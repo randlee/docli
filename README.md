@@ -135,6 +135,9 @@ NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
   node scripts/check-argument-layout.cjs --schema "$work/history"
 ```
 
+To check all three page families together, generate a site with CLI, schema,
+and error inputs, then run `NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 960, and 1440 pixels and verifies local links.
+
 
 ## Usage
 
@@ -209,6 +212,21 @@ docli generate --schema widgets/sqlite=tests/fixtures/schema/widgets/sqlite.tbls
 When using a directory, include only databases intended for the same membership
 file; alternatively copy the `widgets` fixture into a dedicated schema directory.
 Schema pages work offline and show engine sections stacked when JavaScript is off.
+The overview links related tables in a static diagram; release and removed-table
+pages are available from the navigation. Schema and error pages use the selected
+CLI template pack's theme. The CLI header links to the generated references.
+
+Schema generation reports missing comments, unnamed constraints, missing
+DDL or definitions, and missing history labels without changing the exit code.
+Human-readable warnings go to stderr. With `--json`, `data.warnings` is an array
+of objects containing a stable `code`, logical `snapshot`, `table`, `field`, and
+suggested `fix`; an empty array means none were found. Codes are
+`DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,
+`DOCLI.SCHEMA.UNNAMED_CONSTRAINT`, `DOCLI.SCHEMA.DEFINITION`, and
+`DOCLI.SCHEMA.NO_HISTORY_LABELS`. Snapshot names are logical paths; when
+history is supplied they are prefixed by the release label. Empty definitions
+are warned about; omitting a property required by the vendored tbls schema
+remains an input validation error.
 
 ## Documenting a database schema
 

@@ -1,9 +1,45 @@
 //! Shared styling for generated reference pages.
 
+/// Extra reference-page rules; the shell and palette come from the selected pack.
 pub(crate) const BASE: &str = r#"
-:root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif;--surface:#fff;--ink:#18212a;--muted:#536273;--line:#d7e0e8;--accent:#176b87;--severity-error:#b42318;--severity-warning:#805400;--severity-info:#006c8e}
-@media(prefers-color-scheme:dark){:root{--surface:#131a20;--ink:#e8eef3;--muted:#b0bdc8;--line:#35424d;--accent:#78cbe5;--severity-error:#ff7166;--severity-warning:#ffd166;--severity-info:#80d8f0}}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink)}header,main{max-width:58rem;margin:0 auto;padding:1.5rem}header{border-bottom:1px solid var(--line)}h1{margin:.2rem 0;font-size:2rem}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}h2{margin:1.5rem 0 .4rem;font-size:1.25rem}h3{margin:.7rem 0}.eyebrow,.muted{color:var(--muted)}input{margin-left:.5rem;padding:.45rem;border:1px solid var(--line);border-radius:.3rem}a{color:var(--accent)}"#;
-
-pub(crate) const ERROR: &str = r#".error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--severity-error)}.severity-warning{color:var(--severity-warning)}.severity-info{color:var(--severity-info)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--line);padding-bottom:1rem}
+#tree a{display:flex;gap:.4rem;justify-content:space-between;padding:.28rem .5rem;border-radius:6px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+#tree a:hover{background:var(--hover)}#tree a[aria-current=page]{background:var(--accent);color:#fff;font-weight:600}
+aside.pane{position:sticky;top:0;max-height:calc(100vh - 3.2rem)}@media(max-width:760px){aside.pane{position:static;max-height:none}}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}#tree h2{margin:1rem 0 .5rem}article.pane{min-width:0}article.pane table{table-layout:fixed}article.pane td,article.pane th{overflow-wrap:anywhere;word-break:break-word}article.pane pre{white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}.meta,.muted,.eyebrow{color:var(--muted)}
 "#;
+
+pub(crate) fn default_style() -> String {
+    let pack = crate::templates::resolve_pack(&crate::templates::TemplateRef::bundled_default())
+        .expect("embedded default pack");
+    crate::templates::render_style(&pack, &crate::templates::ThemeMap::new())
+        .expect("embedded default style")
+}
+
+pub(crate) const ERROR: &str = r#".error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--accent)}.severity-warning{color:var(--accent)}.severity-info{color:var(--accent)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--border);padding-bottom:1rem}
+"#;
+
+/// Wrap previously rendered, escaped page content in the same two-pane shell as CLI pages.
+pub(crate) fn shell(
+    html: &str,
+    css: &str,
+    extra: &str,
+    navigation: &str,
+    crumb: &str,
+    header_extra: &str,
+) -> String {
+    let title = html
+        .split_once("<title>")
+        .and_then(|(_, rest)| rest.split_once("</title>"))
+        .map(|(value, _)| value)
+        .unwrap_or("Reference");
+    let body = html
+        .split_once("<main>")
+        .and_then(|(_, rest)| rest.split_once("</main>"))
+        .map(|(value, _)| value)
+        .unwrap_or("");
+    let scripts = html
+        .split_once("</main>")
+        .and_then(|(_, rest)| rest.strip_suffix("</body></html>"))
+        .unwrap_or("");
+    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}</nav></aside><article class=\"pane\">{body}</article></main>{scripts}</body></html>")
+}

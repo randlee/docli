@@ -322,6 +322,26 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             };
             let envelope = generate(request);
             if !cli.json {
+                if let Some(warnings) = envelope
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.warnings.as_ref())
+                {
+                    for warning in warnings {
+                        eprintln!(
+                            "{}: {}{} {:?} — {}",
+                            warning.code,
+                            warning.snapshot,
+                            warning
+                                .table
+                                .as_ref()
+                                .map(|t| format!(" / {t:?}"))
+                                .unwrap_or_default(),
+                            warning.field,
+                            warning.fix
+                        );
+                    }
+                }
                 let links = envelope
                     .data
                     .as_ref()

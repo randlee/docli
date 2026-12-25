@@ -36,6 +36,9 @@ function pages(dir) {
             for (let i = 0; i < await buttons.count(); i++) {
               await buttons.nth(i).click();
               if (await buttons.nth(i).getAttribute("aria-selected") !== "true" || await page.locator('[data-panel]:visible').count() !== 1) throw new Error(`Broken tabs in ${file}`);
+              const selected = await buttons.nth(i).evaluate(button => getComputedStyle(button).backgroundColor);
+              const other = await buttons.nth((i + 1) % await buttons.count()).evaluate(button => getComputedStyle(button).backgroundColor);
+              if (selected === other) throw new Error(`Selected tab is not visually distinct in ${file}`);
               const panelLayout = await page.evaluate(() => ({pageWidth:document.documentElement.scrollWidth, bad:[...document.querySelectorAll('th,td')].filter(e=>e.getClientRects().length && e.scrollWidth>e.clientWidth).map(e=>e.textContent)}));
               if (panelLayout.pageWidth > width || panelLayout.bad.length) throw new Error(JSON.stringify({file,width,tab:i,...panelLayout}));
               tabs++;

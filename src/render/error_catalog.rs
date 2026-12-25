@@ -21,6 +21,20 @@ pub struct ErrorPage {
 
 /// Render an index and one page per error code.
 pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Result<Vec<ErrorPage>, serde_json::Error> {
+    render_pages_with_style(
+        catalog,
+        &crate::render::reference_style::default_style(),
+        "../index.html",
+        false,
+    )
+}
+
+pub(crate) fn render_pages_with_style(
+    catalog: &[ErrorCodeSpec],
+    style: &str,
+    crumb: &str,
+    has_schema: bool,
+) -> Result<Vec<ErrorPage>, serde_json::Error> {
     if catalog.is_empty() {
         return Ok(Vec::new());
     }
@@ -49,6 +63,96 @@ pub fn render_pages(catalog: &[ErrorCodeSpec]) -> Result<Vec<ErrorPage>, serde_j
         html: render_entry(entry),
         kind: "error-entry",
     }));
+    for page in &mut pages {
+        let mut nav = String::new();
+        for (target, label) in std::iter::once(("index.html", "All errors")).chain(
+            filenames
+                .iter()
+                .filter(|(_, file)| page.filename == "index.html" || **file == page.filename)
+                .map(|(code, file)| (file.as_str(), code.as_str())),
+        ) {
+            let current = if page.filename == target {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            nav.push_str(&format!(
+                "<a href=\"{}\"{}>{}</a>",
+                escape(target),
+                current,
+                escape(label)
+            ));
+        }
+        if has_schema {
+            nav.push_str("<a href=\"../schema/index.html\">Schemas</a>");
+        }
+        let (header, _) = page
+            .html
+            .split_once("<header>")
+            .and_then(|(_, rest)| rest.split_once("</header>"))
+            .unwrap_or(("", ""));
+        let search = "<label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>";
+        let mut header = header.replace(search, "");
+        if let (Some(start), Some(end)) = (header.find("<h1>"), header.find("</h1>")) {
+            header.replace_range(start..end + 5, "");
+        }
+        let content = page.html.replace(
+            "<main>",
+            &format!("<main><div class=\"error-summary\">{header}</div>"),
+        );
+        let header_search = if page.filename == "index.html" {
+            "<label class=\"search\">Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>"
+        } else {
+            "<label class=\"search\">Search <input id=\"error-nav-search\" type=\"search\"></label>"
+        };
+        let compact_style = style
+            .split("/*docli-selected-pack*/")
+            .enumerate()
+            .map(|(number, part)| {
+                if number > 0 {
+                    return part.to_owned();
+                }
+                part.split("@media screen and (max-width:760px)")
+                    .next()
+                    .unwrap_or(part)
+                    .lines()
+                    .filter(|line| {
+                        !(line.ends_with('}')
+                            && (line.starts_with(".card")
+                                || line.starts_with("pre.usage")
+                                || line.starts_with("#tree ")))
+                    })
+                    .collect::<String>()
+            })
+            .collect::<String>();
+        let detail_style;
+        let extra = if page.filename == "index.html" {
+            ERROR
+        } else {
+            detail_style = ERROR
+                .split_inclusive('}')
+                .filter(|rule| {
+                    !rule.starts_with(".error-crate")
+                        && !rule.starts_with(".error-class")
+                        && !rule.starts_with(".error-index-table")
+                        && !rule.starts_with("#no-error-matches")
+                        && !rule.starts_with(".error-description")
+                })
+                .collect::<String>();
+            &detail_style
+        };
+        page.html = crate::render::reference_style::shell(
+            &content,
+            &compact_style,
+            extra,
+            &nav,
+            crumb,
+            header_search,
+        );
+        if page.filename != "index.html" {
+            page.html = page.html.replace("</body></html>", "<script>document.getElementById('error-nav-search').oninput=e=>document.querySelectorAll('#tree a').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()))</script></body></html>");
+        }
+    }
     Ok(pages)
 }
 

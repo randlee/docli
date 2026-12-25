@@ -958,6 +958,15 @@ pub fn render_index_pack(
         .map_err(|e| RenderError::from_pack(pack, e.to_string()))
 }
 
+/// Render the selected pack's stylesheet for reference pages using the same theme merge as CLI pages.
+pub(crate) fn render_style(pack: &Pack, overrides: &ThemeMap) -> Result<String, RenderError> {
+    let theme = merge_theme(pack, overrides);
+    pack.env
+        .get_template("style.css.j2")
+        .and_then(|template| template.render(context! { theme => Serde(theme.as_ref()) }))
+        .map_err(|error| RenderError::from_pack(pack, error.to_string()))
+}
+
 /// Render `pack` for `model` with `theme` overrides on top of schema defaults.
 ///
 /// The context includes `model`, `model_json`, `search_json`, `theme`,
