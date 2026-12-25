@@ -790,3 +790,71 @@ fn hidden_sqlite_autoindex_never_emits_definition_warning() {
         .unwrap()
         .contains("sqlite_autoindex_alpha_1"));
 }
+
+#[test]
+fn multi_database_diagram_has_one_heading_only_for_related_database() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("in");
+    snapshot(
+        &root,
+        json!([table("parent"), table("child")]),
+        json!([relation("child", "parent")]),
+    );
+    let other = root.join("other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(
+        other.join("sqlite.tbls.json"),
+        serde_json::to_vec(&json!({"name":"other", "tables":[table("isolated")], "relations":[]}))
+            .unwrap(),
+    )
+    .unwrap();
+    let out = tmp.path().join("site");
+    let output = run(&[
+        "generate",
+        "--schema-dir",
+        root.to_str().unwrap(),
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(envelope(&output)["ok"], true);
+    let html = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    assert_eq!(html.matches("class=\"relationship-diagram\"").count(), 1);
+    assert_eq!(html.matches("<h2>demo relationships</h2>").count(), 1);
+    assert!(!html.contains("<h2>other relationships</h2>"));
+    assert!(!html.contains("<h2>Relationships</h2>"));
+}
+
+#[test]
+fn diagram_scales_and_bounds_long_table_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let long = "a_very_long_table_name_that_needs_sizing";
+    let root = snapshot(
+        &tmp.path().join("in"),
+        json!([table(long), table("child")]),
+        json!([relation("child", long)]),
+    );
+    let out = tmp.path().join("site");
+    let output = run(&[
+        "generate",
+        "--schema-dir",
+        root.to_str().unwrap(),
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(envelope(&output)["ok"], true);
+    let html = fs::read_to_string(out.join("schema/index.html")).unwrap();
+    let svg = html
+        .split("<svg ")
+        .nth(1)
+        .unwrap()
+        .split("</svg>")
+        .next()
+        .unwrap();
+    assert!(svg.contains("viewBox=\"0 0 "));
+    assert!(svg.contains("style=\"width:100%;max-width:"));
+    assert!(svg.contains("height:auto\""));
+    assert!(svg.contains("textLength=\"180\" lengthAdjust=\"spacingAndGlyphs\""));
+    assert!(svg.contains(long));
+}

@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    describe_change, esc, logical_change_table, page, slug, HistoryEntry, SchemaPage,
+    SchemaPageKind, TableKey,
+};
+use crate::schema_snapshot::SchemaSet;
+use std::collections::BTreeMap;
+use std::fmt::Write;
 
 pub(super) fn render_history_pages(
     set: &SchemaSet,
@@ -27,7 +33,7 @@ pub(super) fn render_history_pages(
     let mut pages = vec![SchemaPage {
         path: "changes/index.html".into(),
         html: page("Schema changes", &index, data),
-        kind: "schema-changes-index",
+        kind: SchemaPageKind::ChangesIndex,
     }];
     for (number, entry) in history.iter().enumerate() {
         let mut body = format!(
@@ -97,7 +103,7 @@ pub(super) fn render_history_pages(
         pages.push(SchemaPage {
             path: format!("changes/{}.html", slug(&entry.label)).into(),
             html: page(&format!("Changes in {}", entry.label), &body, data),
-            kind: "schema-changes",
+            kind: SchemaPageKind::Changes,
         });
     }
     pages

@@ -1,4 +1,7 @@
-use super::*;
+use super::{esc, render_badges, table_for, table_key, value_text, EventKind, HistoryBadges};
+use crate::schema_snapshot::{DatabaseSchema, EngineSnapshot, TblsTable};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 
 pub(super) fn render_table(
     body: &mut String,
@@ -18,6 +21,20 @@ pub(super) fn render_table(
         )
         .unwrap();
     }
+    render_columns(body, table, db, engine, badges);
+    render_removed_columns(body, table, db, engine, badges);
+    render_definitions(body, table, engine);
+    render_relations(body, table, db, engine, links);
+    render_ddl(body, table);
+}
+
+fn render_columns(
+    body: &mut String,
+    table: &TblsTable,
+    db: &DatabaseSchema,
+    engine: &EngineSnapshot,
+    badges: &HistoryBadges,
+) {
     if !table.columns.is_empty() {
         body.push_str("<h3>Columns</h3><table><thead><tr><th>Name</th><th>Type</th><th>Nullable</th><th>Default</th><th>Keys</th><th>Comment</th></tr></thead><tbody>");
         for column in &table.columns {
@@ -69,6 +86,14 @@ pub(super) fn render_table(
         }
         body.push_str("</tbody></table>");
     }
+}
+fn render_removed_columns(
+    body: &mut String,
+    table: &TblsTable,
+    db: &DatabaseSchema,
+    engine: &EngineSnapshot,
+    badges: &HistoryBadges,
+) {
     let logical_table = table_key(db, engine, &table.name);
     let removed_columns: Vec<_> = badges
         .columns
@@ -78,7 +103,7 @@ pub(super) fn render_table(
                 && table_name == logical_table
                 && engine_name == engine.engine.as_str()
                 && !table.columns.iter().any(|c| c.name == *column)
-                && events.iter().any(|(kind, _)| *kind == "removed")
+                && events.iter().any(|(kind, _)| *kind == EventKind::Removed)
         })
         .collect();
     if !removed_columns.is_empty() {
@@ -94,6 +119,8 @@ pub(super) fn render_table(
         }
         body.push_str("</ul>");
     }
+}
+fn render_definitions(body: &mut String, table: &TblsTable, engine: &EngineSnapshot) {
     for (label, entries) in [
         (
             "Indexes",
@@ -209,6 +236,14 @@ pub(super) fn render_table(
         }
         body.push_str("</ul>");
     }
+}
+fn render_relations(
+    body: &mut String,
+    table: &TblsTable,
+    db: &DatabaseSchema,
+    engine: &EngineSnapshot,
+    links: &BTreeMap<String, String>,
+) {
     for (heading, incoming) in [("References", false), ("Referenced by", true)] {
         let relations: Vec<_> = engine
             .tbls
@@ -255,6 +290,8 @@ pub(super) fn render_table(
         }
         body.push_str("</ul>");
     }
+}
+fn render_ddl(body: &mut String, table: &TblsTable) {
     if let Some(ddl) = table.def.as_deref().filter(|s| !s.trim().is_empty()) {
         write!(
             body,

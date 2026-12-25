@@ -18,6 +18,8 @@ pub(crate) fn default_style() -> String {
 pub(crate) const ERROR: &str = r#".error-crate{margin:1.25rem auto}.error-crate>h2{margin:0 0 .5rem}.error-class{margin:.75rem 0 1rem}.error-index-table{width:100%;table-layout:fixed;border-collapse:collapse}.error-index-table th,.error-index-table td{padding:.4rem .5rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}.error-index-table th:nth-child(1),.error-index-table td:nth-child(1){width:7rem}.error-index-table th:nth-child(2),.error-index-table td:nth-child(2){width:15rem}.severity{display:inline-block;width:5.5rem;border:1px solid currentColor;border-radius:1rem;padding:.05rem .5rem;font-size:.78rem;font-weight:650;text-align:left}.severity-error{color:var(--accent)}.severity-warning{color:var(--accent)}.severity-info{color:var(--accent)}.error-description code{overflow-wrap:anywhere}#no-error-matches{color:var(--muted)}.message{font-size:1.15rem}.error-placeholder{border-radius:.2rem;background:color-mix(in srgb,var(--accent),transparent 88%);padding:.08rem .25rem}section,aside{border-bottom:1px solid var(--border);padding-bottom:1rem}
 "#;
 
+pub(crate) const NAV_END: &str = "</nav></aside>";
+
 /// Wrap previously rendered, escaped page content in the same two-pane shell as CLI pages.
 pub(crate) fn shell(
     html: &str,
@@ -26,34 +28,34 @@ pub(crate) fn shell(
     navigation: &str,
     crumb: &str,
     header_extra: &str,
-) -> String {
+) -> Result<String, crate::contract::ErrorBody> {
     let title = html
         .split_once("<title>")
         .and_then(|(_, rest)| rest.split_once("</title>"))
         .map(|(value, _)| value)
-        .expect("reference title slot missing");
+        .ok_or_else(|| crate::contract::ErrorBody::internal("reference title slot missing"))?;
     let body = html
         .split_once("<main>")
         .and_then(|(_, rest)| rest.split_once("</main>"))
         .map(|(value, _)| value)
-        .expect("reference body or script slot missing");
+        .ok_or_else(|| {
+            crate::contract::ErrorBody::internal("reference body or script slot missing")
+        })?;
     let scripts = html
         .split_once("</main>")
         .and_then(|(_, rest)| rest.strip_suffix("</body></html>"))
-        .expect("reference body or script slot missing");
-    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}</nav></aside><article class=\"pane\">{body}</article></main>{scripts}</body></html>")
+        .ok_or_else(|| {
+            crate::contract::ErrorBody::internal("reference body or script slot missing")
+        })?;
+    Ok(format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}{NAV_END}<article class=\"pane\">{body}</article></main>{scripts}</body></html>"))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    #[should_panic(expected = "reference title slot missing")]
-    fn missing_title_slot_is_a_hard_error() {
-        super::shell("<main>content</main>", "", "", "", "", "");
-    }
-    #[test]
-    #[should_panic(expected = "reference body or script slot missing")]
-    fn missing_body_slot_is_a_hard_error() {
-        super::shell("<title>title</title>", "", "", "", "", "");
+    fn missing_slots_are_typed_errors() {
+        assert!(super::shell("<main>content</main>", "", "", "", "", "").is_err());
+        assert!(super::shell("<title>title</title>", "", "", "", "", "").is_err());
+        assert!(super::shell("<title>title</title><main>body</main>", "", "", "", "", "").is_err());
     }
 }

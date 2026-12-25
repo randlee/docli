@@ -1,10 +1,32 @@
-use super::*;
+use super::{esc, table_key};
+use crate::schema_snapshot::DatabaseSchema;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 
 /// A deterministic, self-contained FK diagram. Cyclic nodes share a depth.
 pub(super) fn relationship_diagram(
     db: &DatabaseSchema,
     links: &BTreeMap<String, String>,
+    label: &str,
 ) -> String {
+    let edges = relationship_edges(db, links);
+    if edges.is_empty() {
+        return String::new();
+    }
+    let nodes: Vec<_> = edges
+        .iter()
+        .flat_map(|(a, b)| [a.clone(), b.clone()])
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let depth = component_depths(&nodes, &edges);
+    render_diagram(nodes, edges, depth, links, label)
+}
+
+fn relationship_edges(
+    db: &DatabaseSchema,
+    links: &BTreeMap<String, String>,
+) -> BTreeSet<(String, String)> {
     let mut edges = BTreeSet::new();
     for engine in &db.engines {
         for relation in &engine.tbls.relations {
@@ -17,19 +39,14 @@ pub(super) fn relationship_diagram(
             }
         }
     }
-    if edges.is_empty() {
-        return String::new();
-    }
-    let nodes: Vec<_> = edges
-        .iter()
-        .flat_map(|(a, b)| [a.clone(), b.clone()])
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    edges
+}
+
+fn component_depths(nodes: &[String], edges: &BTreeSet<(String, String)>) -> Vec<usize> {
     let n = nodes.len();
     let mut outgoing = vec![BTreeSet::<usize>::new(); n];
     let mut incoming = vec![BTreeSet::<usize>::new(); n];
-    for (a, b) in &edges {
+    for (a, b) in edges {
         let from = nodes.binary_search(a).unwrap();
         let to = nodes.binary_search(b).unwrap();
         outgoing[from].insert(to);
@@ -104,6 +121,16 @@ pub(super) fn relationship_diagram(
         }
     }
     let depth: Vec<_> = component.iter().map(|i| component_depth[*i]).collect();
+    depth
+}
+
+fn render_diagram(
+    nodes: Vec<String>,
+    edges: BTreeSet<(String, String)>,
+    depth: Vec<usize>,
+    links: &BTreeMap<String, String>,
+    label: &str,
+) -> String {
     let mut rows = BTreeMap::<usize, usize>::new();
     let mut pos = BTreeMap::new();
     for (i, node) in nodes.iter().enumerate() {
@@ -113,7 +140,7 @@ pub(super) fn relationship_diagram(
     }
     let width = depth.iter().max().copied().unwrap_or(0) * 230 + 260;
     let height = rows.values().max().copied().unwrap_or(0) * 74 + 20;
-    let mut out=format!("<section class=\"relationship-diagram\"><h2>Relationships</h2><svg viewBox=\"0 0 {width} {height}\" role=\"img\" aria-label=\"Table relationship diagram\" style=\"width:100%;max-width:{width}px;height:auto\"><defs><marker id=\"schema-arrow\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M0,0 L8,4 L0,8 z\" fill=\"var(--accent)\"/></marker></defs>");
+    let mut out=format!("<section class=\"relationship-diagram\"><h2>{}</h2><svg viewBox=\"0 0 {width} {height}\" role=\"img\" aria-label=\"Table relationship diagram\" style=\"width:100%;max-width:{width}px;height:auto\"><defs><marker id=\"schema-arrow\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M0,0 L8,4 L0,8 z\" fill=\"var(--accent)\"/></marker></defs>", esc(label));
     for (a, b) in edges {
         let (ax, ay) = pos[&a];
         let (bx, by) = pos[&b];

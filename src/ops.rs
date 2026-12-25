@@ -946,6 +946,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 "",
                 &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
             ),
+            render::schema::SchemaRenderError::Shell(error) => error,
             render::schema::SchemaRenderError::Json(error) => {
                 ErrorBody::internal(error.to_string())
             }
@@ -982,9 +983,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             reference_style.as_deref().unwrap_or(""),
             "../schema/index.html",
             true,
-        )
-        .map_err(|error| ErrorBody::internal(error.to_string()))?;
-        add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty());
+            req.template
+                .as_ref()
+                .is_some_and(|t| *t != TemplateRef::bundled_default()),
+        )?;
+        add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty())?;
         write_error_pages(&html_dir, error_pages, &mut outputs)?;
         write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
         return Ok(GenerateResponse {
@@ -1235,7 +1238,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             html,
             has_schema_input,
             !error_catalog.is_empty(),
-        ));
+        )?);
     }
     let index_html = if multi && !req.no_index {
         let entries: Vec<IndexEntry> = models
@@ -1285,7 +1288,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         None
     };
     let index_html = index_html
-        .map(|html| add_reference_links(html, has_schema_input, !error_catalog.is_empty()));
+        .map(|html| add_reference_links(html, has_schema_input, !error_catalog.is_empty()))
+        .transpose()?;
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
     for ((_, model, slug), html) in models.iter().zip(&rendered) {
@@ -1340,9 +1344,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         &error_style,
         &error_crumb,
         has_schema_input,
-    )
-    .map_err(|error| ErrorBody::internal(error.to_string()))?;
-    add_error_navigation(&mut schema_pages, !error_catalog.is_empty());
+        req.template
+            .as_ref()
+            .is_some_and(|t| *t != TemplateRef::bundled_default()),
+    )?;
+    add_error_navigation(&mut schema_pages, !error_catalog.is_empty())?;
     write_error_pages(&html_dir, error_pages, &mut outputs)?;
     write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
     let mut index_page = None;
@@ -1388,9 +1394,9 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     })
 }
 
-fn add_reference_links(mut html: String, schema: bool, errors: bool) -> String {
+fn add_reference_links(mut html: String, schema: bool, errors: bool) -> Result<String, ErrorBody> {
     if !schema && !errors {
-        return html;
+        return Ok(html);
     }
     let mut nav = String::from("<nav aria-label=\"References\">");
     if schema {
@@ -1400,20 +1406,25 @@ fn add_reference_links(mut html: String, schema: bool, errors: bool) -> String {
         nav.push_str("<a href=\"errors/index.html\">Errors</a>");
     }
     nav.push_str("</nav>");
-    let position = html.find("</header>").expect("CLI header slot missing");
+    let position = html
+        .find("</header>")
+        .ok_or_else(|| ErrorBody::internal("CLI header slot missing"))?;
     html.insert_str(position, &nav);
-    html
+    Ok(html)
 }
-fn add_error_navigation(pages: &mut [render::schema::SchemaPage], has_errors: bool) {
+fn add_error_navigation(
+    pages: &mut [render::schema::SchemaPage],
+    has_errors: bool,
+) -> Result<(), ErrorBody> {
     if !has_errors {
-        return;
+        return Ok(());
     }
     for page in pages {
         {
             let position = page
                 .html
-                .find("</nav></aside>")
-                .expect("schema navigation slot missing");
+                .find(crate::render::reference_style::NAV_END)
+                .ok_or_else(|| ErrorBody::internal("schema navigation slot missing"))?;
             let prefix = "../".repeat(page.path.components().count().saturating_sub(1));
             page.html.insert_str(
                 position,
@@ -1423,6 +1434,7 @@ fn add_error_navigation(pages: &mut [render::schema::SchemaPage], has_errors: bo
             );
         }
     }
+    Ok(())
 }
 
 fn schema_input_warnings(
@@ -1529,7 +1541,7 @@ fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
     let base = crate::templates::render_style(&base_pack, theme).map_err(map_render_failure)?;
     let base_shell = base
         .split_once("@media screen and (max-width:760px)")
-        .expect("default reference stylesheet boundary missing")
+        .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))?
         .0;
     let border_alias = if !pack.manifest.theme_schema.contains_key("border")
         && pack.manifest.theme_schema.contains_key("sidebar_border")
@@ -1578,7 +1590,7 @@ fn write_schema_pages(
             };
             return Err(ErrorBody::io(error, &path, written));
         }
-        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
+        outputs.push(artifact(page.kind.as_str(), path, page.html.as_bytes()));
     }
     Ok(())
 }
@@ -2713,19 +2725,32 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
-    #[should_panic(expected = "schema navigation slot missing")]
+    fn warning_codes_match_serialized_wire_names() {
+        use super::SchemaWarningCode::*;
+        for code in [
+            TableComment,
+            ColumnComment,
+            UnnamedConstraint,
+            Definition,
+            NoHistoryLabels,
+        ] {
+            assert_eq!(serde_json::to_value(code).unwrap(), code.as_str());
+            assert!(!code.fix().is_empty());
+        }
+    }
+
+    #[test]
     fn missing_schema_navigation_slot_is_a_hard_error() {
         let mut pages = vec![crate::render::schema::SchemaPage {
             path: "index.html".into(),
             html: "<main></main>".into(),
-            kind: "schema-index",
+            kind: crate::render::schema::SchemaPageKind::Index,
         }];
-        super::add_error_navigation(&mut pages, true);
+        assert!(super::add_error_navigation(&mut pages, true).is_err());
     }
     #[test]
-    #[should_panic(expected = "CLI header slot missing")]
     fn missing_cli_header_slot_is_a_hard_error() {
-        super::add_reference_links("<main></main>".into(), true, false);
+        assert!(super::add_reference_links("<main></main>".into(), true, false).is_err());
     }
 
     use super::*;
