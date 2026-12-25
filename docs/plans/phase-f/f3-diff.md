@@ -64,7 +64,7 @@ A pure schema differ with one closed rule table, kind-neutral report types, and 
 
   **Uniqueness and precedence:** a unique key is a `PRIMARY KEY`/`UNIQUE` constraint, or an index whose `def` contains `UNIQUE` (case-insensitive) and backs no constraint. An index backs a constraint when on the same table with the same name or the same ordered columns; backing indexes are not compared separately. One logical change yields one `Change`.
 
-  For unnamed constraints, type is trimmed, uppercased, and underscores become spaces; definition is trimmed while internal whitespace and case are preserved. Counts of identical normalized `(type, def)` pairs are compared. Surplus new entries are additions and surplus old entries are removals; changing an unnamed definition is therefore one removal plus one addition.
+  For unnamed constraints, type is trimmed, uppercased, and underscores become spaces; definition is trimmed while internal whitespace and case are preserved. Counts of identical normalized `(type, def)` pairs are compared. After identical pairs cancel, exactly one old and one new surplus of the same normalized type are paired as a `SCHEMA.CONSTRAINT.MODIFIED` change with compatibility `unknown` and attribute `def`. Larger or cross-type surplus sets remain additions and removals because their pairing is ambiguous. Unnamed changes use `-` as the path segment for both `-` and empty constraint names.
 - **Rule table** (`RULES`; each row has a positive fixture):
 
   | Rule id | Change | Compatibility |

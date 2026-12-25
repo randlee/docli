@@ -271,37 +271,78 @@ fn diff_constraints_and_unique(
 
     // tbls uses "-" (and some versions use an empty name) for anonymous
     // constraints. Compare those as multisets so duplicate definitions and
-    // count-only changes remain visible. A changed anonymous definition is a
-    // removal plus an addition because it has no stable identity.
+    // count-only changes remain visible. Pair one old and one new surplus of
+    // the same type as a modification; larger or cross-type surpluses remain
+    // additions and removals because their pairing is ambiguous.
     let old_unnamed = unnamed_constraint_counts(&a.constraints);
     let new_unnamed = unnamed_constraint_counts(&b.constraints);
-    for key in old_unnamed
-        .keys()
-        .chain(new_unnamed.keys())
-        .collect::<BTreeSet<_>>()
-    {
-        let old_count = old_unnamed.get(key).map_or(0, |(count, _)| *count);
+    let mut old_surplus = BTreeMap::<String, Vec<&TblsConstraint>>::new();
+    let mut new_surplus = BTreeMap::<String, Vec<&TblsConstraint>>::new();
+    for (key, (old_count, constraint)) in &old_unnamed {
         let new_count = new_unnamed.get(key).map_or(0, |(count, _)| *count);
-        let constraint = new_unnamed
-            .get(key)
-            .or_else(|| old_unnamed.get(key))
-            .expect("key came from one count map")
-            .1;
-        let name = if constraint.name.is_empty() { "" } else { "-" };
-        let collection = if is_unique_constraint(constraint) {
-            "unique"
-        } else {
-            "constraints"
-        };
-        for _ in old_count..new_count {
+        old_surplus
+            .entry(key.0.clone())
+            .or_default()
+            .extend(std::iter::repeat_n(
+                *constraint,
+                old_count.saturating_sub(new_count),
+            ));
+    }
+    for (key, (new_count, constraint)) in &new_unnamed {
+        let old_count = old_unnamed.get(key).map_or(0, |(count, _)| *count);
+        new_surplus
+            .entry(key.0.clone())
+            .or_default()
+            .extend(std::iter::repeat_n(
+                *constraint,
+                new_count.saturating_sub(old_count),
+            ));
+    }
+    let kinds = old_surplus
+        .keys()
+        .chain(new_surplus.keys())
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    for kind in kinds {
+        let old = old_surplus.get(&kind).map_or(&[][..], Vec::as_slice);
+        let new = new_surplus.get(&kind).map_or(&[][..], Vec::as_slice);
+        if let ([before], [after]) = (old, new) {
+            let collection = if is_unique_constraint(before) {
+                "unique"
+            } else {
+                "constraints"
+            };
             let mut p = path.to_vec();
-            p.extend([collection.into(), name.into()]);
-            push_constraint(out, p, constraint, ChangeOp::Added);
+            p.extend([collection.into(), "-".into()]);
+            scalar(
+                out,
+                &p,
+                Some("def"),
+                before.def.as_ref(),
+                after.def.as_ref(),
+                &r::CONSTRAINT_MODIFIED,
+            );
+            continue;
         }
-        for _ in new_count..old_count {
+        for constraint in old {
+            let collection = if is_unique_constraint(constraint) {
+                "unique"
+            } else {
+                "constraints"
+            };
             let mut p = path.to_vec();
-            p.extend([collection.into(), name.into()]);
+            p.extend([collection.into(), "-".into()]);
             push_constraint(out, p, constraint, ChangeOp::Removed);
+        }
+        for constraint in new {
+            let collection = if is_unique_constraint(constraint) {
+                "unique"
+            } else {
+                "constraints"
+            };
+            let mut p = path.to_vec();
+            p.extend([collection.into(), "-".into()]);
+            push_constraint(out, p, constraint, ChangeOp::Added);
         }
     }
 }
@@ -1025,6 +1066,7 @@ mod tests {
         let check_a = named_check(&["CHECK (a > 0)"]);
         let check_b = named_check(&["CHECK (b > 0)"]);
         let check_ab = named_check(&["CHECK (a > 0)", "CHECK (b > 0)"]);
+        let check_cd = named_check(&["CHECK (c > 0)", "CHECK (d > 0)"]);
         let check_abc = named_check(&["CHECK (a > 0)", "CHECK (b > 0)", "CHECK (c > 0)"]);
         let check_aa = named_check(&["CHECK (a > 0)", "CHECK (a > 0)"]);
 
@@ -1050,18 +1092,124 @@ mod tests {
             assert_eq!(report.changes[0].op(), op);
         }
 
+        for (old, new, expected_added, expected_removed) in
+            [(&check_a, &check_cd, 2, 1), (&check_cd, &check_a, 1, 2)]
+        {
+            let report = diff_schema(old, new, "old", "new");
+            assert_eq!(report.changes.len(), 3);
+            assert_eq!(
+                report
+                    .changes
+                    .iter()
+                    .filter(|change| change.rule_id() == "SCHEMA.CONSTRAINT.ADDED")
+                    .count(),
+                expected_added
+            );
+            assert_eq!(
+                report
+                    .changes
+                    .iter()
+                    .filter(|change| change.rule_id() == "SCHEMA.CONSTRAINT.REMOVED")
+                    .count(),
+                expected_removed
+            );
+        }
+
         let edited = diff_schema(&check_a, &check_b, "old", "new");
-        assert_eq!(edited.changes.len(), 2);
+        assert_eq!(edited.changes.len(), 1);
+        assert_eq!(edited.changes[0].rule_id(), "SCHEMA.CONSTRAINT.MODIFIED");
+        assert_eq!(edited.changes[0].attribute(), Some("def"));
+        assert_eq!(edited.changes[0].before(), Some(&json!("CHECK (a > 0)")));
+        assert_eq!(edited.changes[0].after(), Some(&json!("CHECK (b > 0)")));
+        assert_eq!(edited.changes[0].compatibility(), Compatibility::Unknown);
+        assert_eq!(edited.summary.unknown, 1);
+        assert!(edited.changes[0]
+            .path()
+            .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+
+        for name in ["-", ""] {
+            let old = checks_named(name, &["CHECK (a > 0)"]);
+            let new = checks_named(name, &["CHECK (b > 0)"]);
+            let report = diff_schema(&old, &new, "old", "new");
+            assert_eq!(report.changes.len(), 1);
+            assert!(report.changes[0]
+                .path()
+                .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+
+            let old = checks_named(name, &["CHECK (a > 0)", "CHECK (b > 0)"]);
+            let new = checks_named(name, &["CHECK (a > 0)"]);
+            let report = diff_schema(&old, &new, "old", "new");
+            let removed = report
+                .changes
+                .iter()
+                .find(|change| change.rule_id() == "SCHEMA.CONSTRAINT.REMOVED")
+                .expect("one unnamed check is removed");
+            assert!(removed
+                .path()
+                .ends_with(&["constraints".to_owned(), "-".to_owned()]));
+        }
+
+        let unique_constraints = |name: &str, def: &str| {
+            set(vec![table(
+                vec![],
+                vec![constraint(name, "UNIQUE", Some(def), &["x"])],
+                vec![],
+                vec![],
+                json!({}),
+            )])
+        };
+        let unique_edit = diff_schema(
+            &unique_constraints("", "UNIQUE (a)"),
+            &unique_constraints("", "UNIQUE (b)"),
+            "old",
+            "new",
+        );
+        assert_eq!(unique_edit.changes.len(), 1);
         assert_eq!(
-            edited
+            unique_edit.changes[0].rule_id(),
+            "SCHEMA.CONSTRAINT.MODIFIED"
+        );
+        assert_eq!(
+            unique_edit.changes[0].compatibility(),
+            Compatibility::Unknown
+        );
+        assert!(unique_edit.changes[0]
+            .path()
+            .ends_with(&["unique".to_owned(), "-".to_owned()]));
+
+        let ambiguous_two_to_two = diff_schema(&check_ab, &check_cd, "old", "new");
+        assert_eq!(ambiguous_two_to_two.changes.len(), 4);
+        assert_eq!(ambiguous_two_to_two.summary.breaking, 2);
+        assert_eq!(ambiguous_two_to_two.summary.compatible, 2);
+        assert!(ambiguous_two_to_two.changes.iter().all(|change| matches!(
+            change.rule_id(),
+            "SCHEMA.CONSTRAINT.ADDED" | "SCHEMA.CONSTRAINT.REMOVED"
+        )));
+
+        let foreign_key = set(vec![table(
+            vec![],
+            vec![constraint(
+                "-",
+                "FOREIGN KEY",
+                Some("FOREIGN KEY (x)"),
+                &["x"],
+            )],
+            vec![],
+            vec![],
+            json!({}),
+        )]);
+        let cross_type = diff_schema(&check_a, &foreign_key, "old", "new");
+        assert_eq!(cross_type.changes.len(), 2);
+        assert_eq!(
+            cross_type
                 .changes
                 .iter()
                 .map(Change::rule_id)
                 .collect::<Vec<_>>(),
             ["SCHEMA.CONSTRAINT.ADDED", "SCHEMA.CONSTRAINT.REMOVED"]
         );
-        assert_eq!(edited.summary.breaking, 1);
-        assert_eq!(edited.summary.compatible, 1);
+        assert_eq!(cross_type.summary.breaking, 1);
+        assert_eq!(cross_type.summary.compatible, 1);
 
         let empty_after = named_check(&[]);
         let removed = diff_schema(&check_a, &empty_after, "old", "new");
@@ -1076,7 +1224,11 @@ mod tests {
         let one_literal_space = named_check(&["CHECK (value = 'a b')"]);
         let meaningful_space_change =
             diff_schema(&literal_spaces, &one_literal_space, "old", "new");
-        assert_eq!(meaningful_space_change.changes.len(), 2);
+        assert_eq!(meaningful_space_change.changes.len(), 1);
+        assert_eq!(
+            meaningful_space_change.changes[0].rule_id(),
+            "SCHEMA.CONSTRAINT.MODIFIED"
+        );
 
         let padded = named_check(&["  CHECK (a > 0)  "]);
         let trimmed = named_check(&["CHECK (a > 0)"]);

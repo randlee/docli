@@ -210,6 +210,37 @@ When using a directory, include only databases intended for the same membership
 file; alternatively copy the `widgets` fixture into a dedicated schema directory.
 Schema pages work offline and show engine sections stacked when JavaScript is off.
 
+## Documenting a database schema
+
+Treat schema snapshots as generated test artifacts. Keep migrations in source
+control, test them against a fresh temporary database, and export the migrated
+schema with the pinned tbls release. Commit the resulting
+`schema/<database>/<engine>.tbls.json` files and a
+`crates/schema/membership.toml` when tables are shared across engines. A drift
+gate should regenerate each engine snapshot from its migrated test database
+and compare it with the committed file; fail the test when they differ.
+
+The sc-runtime template is a working example: its store membership tests open
+the migrated SQLite, Postgres, and MySQL stores and compare their live schemas
+with the membership file. `just tbls-install` installs the pinned tbls binary,
+and `just schema-check` runs those tests in check mode. See the [SQLite test](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/crates/store-sqlite/tests/membership.rs)
+and [`schema-check` task](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/Justfile) at sc-runtime develop `e81aac9`.
+
+Render committed snapshots with `--schema-dir`, or pass individual files with
+`--schema <database>/<engine>=<FILE>`. Add `--schema-membership` when the
+shared-table list should be checked. In CI, compare a regenerated snapshot
+directory with the checked-in one and gate breaking changes:
+
+```sh
+docli diff --kind schema --old schema --new "$GENERATED_SCHEMA" \
+  --fail-on breaking --json
+```
+
+Use repeated `--schema-history <label>=<directory>` flags and
+`--schema-label` to publish release-to-release history; `--html` selects the
+output directory and `--json` returns the result envelope for CI logs.
+`--fail-on unknown` also fails on changes whose compatibility needs review.
+
 To include version history, pass older directories in chronological order and
 label the current directory. Each directory has the same `<database>/<engine>.tbls.json`
 layout. For example, the checked-in atm-core snapshots can be rendered with:
@@ -296,7 +327,7 @@ Named constraints match by name. Unnamed constraints (`-` or an empty name)
 match by trimmed, uppercased type (underscores become spaces) and trimmed
 definition counts, preserving internal definition whitespace and case. Adding
 or removing duplicate constraints is reported once per extra occurrence.
-Changing an unnamed definition is reported as a removal and an addition.
+For unnamed constraints, one surplus old and one surplus new definition of the same type are paired as a single unknown modification. Larger or cross-type surplus sets stay as additions and removals because their pairing is ambiguous. Unnamed changes use `-` as the path segment for both `-` and empty constraint names.
 Snapshot validation errors name files relative to an opened schema directory.
 If the directory itself cannot be opened, `details.file` preserves the path
 supplied to the command. Constraint changes without a classified rule are reported as

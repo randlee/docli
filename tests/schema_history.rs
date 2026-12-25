@@ -344,6 +344,17 @@ fn real_atm_core_history_reports_match_every_pair() {
     let data = embedded(&index);
     assert_eq!(data["history"].as_array().unwrap().len(), 6);
     let changes_index = fs::read_to_string(out.join("schema/changes/index.html")).unwrap();
+    // Fixed pins were derived from the f.5 atm-core snapshots and independently
+    // audited against each release. Only the v1.2.2 -> v1.4.2 pin moved for
+    // the widened team_roster CHECK (one add/remove pair became one unknown).
+    let expected_summaries = [
+        [2, 0, 0, 2],
+        [2, 1, 27, 30],
+        [0, 0, 4, 4],
+        [0, 0, 6, 6],
+        [0, 0, 11, 11],
+        [0, 0, 0, 0],
+    ];
     for (i, pair) in tags.windows(2).enumerate() {
         let old = root.join(pair[0]);
         let new = root.join(pair[1]);
@@ -360,6 +371,19 @@ fn real_atm_core_history_reports_match_every_pair() {
         let report = &data["history"][i]["report"];
         assert_eq!(report["summary"], diff["data"]["summary"]);
         assert_eq!(report["changes"], diff["data"]["changes"]);
+        let summary = &report["summary"];
+        assert_eq!(
+            [
+                summary["breaking"].as_u64().unwrap(),
+                summary["unknown"].as_u64().unwrap(),
+                summary["compatible"].as_u64().unwrap(),
+                report["changes"].as_array().unwrap().len() as u64,
+            ],
+            expected_summaries[i],
+            "pinned summary for {} -> {}",
+            pair[0],
+            pair[1]
+        );
         let label = pair[1].replace('.', "-");
         let page = fs::read_to_string(out.join(format!("schema/changes/{label}.html"))).unwrap();
         for change in report["changes"].as_array().unwrap() {
