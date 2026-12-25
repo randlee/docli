@@ -141,7 +141,7 @@ NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
 ```
 
 To check all three page families together, generate a site with CLI, schema,
-and error inputs, then run `NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 960, and 1440 pixels and verifies local links.
+and error inputs, then run `NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 800, 900, 901, 960, and 1440 pixels, checks aside behavior across the 900px stacking boundary, and verifies local links.
 
 
 ## Usage
