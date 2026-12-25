@@ -47,7 +47,7 @@ function pages(dir) {
           const search = page.locator('#schema-search');
           if (await search.count()) {
             await search.fill('no-such-schema-item-xxxxxxxx');
-            if (await page.locator('[data-search]:visible').count()) throw new Error(`Search failed in ${file}`);
+            if (await page.locator('[data-search]:visible, .searchable:visible').count()) throw new Error(`Search failed in ${file}`);
             await search.fill(''); searches++;
           }
           if (result.literal) hostile++;

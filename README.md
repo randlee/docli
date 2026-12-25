@@ -218,7 +218,7 @@ CLI template pack's theme. The CLI header links to the generated references.
 
 Schema generation reports missing comments, unnamed constraints, missing
 DDL or definitions, and missing history labels without changing the exit code.
-Human-readable warnings go to stderr. With `--json`, `data.warnings` is an array
+Human-readable warnings are summarized on stderr by code, count, up to three locations, and fix. With `--json`, `data.warnings` is an array
 of objects containing a stable `code`, logical `snapshot`, `table`, `field`, and
 suggested `fix`; an empty array means none were found. Codes are
 `DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,

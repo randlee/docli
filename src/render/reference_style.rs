@@ -3,7 +3,7 @@
 /// Extra reference-page rules; the shell and palette come from the selected pack.
 pub(crate) const BASE: &str = r#"
 #tree a{display:flex;gap:.4rem;justify-content:space-between;padding:.28rem .5rem;border-radius:6px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
-#tree a:hover{background:var(--hover)}#tree a[aria-current=page]{background:var(--accent);color:#fff;font-weight:600}
+#tree a:hover{background:var(--hover)}#tree a[aria-current=page]{background:var(--accent);color:var(--bg);font-weight:600}
 aside.pane{position:sticky;top:0;max-height:calc(100vh - 3.2rem)}@media(max-width:760px){aside.pane{position:static;max-height:none}}h1 code,.message code,.error-index-table code{overflow-wrap:anywhere}#tree h2{margin:1rem 0 .5rem}article.pane{min-width:0}article.pane table{table-layout:fixed}article.pane td,article.pane th{overflow-wrap:anywhere;word-break:break-word}article.pane pre{white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none!important}.meta,.muted,.eyebrow{color:var(--muted)}
 "#;
@@ -31,15 +31,29 @@ pub(crate) fn shell(
         .split_once("<title>")
         .and_then(|(_, rest)| rest.split_once("</title>"))
         .map(|(value, _)| value)
-        .unwrap_or("Reference");
+        .expect("reference title slot missing");
     let body = html
         .split_once("<main>")
         .and_then(|(_, rest)| rest.split_once("</main>"))
         .map(|(value, _)| value)
-        .unwrap_or("");
+        .expect("reference body or script slot missing");
     let scripts = html
         .split_once("</main>")
         .and_then(|(_, rest)| rest.strip_suffix("</body></html>"))
-        .unwrap_or("");
+        .expect("reference body or script slot missing");
     format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>{css}{BASE}{extra}</style></head><body><header><a class=\"crumb\" href=\"{crumb}\">Documentation</a><h1>{title}</h1><span class=\"meta\">Reference</span>{header_extra}</header><main><aside class=\"pane\"><nav id=\"tree\">{navigation}</nav></aside><article class=\"pane\">{body}</article></main>{scripts}</body></html>")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[should_panic(expected = "reference title slot missing")]
+    fn missing_title_slot_is_a_hard_error() {
+        super::shell("<main>content</main>", "", "", "", "", "");
+    }
+    #[test]
+    #[should_panic(expected = "reference body or script slot missing")]
+    fn missing_body_slot_is_a_hard_error() {
+        super::shell("<title>title</title>", "", "", "", "", "");
+    }
 }

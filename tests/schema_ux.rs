@@ -456,6 +456,7 @@ fn table_sections_hide_sqlite_autoindexes_and_show_only_concrete_missing_notes()
         .unwrap();
     assert!(!name_cell.contains("table description"));
     assert!(visible.contains("table description"));
+    assert!(!visible.contains("class=\"note\""));
 }
 
 #[test]
@@ -574,8 +575,16 @@ fn unique_tags_do_not_claim_individual_uniqueness_for_composite_keys() {
     ]);
     assert!(response.status.success());
     let html = fs::read_to_string(out.join("schema/demo/alpha.html")).unwrap();
+    let columns = html
+        .split("<h3>Columns</h3>")
+        .nth(1)
+        .unwrap()
+        .split("</tbody>")
+        .next()
+        .unwrap();
     let row = |name: &str| {
-        html.split(&format!("<code>{name}</code>"))
+        columns
+            .split(&format!("<code>{name}</code>"))
             .nth(1)
             .unwrap()
             .split("</tr>")
@@ -643,4 +652,141 @@ fn warning_text_escapes_terminal_control_characters() {
     let stderr = String::from_utf8(result.stderr).unwrap();
     assert!(!stderr.contains('\u{1b}'));
     assert!(stderr.contains("\\u{1b}"));
+}
+
+#[test]
+fn atm_history_warning_counts_cover_all_seven_snapshots() {
+    let expected = [
+        ("v1.2.0", 7, 46, 5),
+        ("v1.2.2", 5, 39, 5),
+        ("v1.4.2", 14, 116, 12),
+        ("v1.5.0", 16, 129, 12),
+        ("v1.6.0", 21, 177, 21),
+        ("v1.7.0", 31, 256, 48),
+        ("v1.7.2", 31, 256, 48),
+    ];
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("site");
+    let mut args = vec!["generate".to_owned()];
+    for (version, ..) in &expected[..6] {
+        args.extend([
+            "--schema-history".to_owned(),
+            format!("{version}=fixtures/schema/atm-core/{version}"),
+        ]);
+    }
+    args.extend([
+        "--schema-dir".into(),
+        "fixtures/schema/atm-core/v1.7.2".into(),
+        "--schema-label".into(),
+        "v1.7.2".into(),
+        "--html".into(),
+        out.to_string_lossy().into_owned(),
+        "--json".into(),
+    ]);
+    let output = run(&args.iter().map(String::as_str).collect::<Vec<_>>());
+    let data = envelope(&output);
+    assert_eq!(data["ok"], true, "{data}");
+    let warnings = data["data"]["warnings"].as_array().unwrap();
+    for (version, tables, columns, constraints) in expected {
+        let snapshot = format!("{version}/mail/sqlite.tbls.json");
+        for (code, count) in [
+            ("TABLE_COMMENT", tables),
+            ("COLUMN_COMMENT", columns),
+            ("UNNAMED_CONSTRAINT", constraints),
+            ("DEFINITION", 0),
+        ] {
+            let full = format!("DOCLI.SCHEMA.{code}");
+            assert_eq!(
+                warnings
+                    .iter()
+                    .filter(|w| w["snapshot"] == snapshot && w["code"] == full)
+                    .count(),
+                count,
+                "{version} {code}"
+            );
+        }
+    }
+    assert_eq!(warnings.len(), 1295);
+}
+
+#[test]
+fn human_warnings_are_bounded_and_json_remains_complete() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut items = Vec::new();
+    for n in 0..10 {
+        let mut t = table(&format!("t{n}"));
+        t.as_object_mut().unwrap().remove("comment");
+        items.push(t);
+    }
+    let root = snapshot(&tmp.path().join("in"), json!(items), json!([]));
+    let out = tmp.path().join("site");
+    let args = [
+        "generate",
+        "--schema-dir",
+        root.to_str().unwrap(),
+        "--html",
+        out.to_str().unwrap(),
+    ];
+    let human = run(&args);
+    assert!(human.status.success());
+    let stderr = String::from_utf8(human.stderr).unwrap();
+    let line = stderr
+        .lines()
+        .find(|line| line.contains("DOCLI.SCHEMA.TABLE_COMMENT"))
+        .unwrap();
+    assert!(line.contains("10 occurrence(s)"));
+    assert!(line.contains("t0") && line.contains("t1") && line.contains("t2"));
+    assert!(!line.contains("t3"));
+    assert_eq!(
+        stderr
+            .lines()
+            .filter(|line| line.contains("DOCLI.SCHEMA.TABLE_COMMENT"))
+            .count(),
+        1
+    );
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    let json = envelope(&run(&json_args));
+    assert_eq!(
+        json["data"]["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["code"] == "DOCLI.SCHEMA.TABLE_COMMENT")
+            .count(),
+        10
+    );
+}
+
+#[test]
+fn hidden_sqlite_autoindex_never_emits_definition_warning() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut t = table("alpha");
+    t["indexes"] =
+        json!([{"name":"sqlite_autoindex_alpha_1", "table":"alpha", "columns":["id"], "def":""}]);
+    t["constraints"] = json!([{"name":"sqlite_autoindex_alpha_1", "type":"PRIMARY KEY", "table":"alpha", "columns":["id"], "def":""}]);
+    let root = snapshot(&tmp.path().join("in"), json!([t]), json!([]));
+    let out = tmp.path().join("site");
+    let response = run(&[
+        "generate",
+        "--schema-dir",
+        root.to_str().unwrap(),
+        "--html",
+        out.to_str().unwrap(),
+        "--json",
+    ]);
+    let data = envelope(&response);
+    assert_eq!(data["ok"], true, "{data}");
+    assert!(!data["data"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|w| w["field"] == "indexes.sqlite_autoindex_alpha_1.def"
+            || w["field"] == "constraints[0].def"));
+    assert!(!fs::read_to_string(out.join("schema/demo/alpha.html"))
+        .unwrap()
+        .split("<script id=\"docli-data\"")
+        .next()
+        .unwrap()
+        .contains("sqlite_autoindex_alpha_1"));
 }

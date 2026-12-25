@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::render::reference_style::{BASE, ERROR};
+use crate::render::reference_style::ERROR;
 use crate::search::{reference_name, RESERVED_NAMES};
 use crate::templates::page::escape_html as escape;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
@@ -90,7 +90,7 @@ pub(crate) fn render_pages_with_style(
             .html
             .split_once("<header>")
             .and_then(|(_, rest)| rest.split_once("</header>"))
-            .unwrap_or(("", ""));
+            .expect("error header slot missing");
         let search = "<label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label>";
         let mut header = header.replace(search, "");
         if let (Some(start), Some(end)) = (header.find("<h1>"), header.find("</h1>")) {
@@ -112,8 +112,8 @@ pub(crate) fn render_pages_with_style(
                 if number > 0 {
                     return part.to_owned();
                 }
-                part.split("@media screen and (max-width:760px)")
-                    .next()
+                part.split_once("@media screen and (max-width:760px)")
+                    .map(|(head, _)| head)
                     .unwrap_or(part)
                     .lines()
                     .filter(|line| {
@@ -241,12 +241,11 @@ fn render_index(
     struct CatalogData<'a> {
         error_catalog: &'a [ErrorCodeSpec],
     }
-    let style = format!("{BASE}{ERROR}");
     let data = crate::templates::embed_json(&CatalogData {
         error_catalog: catalog,
     })?;
     Ok(format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title><style>{style}</style></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Error catalog</title></head><body><header><p class=\"eyebrow\">docli error reference</p><h1>Error catalog</h1><label>Search error codes <input id=\"error-search\" type=\"search\" autocomplete=\"off\"></label><label>Filter by module <select id=\"module-filter\"><option value=\"\">All modules</option>{module_options}</select></label></header><main><p id=\"no-error-matches\" hidden>No matching errors</p>{groups_html}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SEARCH_SCRIPT}</script></body></html>",
         groups_html = groups_html,
         module_options = modules
             .iter()
@@ -257,7 +256,6 @@ fn render_index(
 }
 
 fn render_entry(entry: &ErrorCodeSpec) -> String {
-    let style = format!("{BASE}{ERROR}");
     let severity = entry.severity.as_deref().unwrap_or("unspecified");
     let placeholders = entry
         .placeholders
@@ -334,7 +332,7 @@ fn render_entry(entry: &ErrorCodeSpec) -> String {
         .map(|description| format!("<p class=\"class-description\">{}</p>", escape(description)))
         .unwrap_or_default();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title><style>{style}</style></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{code} · Error catalog</title></head><body><header><a href=\"index.html\">Error catalog</a><p class=\"eyebrow\">{crate_name} · {class}</p><h1><code>{code}</code></h1><span class=\"severity severity-{severity}\">{severity}</span>{class_description}<p class=\"message\">{message}</p></header><main><section><h2>Details</h2><dl>{metadata}</dl></section>{placeholder_section}{hint}<section><h2>Description</h2>{description}</section>{alternatives}</main></body></html>",
         code = escape(&entry.code),
         crate_name = escape(entry.crate_name.as_deref().unwrap_or("Unspecified crate")),
         class = escape(entry.class.as_deref().unwrap_or("Unclassified")),

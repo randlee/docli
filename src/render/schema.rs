@@ -1,9 +1,14 @@
 //! Self-contained database reference pages. Filesystem writes belong to `ops`.
+mod diagram;
+mod release;
+mod table;
+use diagram::relationship_diagram;
+use release::render_history_pages;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::PathBuf;
 
-use crate::render::reference_style::BASE;
 use crate::schema_snapshot::{DatabaseSchema, EngineSnapshot, SchemaSet, TblsTable};
 use crate::search::{reference_name, slug, RESERVED_NAMES};
 use crate::templates::page::escape_html as esc;
@@ -31,8 +36,8 @@ pub(crate) struct SchemaCounts {
     pub engines: usize,
 }
 
-const SCHEMA_STYLE: &str = r#"table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:.4rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere;word-break:break-word}code,pre,summary,h1,h2,h3,p,a{overflow-wrap:anywhere;word-break:break-word}pre{white-space:pre-wrap}button{padding:.4rem;margin:.2rem;border:1px solid var(--border);border-radius:.25rem;background:var(--bg);color:var(--fg)}button[aria-selected=true]{background:var(--accent);color:var(--bg)}[hidden]{display:none!important}.engine-panel{border-bottom:1px solid var(--border)}.schema-search{max-width:100%}details{margin:1rem 0}section{min-width:0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}.stats b{display:block;font-size:1.4rem}.pill,.key{display:inline-block;border:1px solid var(--border);border-radius:.4rem;padding:0 .3rem;font-size:.78rem}.key{font-weight:700;margin-right:.25rem}.note,.rule{color:var(--muted);font-size:.85rem}.timeline{padding-left:1.25rem}.dot{margin-left:.2rem}.dot.breaking{color:#b42318}.dot.review{color:#8a5a00}.dot.compatible{color:#1d6b3a}.relationship-diagram svg{max-width:100%}.schema-overview th:first-child{width:28%}.schema-overview th:nth-child(2){width:24%}.schema-overview th:nth-child(3){width:10%}.schema-overview th:nth-child(4){width:23%}.schema-overview th:nth-child(5){width:15%}"#;
-const SCRIPT: &str = r#"(()=>{const input=document.getElementById('schema-search');if(input)input.addEventListener('input',()=>{const q=input.value.toLowerCase();for(const row of document.querySelectorAll('[data-search]'))row.hidden=!row.dataset.search.includes(q)});for(const group of document.querySelectorAll('[data-tabs]')){const panels=[...group.querySelectorAll('[data-panel]')];const buttons=[...group.querySelectorAll('[data-tab]')];function select(id){for(const p of panels)p.hidden=p.dataset.panel!==id;for(const b of buttons)b.setAttribute('aria-selected',String(b.dataset.tab===id))}for(const b of buttons)b.addEventListener('click',()=>select(b.dataset.tab));if(buttons.length)select(buttons[0].dataset.tab)}})();"#;
+const SCHEMA_STYLE: &str = r#"table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:.4rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere;word-break:break-word}code,pre,summary,h1,h2,h3,p,a{overflow-wrap:anywhere;word-break:break-word}pre{white-space:pre-wrap}button{padding:.4rem;margin:.2rem;border:1px solid var(--border);border-radius:.25rem;background:var(--bg);color:var(--fg)}button[aria-selected=true]{background:var(--accent);color:var(--bg)}[hidden]{display:none!important}.engine-panel{border-bottom:1px solid var(--border)}.schema-search{max-width:100%}details{margin:1rem 0}section{min-width:0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}.stats b{display:block;font-size:1.4rem}.pill,.key{display:inline-block;border:1px solid var(--border);border-radius:.4rem;padding:0 .3rem;font-size:.78rem}.key{font-weight:700;margin-right:.25rem}.note,.rule{color:var(--muted);font-size:.85rem}.timeline{padding-left:1.25rem}.dot{margin-left:.2rem}.dot.breaking{color:var(--accent)}.dot.review{color:var(--fg)}.dot.compatible{color:var(--muted)}.relationship-diagram svg{max-width:100%}.schema-overview th:first-child{width:28%}.schema-overview th:nth-child(2){width:24%}.schema-overview th:nth-child(3){width:10%}.schema-overview th:nth-child(4){width:23%}.schema-overview th:nth-child(5){width:15%}"#;
+const SCRIPT: &str = r#"(()=>{const input=document.getElementById('schema-search');if(input)input.addEventListener('input',()=>{const q=input.value.toLowerCase();for(const row of document.querySelectorAll('[data-search],.searchable'))row.hidden=!(row.dataset.search||row.textContent.toLowerCase()).includes(q)});for(const group of document.querySelectorAll('[data-tabs]')){const panels=[...group.querySelectorAll('[data-panel]')];const buttons=[...group.querySelectorAll('[data-tab]')];function select(id){for(const p of panels)p.hidden=p.dataset.panel!==id;for(const b of buttons)b.setAttribute('aria-selected',String(b.dataset.tab===id))}for(const b of buttons)b.addEventListener('click',()=>select(b.dataset.tab));if(buttons.length)select(buttons[0].dataset.tab)}})();"#;
 
 fn value_text(value: Option<&serde_json::Value>) -> String {
     match value {
@@ -222,6 +227,9 @@ pub(crate) fn render_pages_with_history_style(
         index.push_str("<p class=\"note\">No history labels provided; pass --schema-history and --schema-label to show releases.</p>");
     }
     for db in &set.databases {
+        if set.databases.len() > 1 {
+            write!(index, "<h2>{} relationships</h2>", esc(db.name.as_str())).unwrap();
+        }
         index.push_str(&relationship_diagram(db, &links[db.name.as_str()]));
         write!(index, "<section><h2>{}</h2><p>Engines: {}</p><table class=\"schema-overview\"><thead><tr><th>Table</th><th>Primary key</th><th>Columns</th><th>Availability</th><th>Last changed</th></tr></thead><tbody>", esc(db.name.as_str()), db.engines.iter().map(|e| esc(e.engine.as_str())).collect::<Vec<_>>().join(", ")).unwrap();
         for name in table_names(db) {
@@ -356,39 +364,14 @@ pub(crate) fn render_pages_with_history_style(
                     ),
                 );
             }
-            for (idx, engine) in db.engines.iter().enumerate() {
-                if table_for(db, engine, &name).is_some() {
-                    write!(body, "<button type=\"button\" role=\"tab\" data-tab=\"e{idx}\" aria-selected=\"false\">{}</button>", esc(engine.engine.as_str())).unwrap();
-                }
-            }
-            body.push_str("</div>");
-            for (idx, engine) in db.engines.iter().enumerate() {
-                if let Some(table) = table_for(db, engine, &name) {
-                    write!(
-                        body,
-                        "<section class=\"engine-panel\" data-panel=\"e{idx}\"><h3>{}</h3>",
-                        esc(engine.engine.as_str())
-                    )
-                    .unwrap();
-                    render_table(
-                        &mut body,
-                        table,
-                        db,
-                        engine,
-                        &links[db.name.as_str()],
-                        &badges,
-                    );
-                    body.push_str("</section>");
-                } else {
-                    write!(
-                        body,
-                        "<p>not present in {}</p>",
-                        esc(engine.engine.as_str())
-                    )
-                    .unwrap();
-                }
-            }
-            body.push_str("</div>");
+            table::render_engine_tabs(
+                &mut body,
+                db,
+                &name,
+                &links[db.name.as_str()],
+                &badges,
+                true,
+            );
             body.push_str(&table_timeline(
                 db.name.as_str(),
                 &name,
@@ -428,32 +411,14 @@ pub(crate) fn render_pages_with_history_style(
                 .map(|db| (label, db))
         }) {
             let mut body = format!("<p><a href=\"../../index.html\">All schemas</a></p><h2>{}</h2><p>Removed; last present in {}</p><div data-tabs><div role=\"tablist\">", esc(name), esc(label));
-            for (idx, engine) in db.engines.iter().enumerate() {
-                if table_for(db, engine, name).is_some() {
-                    write!(body, "<button type=\"button\" role=\"tab\" data-tab=\"e{idx}\" aria-selected=\"false\">{}</button>", esc(engine.engine.as_str())).unwrap();
-                }
-            }
-            body.push_str("</div>");
-            for (idx, engine) in db.engines.iter().enumerate() {
-                if let Some(table) = table_for(db, engine, name) {
-                    write!(
-                        body,
-                        "<section class=\"engine-panel\" data-panel=\"e{idx}\"><h3>{}</h3>",
-                        esc(engine.engine.as_str())
-                    )
-                    .unwrap();
-                    render_table(
-                        &mut body,
-                        table,
-                        db,
-                        engine,
-                        &BTreeMap::new(),
-                        &HistoryBadges::default(),
-                    );
-                    body.push_str("</section>");
-                }
-            }
-            body.push_str("</div>");
+            table::render_engine_tabs(
+                &mut body,
+                db,
+                name,
+                &BTreeMap::new(),
+                &HistoryBadges::default(),
+                false,
+            );
             body.push_str(&table_timeline(
                 database,
                 name,
@@ -494,141 +459,6 @@ pub(crate) fn render_pages_with_history_style(
     Ok((pages, counts))
 }
 
-/// A deterministic, self-contained FK diagram. Cyclic nodes share a depth.
-fn relationship_diagram(db: &DatabaseSchema, links: &BTreeMap<String, String>) -> String {
-    let mut edges = BTreeSet::new();
-    for engine in &db.engines {
-        for relation in &engine.tbls.relations {
-            if let Some(parent) = &relation.parent_table {
-                let from = table_key(db, engine, parent).to_owned();
-                let to = table_key(db, engine, &relation.table).to_owned();
-                if links.contains_key(&from) && links.contains_key(&to) {
-                    edges.insert((from, to));
-                }
-            }
-        }
-    }
-    if edges.is_empty() {
-        return String::new();
-    }
-    let nodes: Vec<_> = edges
-        .iter()
-        .flat_map(|(a, b)| [a.clone(), b.clone()])
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let n = nodes.len();
-    let mut outgoing = vec![BTreeSet::<usize>::new(); n];
-    let mut incoming = vec![BTreeSet::<usize>::new(); n];
-    for (a, b) in &edges {
-        let from = nodes.binary_search(a).unwrap();
-        let to = nodes.binary_search(b).unwrap();
-        outgoing[from].insert(to);
-        incoming[to].insert(from);
-    }
-    // Collapse strongly connected components so cycles occupy one FK depth.
-    let mut seen = vec![false; n];
-    let mut order = Vec::with_capacity(n);
-    for start in 0..n {
-        if seen[start] {
-            continue;
-        }
-        let mut stack = vec![(start, false)];
-        while let Some((node, exiting)) = stack.pop() {
-            if exiting {
-                order.push(node);
-                continue;
-            }
-            if seen[node] {
-                continue;
-            }
-            seen[node] = true;
-            stack.push((node, true));
-            for &next in outgoing[node].iter().rev() {
-                if !seen[next] {
-                    stack.push((next, false));
-                }
-            }
-        }
-    }
-    let mut component = vec![usize::MAX; n];
-    let mut component_count = 0;
-    for &start in order.iter().rev() {
-        if component[start] != usize::MAX {
-            continue;
-        }
-        let mut stack = vec![start];
-        component[start] = component_count;
-        while let Some(node) = stack.pop() {
-            for &next in &incoming[node] {
-                if component[next] == usize::MAX {
-                    component[next] = component_count;
-                    stack.push(next);
-                }
-            }
-        }
-        component_count += 1;
-    }
-    let mut graph = vec![BTreeSet::<usize>::new(); component_count];
-    let mut indegree = vec![0usize; component_count];
-    for (from, targets) in outgoing.iter().enumerate() {
-        for &to in targets {
-            let (a, b) = (component[from], component[to]);
-            if a != b && graph[a].insert(b) {
-                indegree[b] += 1;
-            }
-        }
-    }
-    let mut ready: BTreeSet<usize> = indegree
-        .iter()
-        .enumerate()
-        .filter_map(|(i, count)| (*count == 0).then_some(i))
-        .collect();
-    let mut component_depth = vec![0usize; component_count];
-    while let Some(node) = ready.pop_first() {
-        for &next in &graph[node] {
-            component_depth[next] = component_depth[next].max(component_depth[node] + 1);
-            indegree[next] -= 1;
-            if indegree[next] == 0 {
-                ready.insert(next);
-            }
-        }
-    }
-    let depth: Vec<_> = component.iter().map(|i| component_depth[*i]).collect();
-    let mut rows = BTreeMap::<usize, usize>::new();
-    let mut pos = BTreeMap::new();
-    for (i, node) in nodes.iter().enumerate() {
-        let row = rows.entry(depth[i]).or_default();
-        pos.insert(node.clone(), (20 + depth[i] * 230, 20 + *row * 74));
-        *row += 1;
-    }
-    let width = depth.iter().max().copied().unwrap_or(0) * 230 + 260;
-    let height = rows.values().max().copied().unwrap_or(0) * 74 + 20;
-    let mut out=format!("<section class=\"relationship-diagram\"><h2>Relationships</h2><svg viewBox=\"0 0 {width} {height}\" role=\"img\" aria-label=\"Table relationship diagram\" style=\"width:100%;max-width:{width}px;height:auto\"><defs><marker id=\"schema-arrow\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path d=\"M0,0 L8,4 L0,8 z\" fill=\"var(--accent)\"/></marker></defs>");
-    for (a, b) in edges {
-        let (ax, ay) = pos[&a];
-        let (bx, by) = pos[&b];
-        if a == b {
-            write!(out,"<path d=\"M {} {} c 40 -28 40 38 0 10\" fill=\"none\" stroke=\"var(--accent)\" marker-end=\"url(#schema-arrow)\"/>",ax+200,ay+12).unwrap();
-        } else if ax == bx {
-            write!(out,"<path d=\"M {} {} C {} {}, {} {}, {} {}\" fill=\"none\" stroke=\"var(--accent)\" marker-end=\"url(#schema-arrow)\"/>",ax+200,ay+20,ax+245,ay+20,bx+245,by+20,bx+200,by+20).unwrap();
-        } else {
-            write!(out,"<path d=\"M {} {} L {} {}\" fill=\"none\" stroke=\"var(--accent)\" marker-end=\"url(#schema-arrow)\"/>",ax+200,ay+20,bx,by+20).unwrap();
-        }
-    }
-    for name in nodes {
-        let (x, y) = pos[&name];
-        let sizing = if name.chars().count() > 24 {
-            " textLength=\"180\" lengthAdjust=\"spacingAndGlyphs\""
-        } else {
-            ""
-        };
-        write!(out,"<a href=\"{}\"><rect x=\"{x}\" y=\"{y}\" width=\"200\" height=\"40\" rx=\"6\" fill=\"var(--bg)\" stroke=\"var(--border)\"/><text x=\"{}\" y=\"{}\" fill=\"var(--fg)\"{sizing}>{}</text></a>",esc(&links[&name]),x+10,y+25,esc(&name)).unwrap();
-    }
-    out.push_str("</svg></section>");
-    out
-}
-
 fn schema_navigation(
     set: &SchemaSet,
     history: &[HistoryEntry],
@@ -645,11 +475,10 @@ fn schema_navigation(
         };
         write!(
             out,
-            "<a href=\"{}{}\"{} data-search=\"{}\"><span>{}</span>{}</a>",
+            "<a href=\"{}{}\"{} class=\"searchable\"><span>{}</span>{}</a>",
             esc(prefix),
             esc(target),
             active,
-            esc(&label.to_lowercase()),
             esc(label),
             extra
         )
@@ -666,8 +495,8 @@ fn schema_navigation(
             link(&mut nav, current, prefix, target, name, "");
         }
     }
-    nav.push_str("<h2>Releases</h2>");
     if !history.is_empty() {
+        nav.push_str("<h2>Releases</h2>");
         link(
             &mut nav,
             current,
@@ -702,8 +531,8 @@ fn schema_navigation(
             );
         }
     }
-    nav.push_str("<h2>Removed tables</h2>");
     if !removed_links.is_empty() {
+        nav.push_str("<h2>Removed tables</h2>");
         for ((database, name), target) in removed_links {
             let label = if set.databases.len() > 1 {
                 format!("{database}.{name}")
@@ -717,271 +546,7 @@ fn schema_navigation(
 }
 
 fn page(title: &str, body: &str, data: &str) -> String {
-    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>{BASE}{SCHEMA_STYLE}</style></head><body><header><h1>{}</h1></header><main>{body}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SCRIPT}</script></body></html>", esc(title), esc(title))
-}
-
-fn render_table(
-    body: &mut String,
-    table: &TblsTable,
-    db: &DatabaseSchema,
-    engine: &EngineSnapshot,
-    links: &BTreeMap<String, String>,
-    badges: &HistoryBadges,
-) {
-    if let Some(comment) = table.comment.as_deref().filter(|s| !s.trim().is_empty()) {
-        write!(body, "<p class=\"description\">{}</p>", esc(comment)).unwrap();
-    } else {
-        write!(
-            body,
-            "<p class=\"note\">No comment recorded for table {}.</p>",
-            esc(&table.name)
-        )
-        .unwrap();
-    }
-    if !table.columns.is_empty() {
-        body.push_str("<h3>Columns</h3><table><thead><tr><th>Name</th><th>Type</th><th>Nullable</th><th>Default</th><th>Keys</th><th>Comment</th></tr></thead><tbody>");
-        for column in &table.columns {
-            let mut markers = BTreeSet::new();
-            for c in &table.constraints {
-                if c.columns.contains(&column.name) {
-                    let kind = c.kind.to_ascii_uppercase();
-                    if kind.contains("PRIMARY") {
-                        markers.insert("PK");
-                    }
-                    if kind.contains("FOREIGN") {
-                        markers.insert("FK");
-                    }
-                    if kind.contains("UNIQUE") && c.columns.len() == 1 {
-                        markers.insert("UQ");
-                    }
-                }
-            }
-            for i in &table.indexes {
-                if i.columns.len() == 1
-                    && i.columns.contains(&column.name)
-                    && i.def
-                        .as_deref()
-                        .is_some_and(|d| d.to_ascii_uppercase().contains("UNIQUE"))
-                {
-                    markers.insert("UQ");
-                }
-            }
-            for r in &engine.tbls.relations {
-                if r.table == table.name && r.columns.contains(&column.name) {
-                    markers.insert("FK");
-                }
-            }
-            if markers.contains("PK") {
-                markers.remove("UQ");
-            }
-            let key = (
-                db.name.as_str().to_owned(),
-                table_key(db, engine, &table.name).to_owned(),
-                engine.engine.as_str().to_owned(),
-                column.name.clone(),
-            );
-            let badge = badges
-                .columns
-                .get(&key)
-                .map(|v| render_badges(v, "../changes/"))
-                .unwrap_or_default();
-            write!(body, "<tr data-search=\"{}\"><td><code>{}</code>{badge}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", esc(&format!("{} {}", column.name, column.comment.as_deref().unwrap_or("")).to_lowercase()), esc(&column.name), esc(&column.kind), match column.nullable { Some(true) => "nullable", Some(false) => "not null", None => "unknown" }, value_text(column.default.as_ref()), markers.into_iter().map(|m| format!("<span class=\"key\">{m}</span>")).collect::<Vec<_>>().join(" "), column.comment.as_deref().filter(|s| !s.trim().is_empty()).map(esc).unwrap_or_else(|| format!("<span class=\"note\">No comment recorded for column {}.</span>",esc(&column.name)))).unwrap();
-        }
-        body.push_str("</tbody></table>");
-    }
-    let logical_table = table_key(db, engine, &table.name);
-    let removed_columns: Vec<_> = badges
-        .columns
-        .iter()
-        .filter(|((database, table_name, engine_name, column), events)| {
-            database == db.name.as_str()
-                && table_name == logical_table
-                && engine_name == engine.engine.as_str()
-                && !table.columns.iter().any(|c| c.name == *column)
-                && events.iter().any(|(kind, _)| *kind == "removed")
-        })
-        .collect();
-    if !removed_columns.is_empty() {
-        body.push_str("<h3>Removed columns</h3><ul>");
-        for ((_, _, _, column), events) in removed_columns {
-            write!(
-                body,
-                "<li>{}{}</li>",
-                esc(column),
-                render_badges(events, "../changes/")
-            )
-            .unwrap();
-        }
-        body.push_str("</ul>");
-    }
-    for (label, entries) in [
-        (
-            "Indexes",
-            table
-                .indexes
-                .iter()
-                .filter(|i| {
-                    !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
-                        && i.name.starts_with("sqlite_autoindex"))
-                })
-                .map(|i| {
-                    format!(
-                        "{}: {} — columns: {} {}",
-                        i.name,
-                        i.def
-                            .as_deref()
-                            .filter(|s| !s.trim().is_empty())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| format!(
-                                "No definition recorded for index {}",
-                                i.name
-                            )),
-                        i.columns.join(", "),
-                        i.comment.as_deref().unwrap_or("")
-                    )
-                })
-                .collect::<Vec<_>>(),
-        ),
-        (
-            "Constraints",
-            table
-                .constraints
-                .iter()
-                .filter(|c| {
-                    !(engine.engine.as_str().eq_ignore_ascii_case("sqlite")
-                        && c.name.starts_with("sqlite_autoindex"))
-                })
-                .map(|c| {
-                    let name = if c.name.is_empty() || c.name == "-" {
-                        ""
-                    } else {
-                        c.name.as_str()
-                    };
-                    let definition = c
-                        .def
-                        .as_deref()
-                        .filter(|s| !s.trim().is_empty())
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| {
-                            format!("No definition text recorded for {} constraint", c.kind)
-                        });
-                    let named = if name.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" {name}")
-                    };
-                    let columns = if c.columns.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" — columns: {}", c.columns.join(", "))
-                    };
-                    let references = c
-                        .referenced_table
-                        .as_deref()
-                        .map(|table| {
-                            format!(
-                                " — references: {table} ({})",
-                                c.referenced_columns.join(", ")
-                            )
-                        })
-                        .unwrap_or_default();
-                    format!("{}{named}: {definition}{columns}{references}", c.kind)
-                })
-                .collect(),
-        ),
-        (
-            "Triggers",
-            table
-                .triggers
-                .iter()
-                .map(|t| {
-                    format!(
-                        "{}: {} {}",
-                        t.name,
-                        t.def
-                            .as_deref()
-                            .filter(|s| !s.trim().is_empty())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| format!(
-                                "No definition recorded for trigger {}",
-                                t.name
-                            )),
-                        t.comment.as_deref().unwrap_or("")
-                    )
-                })
-                .collect(),
-        ),
-    ] {
-        if entries.is_empty() {
-            continue;
-        }
-        write!(body, "<h3>{label}</h3><ul>").unwrap();
-        for entry in entries {
-            write!(body, "<li>{}</li>", esc(&entry)).unwrap();
-        }
-        body.push_str("</ul>");
-    }
-    for (heading, incoming) in [("References", false), ("Referenced by", true)] {
-        let relations: Vec<_> = engine
-            .tbls
-            .relations
-            .iter()
-            .filter(|relation| {
-                if incoming {
-                    relation.parent_table.as_deref() == Some(table.name.as_str())
-                } else {
-                    relation.table == table.name
-                }
-            })
-            .collect();
-        if relations.is_empty() {
-            continue;
-        }
-        write!(body, "<h3>{heading}</h3><ul>").unwrap();
-        for relation in relations {
-            let other = if incoming {
-                relation.table.as_str()
-            } else {
-                relation.parent_table.as_deref().unwrap_or("")
-            };
-            let direction = if incoming { "incoming" } else { "outgoing" };
-            if let Some(href) = links.get(table_key(db, engine, other)) {
-                let file = href.rsplit('/').next().unwrap_or(href);
-                write!(
-                    body,
-                    "<li>{direction}: <a href=\"{}\">{}</a> — {}</li>",
-                    esc(file),
-                    esc(other),
-                    esc(&relation.def)
-                )
-                .unwrap();
-            } else {
-                write!(
-                    body,
-                    "<li>{direction}: {} — {}</li>",
-                    esc(other),
-                    esc(&relation.def)
-                )
-                .unwrap();
-            }
-        }
-        body.push_str("</ul>");
-    }
-    if let Some(ddl) = table.def.as_deref().filter(|s| !s.trim().is_empty()) {
-        write!(
-            body,
-            "<details><summary>DDL</summary><pre>{}</pre></details>",
-            esc(ddl)
-        )
-        .unwrap();
-    } else {
-        write!(
-            body,
-            "<p class=\"note\">No DDL recorded for table {}.</p>",
-            esc(&table.name)
-        )
-        .unwrap();
-    }
+    format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title></head><body><header><h1>{}</h1></header><main>{body}</main><script id=\"docli-data\" type=\"application/json\">{data}</script><script>{SCRIPT}</script></body></html>", esc(title), esc(title))
 }
 
 type TableKey = (String, String);
@@ -1224,8 +789,14 @@ fn table_timeline(
             .iter()
             .filter(|change| {
                 let path = change.path();
-                logical_change_table(&versions[number + 1].1, path)
-                    .or_else(|| logical_change_table(&versions[number].1, path))
+                versions
+                    .get(number + 1)
+                    .and_then(|v| logical_change_table(&v.1, path))
+                    .or_else(|| {
+                        versions
+                            .get(number)
+                            .and_then(|v| logical_change_table(&v.1, path))
+                    })
                     .is_some_and(|key| key.0 == database && key.1 == name)
             })
             .collect();
@@ -1252,101 +823,6 @@ fn table_timeline(
         body.push_str("</ol></section>");
     }
     body
-}
-
-fn render_history_pages(
-    set: &SchemaSet,
-    versions: &[(String, SchemaSet)],
-    history: &[HistoryEntry],
-    links: &BTreeMap<String, BTreeMap<String, String>>,
-    removed_links: &BTreeMap<TableKey, String>,
-    data: &str,
-) -> Vec<SchemaPage> {
-    use crate::diff::report::Compatibility;
-    let mut index = String::from("<p><a href=\"../index.html\">All schemas</a></p><table><thead><tr><th>Version</th><th>Breaking</th><th>Unknown</th><th>Compatible</th></tr></thead><tbody>");
-    for entry in history.iter().rev() {
-        let s = &entry.report.summary;
-        write!(
-            index,
-            "<tr><td><a href=\"{}.html\">{}</a></td><td>{}</td><td>{}</td><td>{}</td></tr>",
-            slug(&entry.label),
-            esc(&entry.label),
-            s.breaking,
-            s.unknown,
-            s.compatible
-        )
-        .unwrap();
-    }
-    index.push_str("</tbody></table>");
-    let mut pages = vec![SchemaPage {
-        path: "changes/index.html".into(),
-        html: page("Schema changes", &index, data),
-        kind: "schema-changes-index",
-    }];
-    for (number, entry) in history.iter().enumerate() {
-        let mut body = format!(
-            "<p><a href=\"index.html\">All changes</a></p><p>{} → {}</p>",
-            esc(&entry.report.old),
-            esc(&entry.report.new)
-        );
-        for (heading, compatibility) in [
-            ("Breaking", Compatibility::Breaking),
-            ("Needs review", Compatibility::Unknown),
-            ("Compatible", Compatibility::Compatible),
-        ] {
-            let mut groups = BTreeMap::<Option<TableKey>, Vec<&crate::diff::report::Change>>::new();
-            for change in entry
-                .report
-                .changes
-                .iter()
-                .filter(|c| c.compatibility() == compatibility)
-            {
-                let path = change.path();
-                let key = logical_change_table(set, path)
-                    .or_else(|| logical_change_table(&versions[number + 1].1, path))
-                    .or_else(|| logical_change_table(&versions[number].1, path));
-                groups.entry(key).or_default().push(change);
-            }
-            if groups.is_empty() {
-                continue;
-            }
-            write!(body, "<section><h2>{heading}</h2>").unwrap();
-            for (key, changes) in groups {
-                if let Some((db, table)) = &key {
-                    let target = links
-                        .get(db)
-                        .and_then(|files| files.get(table))
-                        .or_else(|| removed_links.get(&(db.clone(), table.clone())));
-                    if let Some(target) = target {
-                        write!(
-                            body,
-                            "<h3><a href=\"../{}\">{}.{}</a></h3>",
-                            esc(target),
-                            esc(db),
-                            esc(table)
-                        )
-                        .unwrap();
-                    } else {
-                        write!(body, "<h3>{}.{}</h3>", esc(db), esc(table)).unwrap();
-                    }
-                } else {
-                    body.push_str("<h3>Database and engine changes</h3>");
-                }
-                body.push_str("<ul>");
-                for change in changes {
-                    write!(body, "<li>{}</li>", describe_change(change)).unwrap();
-                }
-                body.push_str("</ul>");
-            }
-            body.push_str("</section>");
-        }
-        pages.push(SchemaPage {
-            path: format!("changes/{}.html", slug(&entry.label)).into(),
-            html: page(&format!("Changes in {}", entry.label), &body, data),
-            kind: "schema-changes",
-        });
-    }
-    pages
 }
 
 #[cfg(test)]

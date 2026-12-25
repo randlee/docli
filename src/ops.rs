@@ -126,11 +126,59 @@ pub struct PageOutput {
     pub sha256: String,
 }
 
+/// Stable categories for schema completeness warnings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[non_exhaustive]
+pub enum SchemaWarningCode {
+    /// A table comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.TABLE_COMMENT")]
+    TableComment,
+    /// A column comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.COLUMN_COMMENT")]
+    ColumnComment,
+    /// A constraint has no name.
+    #[serde(rename = "DOCLI.SCHEMA.UNNAMED_CONSTRAINT")]
+    UnnamedConstraint,
+    /// A definition is missing.
+    #[serde(rename = "DOCLI.SCHEMA.DEFINITION")]
+    Definition,
+    /// The input has no release history.
+    #[serde(rename = "DOCLI.SCHEMA.NO_HISTORY_LABELS")]
+    NoHistoryLabels,
+}
+
+impl SchemaWarningCode {
+    /// The stable wire code.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TableComment => "DOCLI.SCHEMA.TABLE_COMMENT",
+            Self::ColumnComment => "DOCLI.SCHEMA.COLUMN_COMMENT",
+            Self::UnnamedConstraint => "DOCLI.SCHEMA.UNNAMED_CONSTRAINT",
+            Self::Definition => "DOCLI.SCHEMA.DEFINITION",
+            Self::NoHistoryLabels => "DOCLI.SCHEMA.NO_HISTORY_LABELS",
+        }
+    }
+    /// Suggested correction for this category.
+    pub fn fix(self) -> &'static str {
+        match self {
+            Self::TableComment => "Add a table COMMENT and regenerate the snapshot.",
+            Self::ColumnComment => "Add a column COMMENT and regenerate the snapshot.",
+            Self::UnnamedConstraint => {
+                "Name the constraint in the source schema and regenerate the snapshot."
+            }
+            Self::Definition => "Include the missing definition in the snapshot.",
+            Self::NoHistoryLabels => {
+                "Pass --schema-history and --schema-label to identify releases."
+            }
+        }
+    }
+}
+
 /// Actionable warning about missing information in a committed schema snapshot.
 #[derive(Debug, Clone, Serialize)]
 pub struct SchemaWarning {
     /// Stable machine-readable warning code.
-    pub code: &'static str,
+    pub code: SchemaWarningCode,
     /// Logical snapshot name, optionally prefixed with its history label.
     pub snapshot: String,
     /// Table to inspect, when applicable.
@@ -838,11 +886,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         let mut warnings = schema_input_warnings(&schemas, req.schema_label.as_deref());
         if req.schema_history.is_empty() {
             warnings.push(SchemaWarning {
-                code: "DOCLI.SCHEMA.NO_HISTORY_LABELS",
+                code: SchemaWarningCode::NoHistoryLabels,
                 snapshot: "current".into(),
                 table: None,
                 field: "history".into(),
-                fix: "Pass --schema-history and --schema-label to identify releases.",
+                fix: SchemaWarningCode::NoHistoryLabels.fix(),
             });
         }
         let mut versions = Vec::new();
@@ -1352,9 +1400,8 @@ fn add_reference_links(mut html: String, schema: bool, errors: bool) -> String {
         nav.push_str("<a href=\"errors/index.html\">Errors</a>");
     }
     nav.push_str("</nav>");
-    if let Some(position) = html.find("</header>") {
-        html.insert_str(position, &nav);
-    }
+    let position = html.find("</header>").expect("CLI header slot missing");
+    html.insert_str(position, &nav);
     html
 }
 fn add_error_navigation(pages: &mut [render::schema::SchemaPage], has_errors: bool) {
@@ -1362,7 +1409,11 @@ fn add_error_navigation(pages: &mut [render::schema::SchemaPage], has_errors: bo
         return;
     }
     for page in pages {
-        if let Some(position) = page.html.find("</nav></aside>") {
+        {
+            let position = page
+                .html
+                .find("</nav></aside>")
+                .expect("schema navigation slot missing");
             let prefix = "../".repeat(page.path.components().count().saturating_sub(1));
             page.html.insert_str(
                 position,
@@ -1385,28 +1436,20 @@ fn schema_input_warnings(
                 .map(|v| format!("{v}/{}", engine.source))
                 .unwrap_or_else(|| engine.source.clone());
             for table in &engine.tbls.tables {
-                let mut warn = |code, field: String, fix| {
+                let mut warn = |code: SchemaWarningCode, field: String| {
                     out.push(SchemaWarning {
                         code,
                         snapshot: source.clone(),
                         table: Some(table.name.clone()),
                         field,
-                        fix,
+                        fix: code.fix(),
                     })
                 };
                 if table.comment.as_deref().is_none_or(|s| s.trim().is_empty()) {
-                    warn(
-                        "DOCLI.SCHEMA.TABLE_COMMENT",
-                        "comment".into(),
-                        "Add a table COMMENT and regenerate the snapshot.",
-                    );
+                    warn(SchemaWarningCode::TableComment, "comment".into());
                 }
                 if table.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
-                    warn(
-                        "DOCLI.SCHEMA.DEFINITION",
-                        "table.def".into(),
-                        "Include the table definition in the snapshot.",
-                    );
+                    warn(SchemaWarningCode::Definition, "table.def".into());
                 }
                 for column in &table.columns {
                     if column
@@ -1415,18 +1458,21 @@ fn schema_input_warnings(
                         .is_none_or(|s| s.trim().is_empty())
                     {
                         warn(
-                            "DOCLI.SCHEMA.COLUMN_COMMENT",
+                            SchemaWarningCode::ColumnComment,
                             format!("columns.{}.comment", column.name),
-                            "Add a column COMMENT and regenerate the snapshot.",
                         );
                     }
                 }
                 for (number, constraint) in table.constraints.iter().enumerate() {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && constraint.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
                     if constraint.name.trim().is_empty() || constraint.name == "-" {
                         warn(
-                            "DOCLI.SCHEMA.UNNAMED_CONSTRAINT",
+                            SchemaWarningCode::UnnamedConstraint,
                             format!("constraints[{number}].name"),
-                            "Name the constraint in the source schema and regenerate the snapshot.",
                         );
                     }
                     if constraint
@@ -1435,27 +1481,29 @@ fn schema_input_warnings(
                         .is_none_or(|s| s.trim().is_empty())
                     {
                         warn(
-                            "DOCLI.SCHEMA.DEFINITION",
+                            SchemaWarningCode::Definition,
                             format!("constraints[{number}].def"),
-                            "Include the constraint definition in the snapshot.",
                         );
                     }
                 }
                 for index in &table.indexes {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && index.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
                     if index.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
                         warn(
-                            "DOCLI.SCHEMA.DEFINITION",
+                            SchemaWarningCode::Definition,
                             format!("indexes.{}.def", index.name),
-                            "Include the index definition in the snapshot.",
                         );
                     }
                 }
                 for trigger in &table.triggers {
                     if trigger.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
                         warn(
-                            "DOCLI.SCHEMA.DEFINITION",
+                            SchemaWarningCode::Definition,
                             format!("triggers.{}.def", trigger.name),
-                            "Include the trigger definition in the snapshot.",
                         );
                     }
                 }
@@ -1480,9 +1528,9 @@ fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
     let base_pack = resolve_pack(&TemplateRef::bundled_default()).map_err(pack_failure)?;
     let base = crate::templates::render_style(&base_pack, theme).map_err(map_render_failure)?;
     let base_shell = base
-        .split("@media screen and (max-width:760px)")
-        .next()
-        .unwrap_or(&base);
+        .split_once("@media screen and (max-width:760px)")
+        .expect("default reference stylesheet boundary missing")
+        .0;
     let border_alias = if !pack.manifest.theme_schema.contains_key("border")
         && pack.manifest.theme_schema.contains_key("sidebar_border")
     {
@@ -2664,6 +2712,22 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[should_panic(expected = "schema navigation slot missing")]
+    fn missing_schema_navigation_slot_is_a_hard_error() {
+        let mut pages = vec![crate::render::schema::SchemaPage {
+            path: "index.html".into(),
+            html: "<main></main>".into(),
+            kind: "schema-index",
+        }];
+        super::add_error_navigation(&mut pages, true);
+    }
+    #[test]
+    #[should_panic(expected = "CLI header slot missing")]
+    fn missing_cli_header_slot_is_a_hard_error() {
+        super::add_reference_links("<main></main>".into(), true, false);
+    }
+
     use super::*;
     use crate::contract::ErrorCode;
     use crate::schema::CliModel;

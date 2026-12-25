@@ -327,18 +327,37 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                     .as_ref()
                     .and_then(|data| data.warnings.as_ref())
                 {
+                    let mut groups = std::collections::BTreeMap::new();
                     for warning in warnings {
+                        groups
+                            .entry(warning.code)
+                            .or_insert_with(Vec::new)
+                            .push(warning);
+                    }
+                    for (code, group) in groups {
+                        let locations = group
+                            .iter()
+                            .take(3)
+                            .map(|warning| {
+                                format!(
+                                    "{:?}{} {:?}",
+                                    warning.snapshot,
+                                    warning
+                                        .table
+                                        .as_ref()
+                                        .map(|t| format!(" / {t:?}"))
+                                        .unwrap_or_default(),
+                                    warning.field
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ");
                         eprintln!(
-                            "{}: {}{} {:?} — {}",
-                            warning.code,
-                            warning.snapshot,
-                            warning
-                                .table
-                                .as_ref()
-                                .map(|t| format!(" / {t:?}"))
-                                .unwrap_or_default(),
-                            warning.field,
-                            warning.fix
+                            "{}: {} occurrence(s); first locations: {}; {}",
+                            code.as_str(),
+                            group.len(),
+                            locations,
+                            code.fix()
                         );
                     }
                 }

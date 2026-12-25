@@ -453,6 +453,17 @@ timeout variant is additionally verified by the controlled child and clock test
 not exercised through the CLI integration test because a real timeout depends on
 process scheduling. Other `DOCLI.IO` scenarios retain integration coverage.
 
+#### `REQ-DOCLI-CLI-016` — Schema completeness warnings
+
+Successful schema generation reports actionable completeness warnings without changing
+its exit status. JSON includes the complete `data.warnings` list with stable `code`,
+logical `snapshot`, optional `table`, `field`, and `fix` fields. Human output
+summarizes each code with its count, up to three locations, and suggested fix.
+The stable codes are `DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,
+`DOCLI.SCHEMA.UNNAMED_CONSTRAINT`, `DOCLI.SCHEMA.DEFINITION`, and
+`DOCLI.SCHEMA.NO_HISTORY_LABELS`. Hidden SQLite autoindexes do not produce
+missing-definition warnings. Required input validation remains an error.
+
 ### 9.1 Planned Phase E requirements
 
 The following are normative targets for the named execution sprints, not
@@ -610,5 +621,6 @@ substitute for those sections.
 | `REQ-DOCLI-HTML-013` | Configurable header up link | planned §9.1 (e.7) | ADR-009 |
 | `REQ-DOCLI-INPUT-008` | See-also model and local rendering | planned §9.1 (e.8) | ADR-002, ADR-006, ADR-009 |
 | `REQ-DOCLI-CLI-015` | Input-invalid details variants | planned §9.1 (closes e.9a; contributions e.3b/e.8) | ADR-003, ADR-009 |
+| `REQ-DOCLI-CLI-016` | Schema completeness warning contract | section 9 | — |
 | `REQ-DOCLI-HTML-014` | Cross-CLI links and switcher | planned §9.1 (closes e.9b; contribution e.9a) | ADR-002, ADR-009 |
 | `REQ-DOCLI-DIST-001` | MIT license | section 10 | — |
