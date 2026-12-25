@@ -15,12 +15,13 @@ function htmlFiles(dir) {
 }
 (async()=>{
   const all=[...htmlFiles(path.join(root,"schema")), ...htmlFiles(path.join(root,"errors"))];
+  const widths=[761,800,900,901,960,1440];
   const cli=path.join(root,"index.html");
   if (!fs.existsSync(cli) || !all.length) throw new Error("Expected CLI, schema and errors pages");
   const browser=await chromium.launch({headless:true,...(process.env.DOCLI_CHROME?{executablePath:process.env.DOCLI_CHROME}:{})});
   let checks=0,links=0,routes=0;
   try {
-    for(const width of [761,960,1440]) {
+    for(const width of widths) {
       const page=await browser.newPage({viewport:{width,height:1000}});
       try {
         for(const file of all) {
@@ -32,6 +33,25 @@ function htmlFiles(dir) {
             hrefs:[...document.querySelectorAll('a[href]')].map(a=>new URL(a.getAttribute("href"), document.baseURI).href)
           }));
           if(result.width>width || result.bad.length || result.current!==1) throw new Error(JSON.stringify({file,width,...result}));
+          if(width>=761 && width<=901) {
+            await page.evaluate(()=>window.scrollTo(0,900));
+            const shell=await page.evaluate(()=>{
+              const aside=document.querySelector("main > aside").getBoundingClientRect();
+              const article=document.querySelector("main > article").getBoundingClientRect();
+              const position=getComputedStyle(document.querySelector("main > aside")).position;
+              return {
+                position,
+                verticalOverlap:aside.bottom>article.top && article.bottom>aside.top,
+                horizontalOverlap:aside.right>article.left && article.right>aside.left,
+              };
+            });
+            if(width<=900 && (shell.position!=="static" || shell.verticalOverlap)) {
+              throw new Error(JSON.stringify({file,width,scrollCheck:shell}));
+            }
+            if(width===901 && (shell.position!=="sticky" || shell.horizontalOverlap)) {
+              throw new Error(JSON.stringify({file,width,scrollCheck:shell}));
+            }
+          }
           for(const href of result.hrefs) {
             if(!href.startsWith("file:")) continue;
             const target=fileURLToPath(new URL(href));
@@ -51,6 +71,6 @@ function htmlFiles(dir) {
         }
       } finally { await page.close(); }
     }
-    console.log(`PASS: ${checks} schema/error page-width checks, ${routes} CLI route checks, ${links} local links; widths 761, 960, 1440`);
+    console.log(`PASS: ${checks} schema/error page-width checks, ${routes} CLI route checks, ${links} local links; widths ${widths.join(", ")}`);
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

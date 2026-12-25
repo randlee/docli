@@ -284,6 +284,7 @@ fn single_input_matches_track_a_except_identifier_layout() {
         let normalized = identifier_layout::without_identifier_layout(
             std::str::from_utf8(&actual).unwrap(),
             pack != "cli-doc",
+            matches!(pack, "quarto-docs" | "fancytree-nav"),
         );
         strict_json::assert_legacy_page(&normalized, std::str::from_utf8(&track_a).unwrap());
     }
