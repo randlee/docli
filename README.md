@@ -109,9 +109,10 @@ cargo test --test error_contract
 The agent preview workflow is
 [AGENT-PREVIEW.md](docs/templates/AGENT-PREVIEW.md).
 
-The optional schema browser gate needs Node.js, `playwright-core` and Chrome.
+The optional browser layout gate needs Node.js, `playwright-core` and Chrome.
 It checks every generated schema page at 761, 960 and 1440 pixels, engine
-switching, search, JavaScript-disabled rendering and the hostile fixture. Set
+switching, search, JavaScript-disabled rendering and the hostile fixture. It
+also checks the `docli-generate` CLI route at widths from 761 to 1440. Set
 `DOCLI_CHROME` to your Chrome executable and run from the repository root:
 
 ```sh
@@ -133,10 +134,15 @@ target/debug/docli generate \
   --html "$work/history" --json
 NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
   node scripts/check-argument-layout.cjs --schema "$work/history"
+
+target/debug/docli generate --input fixtures/repos/docli.json --html "$work/docli" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
+  node scripts/check-argument-layout.cjs --cli "$work/docli" docli-generate
 ```
 
-To check all three page families together, generate a site with CLI, schema,
-and error inputs, then run `NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 960, and 1440 pixels and verifies local links.
+For each of the `default`, `cli-doc`, `quarto-docs`, and `fancytree-nav`
+template packs, generate a site with CLI, schema, and error inputs and run
+`NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 800, 900, 901, 960, and 1440 pixels. It checks aside positioning and overlap on schema and error pages across the 900px stacking boundary, checks width and table overflow on CLI routes, and verifies local links.
 
 
 ## Usage
