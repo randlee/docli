@@ -914,6 +914,7 @@ fn composite_style_is_retained_for_error_catalog_with_nondefault_pack() {
         assert_eq!(data["ok"], true, "{data}");
         let index = fs::read_to_string(out.join("errors/index.html")).unwrap();
         assert_eq!(index.matches("id=\"error-nav-search\"").count(), 0);
+        assert_eq!(index.matches("id=\"error-search\"").count(), 1);
         let details: Vec<_> = data["data"]["outputs"]
             .as_array()
             .unwrap()
@@ -924,6 +925,7 @@ fn composite_style_is_retained_for_error_catalog_with_nondefault_pack() {
         for detail in details {
             let path = detail["path"].as_str().unwrap();
             let html = fs::read_to_string(path).unwrap();
+            assert_eq!(html.matches("id=\"error-search\"").count(), 0, "{path}");
             assert_eq!(html.matches("id=\"error-nav-search\"").count(), 1, "{path}");
             assert_eq!(
                 html.matches("document.getElementById('error-nav-search').oninput")
