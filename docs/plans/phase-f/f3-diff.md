@@ -1,7 +1,7 @@
 ---
 id: f.3
 title: Schema diff engine and docli diff
-status: planned
+status: complete
 branch: feature/phase-f-f3-diff
 worktree: ../docli-worktrees/feature/phase-f-f3-diff
 target: integrate/phase-f

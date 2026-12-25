@@ -79,6 +79,7 @@ impl<T> Envelope<T> {
 /// Stable error category used by automation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorKind {
     /// Caller supplied an invalid command, flag, or model.
     Validation,
@@ -94,6 +95,7 @@ macro_rules! declare_error_codes {
     ($( $variant:ident, $wire:literal, $meaning:literal, $kind:ident, $exit:ident; )+) => {
         /// Stable machine-readable error code.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[non_exhaustive]
         pub enum ErrorCode { $(#[serde(rename = $wire)] $variant,)+ }
 
         impl ErrorCode {
@@ -116,11 +118,8 @@ macro_rules! declare_error_codes {
             }
 
             /// Process exit code for this error code.
-            pub fn exit_code(self) -> i32 {
-                let declared = match self { $(Self::$variant => $exit,)+ };
-                EXIT_CODES.iter()
-                    .find_map(|(code, _)| (*code == declared).then_some(*code))
-                    .expect("every error code must use a declared process exit code")
+            pub const fn exit_code(self) -> i32 {
+                match self { $(Self::$variant => $exit,)+ }
             }
         }
     };
@@ -203,6 +202,8 @@ pub struct ErrorBody {
     /// Documentation URL, or JSON `null` when none applies.
     pub docs: Option<String>,
 }
+
+impl std::error::Error for ErrorBody {}
 
 impl Display for ErrorBody {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -498,6 +499,18 @@ impl ErrorBody {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_error_code_uses_a_declared_exit_code() {
+        for &code in ErrorCode::ALL {
+            assert!(
+                EXIT_CODES.iter().any(|(exit, _)| *exit == code.exit_code()),
+                "{} uses undeclared exit {}",
+                code.as_str(),
+                code.exit_code()
+            );
+        }
+    }
 
     #[test]
     fn display_includes_suggested_action_cause_and_docs() {

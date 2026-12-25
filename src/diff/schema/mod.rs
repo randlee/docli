@@ -9,7 +9,23 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 pub mod rules;
 
-pub fn diff_schema(old: &SchemaSet, new: &SchemaSet, old_name: &str, new_name: &str) -> DiffReport {
+/// Compare validated schema sets, rejecting duplicate names and invalid relations.
+pub fn diff_schema(
+    old: &SchemaSet,
+    new: &SchemaSet,
+    old_name: &str,
+    new_name: &str,
+) -> Result<DiffReport, crate::input_error::InputError> {
+    crate::schema_snapshot::check_set(old)?;
+    crate::schema_snapshot::check_set(new)?;
+    Ok(diff_schema_unchecked(old, new, old_name, new_name))
+}
+fn diff_schema_unchecked(
+    old: &SchemaSet,
+    new: &SchemaSet,
+    old_name: &str,
+    new_name: &str,
+) -> DiffReport {
     let mut changes = Vec::new();
     let old_dbs = keyed(&old.databases, |x| x.name.as_str());
     let new_dbs = keyed(&new.databases, |x| x.name.as_str());
@@ -579,6 +595,7 @@ fn op_order(op: ChangeOp) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use super::diff_schema_unchecked as diff_schema;
     use super::*;
     use crate::diff::report::Compatibility;
     use crate::schema_snapshot::{parse_snapshot, DatabaseSchema, SafeName};

@@ -9,30 +9,31 @@ fn load_through_f1(
     database: &str,
 ) -> docli::contract::Envelope<docli::ops::GenerateResponse> {
     let out = tempfile::tempdir().unwrap();
-    generate(GenerateRequest {
-        inputs: vec![],
-        html_dir: Some(out.path().to_path_buf()),
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: vec![],
-        error_overlays: vec![],
-        error_catalog_dir: None,
-        schema_dir: None,
-        schema_files: vec![(database.to_owned(), "sqlite".to_owned(), path)],
-        schema_membership: None,
-        schema_history: Vec::new(),
-        schema_label: None,
-        strict_links: false,
+    generate({
+        let mut request = GenerateRequest::new(vec![]);
+        request.html_dir = Some(out.path().to_path_buf());
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = vec![];
+        request.error_overlays = vec![];
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = vec![(database.to_owned(), "sqlite".to_owned(), path)];
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.strict_links = false;
+        request
     })
 }
 
@@ -114,21 +115,23 @@ fn historical_snapshots_are_sqlite_and_show_known_table_transitions() {
 // checkout. Snapshot provenance is verified separately with the real tool.
 #[cfg(unix)]
 fn run_guard(version: &str, tag: &str) -> (std::process::Output, tempfile::TempDir) {
-    use std::os::unix::fs::PermissionsExt;
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path().join("empty-repo");
     let out = temp.path().join("output");
     std::fs::create_dir(&repo).unwrap();
-    let tbls = temp.path().join("fake-tbls");
-    std::fs::write(&tbls, format!("#!/bin/sh\nprintf '%s\\n' '{version}'\n")).unwrap();
-    std::fs::set_permissions(&tbls, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        temp.path().join("version"),
+        format!("printf '%s\\n' '{version}'\n"),
+    )
+    .unwrap();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/backfill-atm-core-schema.sh");
     let output = std::process::Command::new("bash")
         .arg(script)
         .arg(&repo)
         .arg(&out)
         .arg(tag)
-        .env("TBLS_BIN", &tbls)
+        .current_dir(temp.path())
+        .env("TBLS_BIN", "/bin/sh")
         .output()
         .expect("run backfill script");
     assert_eq!(

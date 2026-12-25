@@ -10,7 +10,7 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 use crate::schema_snapshot::{DatabaseSchema, EngineSnapshot, SchemaSet, TblsTable};
-use crate::search::{reference_name, slug, RESERVED_NAMES};
+use crate::search::{reference_name, slug};
 use crate::templates::page::escape_html as esc;
 
 pub(crate) struct SchemaPage {
@@ -219,10 +219,8 @@ fn build_links(set: &SchemaSet) -> Result<Links, SchemaRenderError> {
                     .unwrap_or_default(),
             });
         }
-        let mut used: BTreeSet<String> = RESERVED_NAMES
-            .iter()
-            .copied()
-            .chain(["index", "changes"])
+        let mut used: BTreeSet<String> = crate::search::schema_reserved_names()
+            .into_iter()
             .map(str::to_owned)
             .collect();
         let files = table_names(db)
@@ -254,8 +252,11 @@ fn schema_data(
             serde_json::to_value(history).map_err(SchemaRenderError::Json)?,
         );
     }
-    let data = crate::templates::embed_json(&data).map_err(SchemaRenderError::Json)?;
-    Ok(data)
+    embed_schema_data(&data)
+}
+
+fn embed_schema_data(value: &impl serde::Serialize) -> Result<String, SchemaRenderError> {
+    crate::templates::embed_json(value).map_err(SchemaRenderError::Json)
 }
 fn build_removed_links(set: &SchemaSet, badges: &HistoryBadges) -> BTreeMap<TableKey, String> {
     let current_tables = table_presence(set);
@@ -961,6 +962,23 @@ fn table_timeline(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn schema_serialization_error_reaches_the_renderer_caller() {
+        // Snapshot JSON values always serialize, so this failure cannot be driven through ops::generate.
+        struct Fails;
+        impl serde::Serialize for Fails {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("schema serialization failed"))
+            }
+        }
+        match super::embed_schema_data(&Fails) {
+            Err(super::SchemaRenderError::Json(error)) => {
+                assert!(error.to_string().contains("schema serialization failed"))
+            }
+            _ => panic!("serialization failure did not reach caller"),
+        }
+    }
+
     use super::*;
     use crate::schema_snapshot::{SafeName, TblsSchema};
 
@@ -987,7 +1005,7 @@ mod tests {
         let label = format!("{hostile}-new");
         let history = [HistoryEntry {
             label: label.clone(),
-            report: crate::diff::diff_schema(&old, &new, hostile, &label),
+            report: crate::diff::diff_schema(&old, &new, hostile, &label).unwrap(),
         }];
         let versions = [(hostile.to_owned(), old), (label.clone(), new.clone())];
         let (pages, _) = render_pages_with_history(&new, &versions, &history)

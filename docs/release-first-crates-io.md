@@ -20,6 +20,9 @@ show these:
 | `tests/**` | `cargo test` on the packaged sources, including `tests/error_contract.rs` |
 | `fixtures/contract/**`, `fixtures/repos/**` | render, template, and repo fixture tests |
 | `examples/sample.json` | sample neutral model |
+| `scripts/backfill-atm-core-schema.sh`, `scripts/tbls-atm-core.yml` | snapshot guard tests |
+| `site/cli/index.html` | committed CLI reference fixture checked by tests |
+| `dotnet/**`, `global.json` | source and SDK pin for the packaged .NET host test; build outputs excluded |
 
 `cargo install sc-docli` builds the default binaries (`docli`, `cargo-docli`) from those sources. The
 embedded packs are inside the binary. The install does not read `default` or
@@ -31,8 +34,8 @@ a default install does not ship that binary.
 These stay in the git repo and are omitted from the `.crate`:
 
 - `docs/` (requirements, architecture, plans, author and agent docs)
-- `scripts/` (`verify-candidate-repos.sh` and the envelope helper)
-- `site/` (generated HTML pages)
+- Other `scripts/` (including `verify-candidate-repos.sh` and the envelope helper)
+- Other `site/` content
 - `.github/`, `.claude/`, `.cursor/`, `.plan-hardening/`, `.triage/`
 
 README links to those docs resolve on GitHub. They are not required to
@@ -85,7 +88,7 @@ git diff --check
 
 ```sh
 cargo publish
-cargo install sc-docli --version 0.4.0
+cargo install sc-docli --version 0.5.0
 docli templates list --json
 docli generate --input fixtures/contract/model.json --preview --json
 cargo test --test error_contract

@@ -1,7 +1,7 @@
 ---
 id: f.6b
 title: Schema page UX redesign and site style parity
-status: ready-for-qa
+status: complete
 branch: feature/phase-f-f6b-schema-ux
 worktree: ../docli-worktrees/feature/phase-f-f6b-schema-ux
 target: integrate/phase-f

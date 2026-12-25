@@ -137,33 +137,34 @@ fn conflicts_report_inputs_and_never_write() {
         }
         assert!(!out.exists());
     }
-    let result = generate(GenerateRequest {
-        strict_links: false,
-        html_file: None,
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: Vec::new(),
-        error_overlays: Vec::new(),
-        error_catalog_dir: None,
-        schema_dir: None,
-        schema_files: Vec::new(),
-        schema_membership: None,
-        schema_history: Vec::new(),
-        schema_label: None,
-        inputs: vec![
+    let result = generate({
+        let mut request = GenerateRequest::new(vec![
             InputSource::File(a),
             InputSource::DotnetProject("host.csproj".into()),
-        ],
-        html_dir: Some(out.clone()),
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
+        ]);
+        request.strict_links = false;
+        request.html_file = None;
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = Vec::new();
+        request.error_overlays = Vec::new();
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request.html_dir = Some(out.clone());
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request
     });
     assert_eq!(
         serde_json::to_value(result.error.unwrap().code).unwrap(),

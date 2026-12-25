@@ -6,20 +6,51 @@ use crate::contract::ErrorBody;
 use crate::render::reference_style::{
     DEFAULT_MOBILE_BOUNDARY, DOCUMENT_END, ERROR, SELECTED_PACK_BOUNDARY,
 };
-use crate::search::{reference_name, RESERVED_NAMES};
+use crate::search::reference_name;
 use crate::templates::page::escape_html as escape;
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 
 use crate::schema::ErrorCodeSpec;
 
+/// Type of error reference page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ErrorPageKind {
+    /// Catalog-wide index of error codes.
+    Index,
+    /// Detail page for one error code.
+    Entry,
+}
+impl ErrorPageKind {
+    /// Stable artifact classification.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Index => "error-index",
+            Self::Entry => "error-entry",
+        }
+    }
+}
+
 /// A generated error reference page and its relative output name.
+#[non_exhaustive]
 pub struct ErrorPage {
     /// Filename beneath `errors/`.
     pub filename: String,
     /// Complete UTF-8 HTML document.
     pub html: String,
-    /// `error-index` or `error-entry`.
-    pub kind: &'static str,
+    /// Page classification; use [`ErrorPageKind::as_str`] for the artifact name.
+    pub kind: ErrorPageKind,
+}
+
+impl ErrorPage {
+    /// Construct a rendered page and its output classification.
+    pub fn new(filename: String, html: String, kind: ErrorPageKind) -> Self {
+        Self {
+            filename,
+            html,
+            kind,
+        }
+    }
 }
 
 /// Render an index and one page per error code.
@@ -43,10 +74,18 @@ pub(crate) fn render_pages_with_style(
     if catalog.is_empty() {
         return Ok(Vec::new());
     }
-    let mut used: BTreeSet<String> = RESERVED_NAMES
-        .iter()
-        .copied()
-        .chain(["index"])
+    let mut codes = BTreeSet::new();
+    for entry in catalog {
+        if !codes.insert(&entry.code) {
+            return Err(ErrorBody::committed_input_invalid(
+                "error catalog",
+                "",
+                &format!("duplicate error code {:?}", entry.code),
+            ));
+        }
+    }
+    let mut used: BTreeSet<String> = crate::search::error_reserved_names()
+        .into_iter()
         .map(str::to_owned)
         .collect();
     let filenames: BTreeMap<String, String> = catalog
@@ -61,12 +100,12 @@ pub(crate) fn render_pages_with_style(
     let mut pages = vec![ErrorPage {
         filename: "index.html".into(),
         html: render_index(catalog, &filenames).map_err(|e| ErrorBody::internal(e.to_string()))?,
-        kind: "error-index",
+        kind: ErrorPageKind::Index,
     }];
     pages.extend(catalog.iter().map(|entry| ErrorPage {
         filename: filenames[&entry.code].clone(),
         html: render_entry(entry),
-        kind: "error-entry",
+        kind: ErrorPageKind::Entry,
     }));
     for page in &mut pages {
         let mut nav = String::new();

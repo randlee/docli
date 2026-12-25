@@ -34,7 +34,7 @@ Sprint docs must not reopen them.
 ## Decisions taken in this plan (operator may overrule at review)
 
 - **Output layout:** a subtree next to the CLI page, like `errors/` in 0.4.0: `<html>/schema/index.html`, `<html>/schema/<database>/<table>.html`, `<html>/schema/changes/<label>.html`.
-- **Schema pages use the standalone reference styling** shared with `errors/`, not the template packs.
+- **Schema and error pages use the selected template pack styling** with a shared reference shell (f.6b).
 - **Schema-only runs:** with a schema input and neither `--input` nor `--dotnet-project`, docli writes no CLI page and does not read stdin. Runs without schema inputs, including error-catalog-only runs, keep 0.4.0 behaviour.
 - **Membership** follows sc-runtime as built: `shared = [table, ...]` lists tables that must exist in every engine of the database; extra tables are labelled engine-specific. Unknown keys are preserved.
 - **The diff rules are one closed data table** with stable rule ids (f.3). `Unknown` is never mapped to `Compatible`. A rename appears as a removal plus an addition, and is therefore Breaking.
@@ -63,7 +63,6 @@ Sprint docs must not reopen them.
 - OpenAPI and MCP documentation (#105, later phase).
 - Diffs of CLI models and error catalogs.
 - Rename hints, membership diffing and per-table engine comparison (cut 2026-12-23).
-- Template-pack styling for `errors/` and `schema/`.
 - Committing snapshots to atm-core itself (f.5 offers; atm-core decides).
 - crates.io publication of 0.5.0 (release step after phase end).
 

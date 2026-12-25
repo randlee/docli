@@ -1,7 +1,7 @@
 ---
 id: f.6
 title: Consumer proof and UX review
-status: ready-for-qa
+status: complete
 branch: feature/phase-f-f6-consumer-proof
 worktree: ../docli-worktrees/feature/phase-f-f6-consumer-proof
 target: integrate/phase-f
