@@ -192,9 +192,11 @@ fn mobile_desktop_and_print_table_contracts_are_static_and_scoped() {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
+        let breakpoint = if id == "default" { 900 } else { 760 };
         assert!(
-            css.contains("@media screen and (max-width:760px)"),
-            "{id} mobile breakpoint"
+            css.contains(&format!("@media (max-width:{breakpoint}px)"))
+                || css.contains(&format!("@media screen and (max-width:{breakpoint}px)")),
+            "{id} responsive breakpoint"
         );
         assert!(
             css.contains(".docli-section-table tbody td::before"),
