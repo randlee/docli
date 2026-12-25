@@ -28,7 +28,7 @@ Operator guide: [`.plan-hardening/README.md`](../../.plan-hardening/README.md).
 | C | — | [phase-c/README.md](phase-c/README.md) | Retired redirect. No Phase C release |
 | D | `integrate/phase-d` | [phase-d/README.md](phase-d/README.md) | Execution complete on integrate; phase-end QA → merge to **develop** |
 | E | `integrate/phase-e` | [phase-e/README.md](phase-e/README.md) | Complete (merged to `develop`; released 0.3.0) |
-| F | `integrate/phase-f` | [phase-f/README.md](phase-f/README.md) | Planning (`plan/phase-f`); target 0.5.0 |
+| F | `integrate/phase-f` | [phase-f/README.md](phase-f/README.md) | 0.5.0 prepared; phase-end QA in progress before merge to `develop` |
 
 ## Branch model (every phase)
 
@@ -125,4 +125,5 @@ Phase F authority is [phase-f/README.md](phase-f/README.md).
 | f.4 | [f4-history.md](phase-f/f4-history.md) | `feature/phase-f-f4-history` | `../docli-worktrees/feature/phase-f-f4-history` |
 | f.5 | [f5-atm-core-backfill.md](phase-f/f5-atm-core-backfill.md) | `feature/phase-f-f5-atm-core-backfill` | `../docli-worktrees/feature/phase-f-f5-atm-core-backfill` |
 | f.6 | [f6-consumer-proof.md](phase-f/f6-consumer-proof.md) | `feature/phase-f-f6-consumer-proof` | `../docli-worktrees/feature/phase-f-f6-consumer-proof` |
+| f.6b | [f6b-schema-ux.md](phase-f/f6b-schema-ux.md) | `feature/phase-f-f6b-schema-ux` | `../docli-worktrees/feature/phase-f-f6b-schema-ux` |
 | f.7 | [f7-phase-close.md](phase-f/f7-phase-close.md) | `feature/phase-f-f7-phase-close` | `../docli-worktrees/feature/phase-f-f7-phase-close` |

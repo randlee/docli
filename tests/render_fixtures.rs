@@ -4,6 +4,8 @@
 
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
+#[path = "common/strict_json.rs"]
+mod strict_json;
 
 use std::fs;
 use std::path::PathBuf;
@@ -130,6 +132,12 @@ fn strip_see_also_runtime(html: &str) -> String {
 fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
     let before = read_fixture("index.pre-e8.html");
     let after = read_fixture("index.html");
+    // This bug fix moves only the default two-pane breakpoint so a narrow
+    // desktop CLI route stacks its navigation before its wide argument table.
+    // The 761px browser route check covers that deliberate CSS change; keep
+    // this e.8 compatibility comparison focused on the e.8 output delta.
+    assert_eq!(after.matches("@media (max-width:900px)").count(), 1);
+    let after = after.replacen("@media (max-width:900px)", "@media (max-width:760px)", 1);
     let mut before_model = embedded_model(&before);
     let mut after_model = embedded_model(&after);
     remove_see_also_fields(&mut before_model);
@@ -148,7 +156,7 @@ fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
 
     let before = strip_json_payload(&before, "docli-data");
     let after = strip_json_payload(
-        &identifier_layout::without_identifier_layout(&after, true),
+        &identifier_layout::without_identifier_layout(&after, true, false),
         "docli-data",
     );
     assert_eq!(before, strip_see_also_runtime(&after));
@@ -189,19 +197,33 @@ fn contract_fixtures_match_renderer_bytes() {
     assert_inline_assets(&html);
     assert_markdown_sections(&model, &model.name, &markdown);
 
-    let data = serde_json::to_string(&model)
-        .expect("model json")
-        .replace("</", "<\\/");
-    let search = serde_json::to_string(&docli::search_index(&model))
-        .expect("search json")
-        .replace("</", "<\\/");
-    assert!(html.contains(&format!(
-        "<script id=\"docli-data\" type=\"application/json\">{data}</script>"
-    )));
-    assert!(html.contains(&format!(
-        "<script id=\"docli-search\" type=\"application/json\">{search}</script>"
-    )));
-
-    assert_eq!(html, read_fixture("index.html"));
+    let baseline = read_fixture("index.html");
+    for id in ["docli-data", "docli-search"] {
+        assert_eq!(
+            embedded_json(&html, id),
+            embedded_json(&baseline, id),
+            "{id} changed JSON values"
+        );
+    }
+    strict_json::assert_legacy_page(&html, &baseline);
     assert_eq!(markdown, read_fixture("manual.md"));
+}
+
+#[test]
+fn search_json_escapes_hostile_terms_without_changing_their_values() {
+    let hostile = "</script><!--&\u{2028}\u{2029}";
+    let model: CliModel = serde_json::from_value(serde_json::json!({
+        "name": "demo", "options": [{"name": hostile}]
+    }))
+    .unwrap();
+    let html = docli::render::html::render(&model);
+    let marker = "<script id=\"docli-search\" type=\"application/json\">";
+    let start = html.find(marker).expect("search script") + marker.len();
+    let end = start + html[start..].find("</script>").expect("search closing tag");
+    let payload = &html[start..end];
+    for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+        assert!(!payload.contains(raw), "search JSON contains {raw:?}");
+    }
+    let entries: Vec<docli::SearchEntry> = serde_json::from_str(payload).unwrap();
+    assert!(entries[0].terms.iter().any(|term| term == hostile));
 }

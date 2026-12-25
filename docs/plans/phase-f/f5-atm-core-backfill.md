@@ -1,7 +1,7 @@
 ---
 id: f.5
 title: atm-core historical schema snapshots (backfill)
-status: planned
+status: complete
 branch: feature/phase-f-f5-atm-core-backfill
 worktree: ../docli-worktrees/feature/phase-f-f5-atm-core-backfill
 target: integrate/phase-f

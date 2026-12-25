@@ -1,7 +1,7 @@
 ---
 id: f.2b
 title: Schema pages
-status: planned
+status: complete
 branch: feature/phase-f-f2b-schema-pages
 worktree: ../docli-worktrees/feature/phase-f-f2b-schema-pages
 target: integrate/phase-f

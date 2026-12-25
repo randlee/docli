@@ -8,8 +8,8 @@ use serde::Serialize;
 
 use crate::contract::{Envelope, ErrorBody};
 use crate::ops::{
-    generate, parse_template_selector, parse_theme_json, show, templates_list, templates_show,
-    templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
+    diff_schema_dirs, generate, parse_template_selector, parse_theme_json, show, templates_list,
+    templates_show, templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
     TemplatesListResponse, TemplatesShowResponse, TemplatesValidateResponse,
 };
 
@@ -79,6 +79,9 @@ pub enum Command {
         /// Reject unresolved internal links before writing output.
         #[arg(long)]
         strict_links: bool,
+        /// Schema snapshot inputs.
+        #[command(flatten)]
+        schema_input: Box<SchemaInputArgs>,
         /// Output path for the Markdown reference.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
@@ -97,6 +100,21 @@ pub enum Command {
         /// Markdown file to inspect.
         #[arg(long, value_name = "FILE")]
         markdown: Option<PathBuf>,
+    },
+    /// Compare committed schema snapshot directories.
+    Diff {
+        /// Diff kind supported by this version.
+        #[arg(long, required = true, value_parser = ["schema"])]
+        kind: String,
+        /// Older schema snapshot directory.
+        #[arg(long, value_name = "DIR")]
+        old: PathBuf,
+        /// Newer schema snapshot directory.
+        #[arg(long, value_name = "DIR")]
+        new: PathBuf,
+        /// Fail on incompatible or unknown changes.
+        #[arg(long, value_parser = ["breaking", "unknown"])]
+        fail_on: Option<String>,
     },
     /// Discover and validate HTML template packs.
     Templates {
@@ -117,6 +135,25 @@ pub struct ErrorCatalogArgs {
     /// Read catalog and overlay JSON files from a directory.
     #[arg(long = "error-catalog-dir", value_name = "DIR")]
     pub error_catalog_dir: Option<PathBuf>,
+}
+
+#[derive(clap::Args)]
+pub struct SchemaInputArgs {
+    /// Directory containing `<database>/<engine>.tbls.json` snapshots.
+    #[arg(long = "schema-dir", value_name = "DIR")]
+    pub schema_dir: Option<PathBuf>,
+    /// Explicit schema input: `<database>/<engine>=<FILE>` (repeatable).
+    #[arg(long = "schema", value_name = "DATABASE/ENGINE=FILE", action = clap::ArgAction::Append)]
+    pub schema: Vec<String>,
+    /// Optional membership TOML applied to every database.
+    #[arg(long = "schema-membership", value_name = "FILE")]
+    pub schema_membership: Option<PathBuf>,
+    /// Older schema snapshot directory, labelled and ordered oldest first (repeatable).
+    #[arg(long = "schema-history", value_name = "LABEL=DIR", action = clap::ArgAction::Append)]
+    pub schema_history: Vec<String>,
+    /// Label for the current --schema-dir snapshot.
+    #[arg(long = "schema-label", value_name = "LABEL")]
+    pub schema_label: Option<String>,
 }
 
 /// `templates` subcommand.
@@ -174,7 +211,15 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             cross_links,
             error_catalog,
             strict_links,
+            schema_input,
         } => {
+            let SchemaInputArgs {
+                schema_dir,
+                schema,
+                schema_membership,
+                schema_history,
+                schema_label,
+            } = *schema_input;
             let template = match template.as_deref() {
                 Some(selector) => match parse_template_selector(selector) {
                     Ok(template) => Some(template),
@@ -201,9 +246,55 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 .collect();
             if let Some(csproj) = dotnet_project {
                 inputs.push(InputSource::DotnetProject(csproj));
-            } else if inputs.is_empty() {
+            } else if inputs.is_empty()
+                && schema_dir.is_none()
+                && schema.is_empty()
+                && schema_history.is_empty()
+                && schema_label.is_none()
+            {
                 inputs.push(InputSource::Stdin);
             }
+            let schema_files = schema
+                .into_iter()
+                .map(|spec| {
+                    let Some((name, path)) = spec.split_once('=') else {
+                        return Err(format!(
+                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                        ));
+                    };
+                    let Some((database, engine)) = name.split_once('/') else {
+                        return Err(format!(
+                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                        ));
+                    };
+                    Ok((database.to_owned(), engine.to_owned(), PathBuf::from(path)))
+                })
+                .collect::<Result<Vec<_>, _>>();
+            let schema_files = match schema_files {
+                Ok(v) => v,
+                Err(message) => finish::<(), _>(
+                    cli.json,
+                    Envelope::failure(ErrorBody::usage(message)),
+                    |_| {},
+                ),
+            };
+            let schema_history = schema_history
+                .into_iter()
+                .map(|spec| {
+                    let (label, path) = spec.split_once('=').ok_or_else(|| {
+                        format!("invalid --schema-history {spec:?}; expected LABEL=DIR")
+                    })?;
+                    Ok((label.to_owned(), PathBuf::from(path)))
+                })
+                .collect::<Result<Vec<_>, String>>();
+            let schema_history = match schema_history {
+                Ok(v) => v,
+                Err(message) => finish::<(), _>(
+                    cli.json,
+                    Envelope::failure(ErrorBody::usage(message)),
+                    |_| {},
+                ),
+            };
             let request = GenerateRequest {
                 inputs,
                 html_dir: html,
@@ -222,10 +313,54 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 error_catalogs: error_catalog.error_catalogs,
                 error_overlays: error_catalog.error_overlays,
                 error_catalog_dir: error_catalog.error_catalog_dir,
+                schema_dir,
+                schema_files,
+                schema_membership,
+                schema_history,
+                schema_label,
                 strict_links,
             };
             let envelope = generate(request);
             if !cli.json {
+                if let Some(warnings) = envelope
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.warnings.as_ref())
+                {
+                    let mut groups = std::collections::BTreeMap::new();
+                    for warning in warnings {
+                        groups
+                            .entry(warning.code)
+                            .or_insert_with(Vec::new)
+                            .push(warning);
+                    }
+                    for (code, group) in groups {
+                        let locations = group
+                            .iter()
+                            .take(3)
+                            .map(|warning| {
+                                format!(
+                                    "{:?}{} {:?}",
+                                    warning.snapshot,
+                                    warning
+                                        .table
+                                        .as_ref()
+                                        .map(|t| format!(" / {t:?}"))
+                                        .unwrap_or_default(),
+                                    warning.field
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        eprintln!(
+                            "{}: {} occurrence(s); first locations: {}; {}",
+                            code.as_str(),
+                            group.len(),
+                            locations,
+                            code.fix()
+                        );
+                    }
+                }
                 let links = envelope
                     .data
                     .as_ref()
@@ -279,6 +414,15 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             });
             finish(cli.json, envelope, |data| print_artifacts(&data.artifacts));
         }
+        Command::Diff {
+            kind: _,
+            old,
+            new,
+            fail_on,
+        } => {
+            let envelope = diff_schema_dirs(&old, &new, fail_on.as_deref());
+            finish(cli.json, envelope, print_diff);
+        }
         Command::Templates { action } => match action {
             TemplatesAction::List => {
                 finish(cli.json, templates_list(), print_templates_list);
@@ -325,6 +469,40 @@ fn print_templates_list(data: &TemplatesListResponse) {
             "{} {} {} {}",
             template.id, template.name, template.version, template.path
         );
+    }
+}
+
+fn print_diff(data: &crate::diff::report::DiffReport) {
+    println!(
+        "{} -> {}: {} breaking, {} unknown, {} compatible",
+        data.old, data.new, data.summary.breaking, data.summary.unknown, data.summary.compatible
+    );
+    for (heading, compatibility) in [
+        ("Breaking", crate::diff::report::Compatibility::Breaking),
+        ("Unknown", crate::diff::report::Compatibility::Unknown),
+        ("Compatible", crate::diff::report::Compatibility::Compatible),
+    ] {
+        let changes = data
+            .changes
+            .iter()
+            .filter(|c| c.compatibility() == compatibility)
+            .collect::<Vec<_>>();
+        if changes.is_empty() {
+            continue;
+        }
+        println!("\n{heading}:");
+        for change in changes {
+            println!(
+                "  {} {} [{}]{}",
+                format!("{:?}", change.op()).to_ascii_lowercase(),
+                change.path().join("/"),
+                change.rule_id(),
+                change
+                    .attribute()
+                    .map(|a| format!(" ({a})"))
+                    .unwrap_or_default()
+            );
+        }
     }
 }
 

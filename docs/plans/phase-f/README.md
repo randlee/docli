@@ -34,7 +34,7 @@ Sprint docs must not reopen them.
 ## Decisions taken in this plan (operator may overrule at review)
 
 - **Output layout:** a subtree next to the CLI page, like `errors/` in 0.4.0: `<html>/schema/index.html`, `<html>/schema/<database>/<table>.html`, `<html>/schema/changes/<label>.html`.
-- **Schema pages use the standalone reference styling** shared with `errors/`, not the template packs.
+- **Schema and error pages use the selected template pack styling** with a shared reference shell (f.6b).
 - **Schema-only runs:** with a schema input and neither `--input` nor `--dotnet-project`, docli writes no CLI page and does not read stdin. Runs without schema inputs, including error-catalog-only runs, keep 0.4.0 behaviour.
 - **Membership** follows sc-runtime as built: `shared = [table, ...]` lists tables that must exist in every engine of the database; extra tables are labelled engine-specific. Unknown keys are preserved.
 - **The diff rules are one closed data table** with stable rule ids (f.3). `Unknown` is never mapped to `Compatible`. A rename appears as a removal plus an addition, and is therefore Breaking.
@@ -49,7 +49,7 @@ Sprint docs must not reopen them.
 | JSON in `<script>` | `templates::embed_json`, strict (`<` `>` `&` U+2028 U+2029 as `\uXXXX`), returning `Result`, for every embedded JSON script | f.2a |
 | Reference page styling | `render/reference_style.rs`, used by `errors/` and `schema/` | f.2a |
 | Safe names (databases, engines, labels) | `SafeName` newtype (f.1), using `search::RESERVED_NAMES` (Windows device names; added by f.1, reused by f.2a's slug function) | f.1, f.2a |
-| Input errors | `InputError { file, key, detail }`, one mapping to `DOCLI.INPUT_INVALID`; the 0.4.0 `CatalogError` moves onto it | f.1 |
+| Input errors | `InputError { file, key, detail }`, one mapping to `DOCLI.INPUT_INVALID` with the compatible `cause` field retained; the 0.4.0 `CatalogError` moves onto it | f.1 |
 
 ## Pipeline after Phase F
 
@@ -63,7 +63,6 @@ Sprint docs must not reopen them.
 - OpenAPI and MCP documentation (#105, later phase).
 - Diffs of CLI models and error catalogs.
 - Rename hints, membership diffing and per-table engine comparison (cut 2026-12-23).
-- Template-pack styling for `errors/` and `schema/`.
 - Committing snapshots to atm-core itself (f.5 offers; atm-core decides).
 - crates.io publication of 0.5.0 (release step after phase end).
 
@@ -78,7 +77,8 @@ Sprint docs must not reopen them.
 | f.4 | [f4-history.md](f4-history.md) | Changes pages and badges | f.2b, f.3 |
 | f.5 | [f5-atm-core-backfill.md](f5-atm-core-backfill.md) | atm-core historical snapshots | plan merged (track B) |
 | f.6 | [f6-consumer-proof.md](f6-consumer-proof.md) | sc-runtime and atm-core renders, UX review | f.4, f.5 |
-| f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6 |
+| f.6b | [f6b-schema-ux.md](f6b-schema-ux.md) | Schema page UX redesign, site style parity, input-completeness warnings | f.6 |
+| f.7 | [f7-phase-close.md](f7-phase-close.md) | Phase-end QA and close | f.6b |
 
 **Tracks:** f.1, f.2a and f.5 start together. f.3 follows f.1; f.2b follows f.1 and f.2a; f.4 follows f.2b and f.3. f.1 only adds `RESERVED_NAMES` to `search.rs` and f.2a does the slug refactor there, so their overlap is one constant. B: f.5 from the start. f.5's snapshots become f.3/f.4 fixtures as soon as they land; until then those sprints use synthetic fixtures.
 

@@ -61,7 +61,8 @@ pub struct ArtifactReport {
 }
 
 /// Request for [`generate`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct GenerateRequest {
     /// Model JSON sources, in output order.
     pub inputs: Vec<InputSource>,
@@ -99,8 +100,28 @@ pub struct GenerateRequest {
     pub error_overlays: Vec<PathBuf>,
     /// Directory containing `*.errors.json` and `*.overlay.json` files.
     pub error_catalog_dir: Option<PathBuf>,
+    /// Schema snapshot directory, mutually exclusive with `schema_files`.
+    pub schema_dir: Option<PathBuf>,
+    /// Explicit database/engine/file schema snapshots.
+    pub schema_files: Vec<(String, String, PathBuf)>,
+    /// Membership TOML applied to each database.
+    pub schema_membership: Option<PathBuf>,
+    /// Older schema directories in chronological order, paired with labels.
+    pub schema_history: Vec<(String, PathBuf)>,
+    /// Label for the current schema directory when history is supplied.
+    pub schema_label: Option<String>,
     /// Fail before writing when an internal link cannot be resolved.
     pub strict_links: bool,
+}
+
+impl GenerateRequest {
+    /// Construct a request for the provided input sources using default options.
+    pub fn new(inputs: Vec<InputSource>) -> Self {
+        Self {
+            inputs,
+            ..Self::default()
+        }
+    }
 }
 
 /// One model page written by a multi-input generation.
@@ -116,8 +137,91 @@ pub struct PageOutput {
     pub sha256: String,
 }
 
+/// Stable categories for schema completeness warnings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[non_exhaustive]
+pub enum SchemaWarningCode {
+    /// A table comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.TABLE_COMMENT")]
+    TableComment,
+    /// A column comment is missing.
+    #[serde(rename = "DOCLI.SCHEMA.COLUMN_COMMENT")]
+    ColumnComment,
+    /// A constraint has no name.
+    #[serde(rename = "DOCLI.SCHEMA.UNNAMED_CONSTRAINT")]
+    UnnamedConstraint,
+    /// A definition is missing.
+    #[serde(rename = "DOCLI.SCHEMA.DEFINITION")]
+    Definition,
+    /// The input has no release history.
+    #[serde(rename = "DOCLI.SCHEMA.NO_HISTORY_LABELS")]
+    NoHistoryLabels,
+}
+
+impl SchemaWarningCode {
+    /// The stable wire code.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TableComment => "DOCLI.SCHEMA.TABLE_COMMENT",
+            Self::ColumnComment => "DOCLI.SCHEMA.COLUMN_COMMENT",
+            Self::UnnamedConstraint => "DOCLI.SCHEMA.UNNAMED_CONSTRAINT",
+            Self::Definition => "DOCLI.SCHEMA.DEFINITION",
+            Self::NoHistoryLabels => "DOCLI.SCHEMA.NO_HISTORY_LABELS",
+        }
+    }
+    /// Suggested correction for this category.
+    pub fn fix(self) -> &'static str {
+        match self {
+            Self::TableComment => "Add a table COMMENT and regenerate the snapshot.",
+            Self::ColumnComment => "Add a column COMMENT and regenerate the snapshot.",
+            Self::UnnamedConstraint => {
+                "Name the constraint in the source schema and regenerate the snapshot."
+            }
+            Self::Definition => "Include the missing definition in the snapshot.",
+            Self::NoHistoryLabels => {
+                "Pass --schema-history and --schema-label to identify releases."
+            }
+        }
+    }
+}
+
+/// Actionable warning about missing information in a committed schema snapshot.
+#[derive(Debug, Clone, Serialize)]
+#[non_exhaustive]
+pub struct SchemaWarning {
+    /// Stable machine-readable warning code.
+    pub code: SchemaWarningCode,
+    /// Logical snapshot name, optionally prefixed with its history label.
+    pub snapshot: String,
+    /// Table to inspect, when applicable.
+    pub table: Option<String>,
+    /// Missing field or item.
+    pub field: String,
+    /// Suggested correction to the source data.
+    pub fix: &'static str,
+}
+
+impl SchemaWarning {
+    /// Construct an actionable warning with the correction for its code.
+    pub fn new(
+        code: SchemaWarningCode,
+        snapshot: String,
+        table: Option<String>,
+        field: String,
+    ) -> Self {
+        Self {
+            code,
+            snapshot,
+            table,
+            field,
+            fix: code.fix(),
+        }
+    }
+}
+
 /// Successful `generate` response.
 #[derive(Debug, Clone, Serialize)]
+#[non_exhaustive]
 pub struct GenerateResponse {
     /// Always `"generate"`.
     pub operation: &'static str,
@@ -131,6 +235,15 @@ pub struct GenerateResponse {
     pub preview_dir: Option<PathBuf>,
     /// Artifacts that were written.
     pub outputs: Vec<ArtifactReport>,
+    /// Non-snapshot files encountered while walking a schema input directory.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
+    /// Database, logical table and engine counts when schema inputs are present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<serde_json::Value>,
+    /// Missing schema information; present for schema generation even when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<SchemaWarning>>,
     /// Named pages for multi-input generation; omitted for a single input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
@@ -253,11 +366,9 @@ fn windows_device_name(name: &str) -> bool {
         .next()
         .unwrap_or("")
         .trim_end_matches([' ', '.']);
-    let upper = stem.to_ascii_uppercase();
-    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+    crate::search::RESERVED_NAMES
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(stem))
 }
 
 fn validate_index_name(name: &str) -> Result<(), ErrorBody> {
@@ -441,7 +552,312 @@ fn source_label(source: &InputSource) -> String {
     }
 }
 
+fn load_schema_inputs(
+    req: &GenerateRequest,
+) -> Result<(crate::schema_snapshot::SchemaSet, Vec<String>), ErrorBody> {
+    use crate::schema_snapshot::{
+        check_set, parse_snapshot, DatabaseSchema, Membership, SafeName, SchemaSet,
+    };
+    use std::{collections::BTreeMap, fs};
+    let mut inputs = Vec::<(String, String, PathBuf)>::new();
+    let mut ignored = Vec::new();
+    if let Some(root) = &req.schema_dir {
+        let entries = fs::read_dir(root).map_err(|e| {
+            ErrorBody::committed_input_invalid(&root.display().to_string(), "", &e.to_string())
+        })?;
+        let mut databases = entries
+            .map(|e| {
+                e.map(|e| e.path()).map_err(|e| {
+                    ErrorBody::committed_input_invalid(
+                        &root.display().to_string(),
+                        "",
+                        &e.to_string(),
+                    )
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        databases.sort();
+        for dbpath in databases {
+            if !dbpath.is_dir() {
+                ignored.push(
+                    dbpath
+                        .strip_prefix(root)
+                        .unwrap_or(&dbpath)
+                        .display()
+                        .to_string(),
+                );
+                continue;
+            }
+            let database = dbpath
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            let entries = fs::read_dir(&dbpath).map_err(|e| {
+                ErrorBody::committed_input_invalid(
+                    &dbpath.display().to_string(),
+                    "",
+                    &e.to_string(),
+                )
+            })?;
+            let mut files = entries
+                .map(|e| {
+                    e.map(|e| e.path()).map_err(|e| {
+                        ErrorBody::committed_input_invalid(
+                            &dbpath.display().to_string(),
+                            "",
+                            &e.to_string(),
+                        )
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            files.sort();
+            for path in files {
+                if path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(".tbls.json"))
+                {
+                    let engine = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or_default()
+                        .trim_end_matches(".tbls.json")
+                        .to_owned();
+                    inputs.push((database.clone(), engine, path));
+                } else {
+                    ignored.push(
+                        path.strip_prefix(root)
+                            .unwrap_or(&path)
+                            .display()
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    } else {
+        inputs = req.schema_files.clone();
+    }
+    if inputs.is_empty() {
+        let file = req
+            .schema_dir
+            .as_ref()
+            .map_or_else(|| "--schema".to_owned(), |p| p.display().to_string());
+        return Err(ErrorBody::committed_input_invalid(
+            &file,
+            "",
+            "no tbls JSON snapshots found",
+        ));
+    }
+    let mut grouped = BTreeMap::<SafeName, Vec<crate::schema_snapshot::EngineSnapshot>>::new();
+    let schema: serde_json::Value = serde_json::from_str(include_str!(
+        "../spec/tbls.schema.json_schema.json"
+    ))
+    .map_err(|e| {
+        ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
+    })?;
+    let validator = jsonschema::validator_for(&schema).map_err(|e| {
+        ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
+    })?;
+    let db_reserved = crate::search::schema_reserved_names();
+    for (database, engine, path) in inputs {
+        let file = schema_input_file(req.schema_dir.as_deref(), &path);
+        let flag_input = req.schema_dir.is_none();
+        let db = SafeName::parse(&database, &db_reserved).map_err(|e| {
+            if flag_input {
+                ErrorBody::usage(format!("invalid --schema database name: {e}"))
+            } else {
+                ErrorBody::committed_input_invalid(&file, "", &e)
+            }
+        })?;
+        let eng = SafeName::parse(&engine, crate::search::RESERVED_NAMES).map_err(|e| {
+            if flag_input {
+                ErrorBody::usage(format!("invalid --schema engine name: {e}"))
+            } else {
+                ErrorBody::committed_input_invalid(&file, "", &e)
+            }
+        })?;
+        let text = fs::read_to_string(&path)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
+        if let Err(e) = validator.validate(&value) {
+            return Err(ErrorBody::committed_input_invalid(
+                &file,
+                &e.instance_path().to_string(),
+                &e.to_string(),
+            ));
+        }
+        let snap = parse_snapshot(&text, &db, &eng)
+            .map_err(|e| ErrorBody::committed_input_invalid(&file, &e.key, &e.detail))?;
+        grouped.entry(db).or_default().push(snap);
+    }
+    let membership = if let Some(path) = &req.schema_membership {
+        let text = fs::read_to_string(path).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let value: toml::Value = toml::from_str(&text).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        if !value.is_table() {
+            return Err(ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "",
+                "membership must be a TOML table",
+            ));
+        }
+        let json = serde_json::to_value(value).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let membership: Membership = serde_json::from_value(json).map_err(|e| {
+            ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "/shared",
+                &e.to_string(),
+            )
+        })?;
+        Some(membership)
+    } else {
+        None
+    };
+    let mut databases = grouped
+        .into_iter()
+        .map(|(name, engines)| {
+            let mut engines = engines;
+            engines.sort_by(|a, b| a.engine.cmp(&b.engine));
+            DatabaseSchema {
+                name,
+                engines,
+                membership: membership.clone(),
+            }
+        })
+        .collect::<Vec<_>>();
+    databases.sort_by(|a, b| a.name.cmp(&b.name));
+    let set = SchemaSet { databases };
+    check_set(&set).map_err(|e| ErrorBody::committed_input_invalid(&e.file, &e.key, &e.detail))?;
+    ignored.sort();
+    Ok((set, ignored))
+}
+
+/// Load two committed schema directories and compare them without exposing filesystem paths.
+pub fn diff_schema_dirs(
+    old_dir: &Path,
+    new_dir: &Path,
+    fail_on: Option<&str>,
+) -> Envelope<crate::diff::report::DiffReport> {
+    let gate = match fail_on {
+        None => None,
+        Some("breaking") => Some(false),
+        Some("unknown") => Some(true),
+        Some(value) => {
+            return Envelope::failure(ErrorBody::usage(format!(
+                "unknown --fail-on value {value:?}"
+            )))
+        }
+    };
+    let load = |dir: &Path| {
+        let mut request = GenerateRequest::new(Vec::new());
+        request.schema_dir = Some(dir.to_path_buf());
+        load_schema_inputs(&request).map(|(set, _)| set)
+    };
+    let old = match load(old_dir) {
+        Ok(set) => set,
+        Err(error) => return Envelope::failure(error),
+    };
+    let new = match load(new_dir) {
+        Ok(set) => set,
+        Err(error) => return Envelope::failure(error),
+    };
+    // The loader validates its inputs; the public diff API independently validates
+    // callers that construct SchemaSet values directly.
+    let report = match crate::diff::diff_schema(&old, &new, "old", "new") {
+        Ok(report) => report,
+        Err(e) => {
+            return Envelope::failure(ErrorBody::committed_input_invalid(
+                &e.file, &e.key, &e.detail,
+            ))
+        }
+    };
+    let failed = match gate {
+        None => false,
+        Some(false) => report.summary.breaking > 0,
+        Some(true) => report.summary.breaking + report.summary.unknown > 0,
+    };
+    if failed {
+        Envelope::failure(ErrorBody::diff_gate_failed(&report))
+    } else {
+        Envelope::success(report)
+    }
+}
+
+fn schema_input_file(root: Option<&Path>, path: &Path) -> String {
+    let path = root
+        .and_then(|root| path.strip_prefix(root).ok())
+        .unwrap_or(path);
+    path.display().to_string().replace('\\', "/")
+}
+
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+    if req.schema_history.is_empty() != req.schema_label.is_none() {
+        return Err(ErrorBody::usage(
+            "--schema-history and --schema-label must be supplied together",
+        ));
+    }
+    if !req.schema_history.is_empty() {
+        if req.schema_dir.is_none() || !req.schema_files.is_empty() {
+            return Err(ErrorBody::usage(
+                "--schema-history requires --schema-dir as the newest state",
+            ));
+        }
+        let mut names = std::collections::BTreeSet::new();
+        let mut slugs = std::collections::BTreeSet::new();
+        let reserved = crate::search::schema_reserved_names();
+        for label in req
+            .schema_history
+            .iter()
+            .map(|(label, _)| label)
+            .chain(req.schema_label.iter())
+        {
+            crate::schema_snapshot::SafeName::parse(label, &reserved).map_err(|e| {
+                ErrorBody::usage(format!("invalid schema history label {label:?}: {e}"))
+            })?;
+            if !names.insert(label.to_ascii_lowercase())
+                || !slugs.insert(crate::search::slug(label))
+            {
+                return Err(ErrorBody::usage(format!(
+                    "duplicate or colliding schema history label {label:?}"
+                )));
+            }
+        }
+        if req
+            .schema_history
+            .iter()
+            .any(|(_, path)| path.as_os_str().is_empty())
+        {
+            return Err(ErrorBody::usage(
+                "--schema-history requires a non-empty directory",
+            ));
+        }
+    }
+    if req.schema_dir.is_some() && !req.schema_files.is_empty() {
+        return Err(ErrorBody::usage(
+            "Pass either --schema-dir or --schema, not both",
+        ));
+    }
+    if req.schema_membership.is_some() && req.schema_dir.is_none() && req.schema_files.is_empty() {
+        return Err(ErrorBody::usage(
+            "--schema-membership requires --schema-dir or --schema",
+        ));
+    }
+    if req
+        .schema_files
+        .iter()
+        .any(|(db, engine, path)| db.is_empty() || engine.is_empty() || path.as_os_str().is_empty())
+    {
+        return Err(ErrorBody::usage(
+            "--schema expects <database>/<engine>=<FILE> with non-empty names and file",
+        ));
+    }
     if req.html_file.is_some() && (req.html_dir.is_some() || req.preview || req.inputs.len() > 1) {
         return Err(usage_problem(
             "--html-file requires one input and cannot be combined with --html or --preview".into(),
@@ -462,7 +878,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Pass either --preview or --html DIR, not both",
         ));
     }
-    if req.inputs.is_empty() {
+    let has_schema_input = req.schema_dir.is_some() || !req.schema_files.is_empty();
+    if req.inputs.is_empty() && !has_schema_input {
         return Err(usage_problem(
             "At least one input source is required".into(),
             "Provide an input source",
@@ -473,7 +890,137 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         &req.error_overlays,
         req.error_catalog_dir.as_deref(),
     )
-    .map_err(|error| ErrorBody::input_invalid("error catalog", Some(&error.to_string())))?;
+    .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
+    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
+        Some(render_reference_style(&req)?)
+    } else {
+        None
+    };
+    let (mut schema_pages, schema_counts, ignored, schema_warnings) = if has_schema_input {
+        let (schemas, ignored) = load_schema_inputs(&req)?;
+        let mut warnings = schema_input_warnings(&schemas, req.schema_label.as_deref());
+        if req.schema_history.is_empty() {
+            warnings.push(SchemaWarning {
+                code: SchemaWarningCode::NoHistoryLabels,
+                snapshot: "current".into(),
+                table: None,
+                field: "history".into(),
+                fix: SchemaWarningCode::NoHistoryLabels.fix(),
+            });
+        }
+        let mut versions = Vec::new();
+        for (label, dir) in &req.schema_history {
+            let mut historic = req.clone();
+            historic.schema_dir = Some(dir.clone());
+            historic.schema_files.clear();
+            historic.schema_membership = None;
+            historic.schema_history.clear();
+            historic.schema_label = None;
+            let (set, _) = load_schema_inputs(&historic)?;
+            warnings.extend(schema_input_warnings(&set, Some(label)));
+            versions.push((label.clone(), set));
+        }
+        let mut history = Vec::new();
+        if let Some(label) = &req.schema_label {
+            versions.push((label.clone(), schemas.clone()));
+            for pair in versions.windows(2) {
+                history.push(render::schema::HistoryEntry {
+                    label: pair[1].0.clone(),
+                    report: crate::diff::diff_schema(
+                        &pair[0].1, &pair[1].1, &pair[0].0, &pair[1].0,
+                    )
+                    .map_err(|e| ErrorBody::committed_input_invalid(&e.file, &e.key, &e.detail))?,
+                });
+            }
+        }
+        let (pages, counts) = render::schema::render_pages_with_history_style(
+            &schemas,
+            &versions,
+            &history,
+            reference_style.as_deref().expect("schema style"),
+            if req.inputs.is_empty() || req.no_index {
+                None
+            } else {
+                Some(
+                    req.html_file
+                        .as_deref()
+                        .and_then(Path::file_name)
+                        .and_then(|v| v.to_str())
+                        .or(req.index_name.as_deref())
+                        .unwrap_or("index.html"),
+                )
+            },
+        )
+        .map_err(|error| match error {
+            render::schema::SchemaRenderError::Collision {
+                database,
+                other,
+                slug,
+                file,
+            } => ErrorBody::committed_input_invalid(
+                &file,
+                "",
+                &format!("databases {other:?} and {database:?} both map to directory {slug:?}"),
+            ),
+            render::schema::SchemaRenderError::Shell(error) => error,
+            render::schema::SchemaRenderError::Json(error) => {
+                ErrorBody::internal(error.to_string())
+            }
+        })?;
+        let counts =
+            serde_json::to_value(counts).map_err(|error| ErrorBody::internal(error.to_string()))?;
+        (pages, Some(counts), ignored, Some(warnings))
+    } else {
+        (Vec::new(), None, Vec::new(), None)
+    };
+    if req.inputs.is_empty() {
+        let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
+            (
+                path.parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."))
+                    .to_path_buf(),
+                None,
+            )
+        } else if req.preview {
+            let dir = preview_output_dir();
+            (dir.clone(), Some(dir))
+        } else {
+            (
+                req.html_dir
+                    .clone()
+                    .unwrap_or_else(|| PathBuf::from("site/cli")),
+                None,
+            )
+        };
+        let mut outputs = Vec::new();
+        let error_pages = render::error_catalog::render_pages_with_style(
+            &loaded_catalog,
+            reference_style.as_deref().unwrap_or(""),
+            "../schema/index.html",
+            true,
+            req.template
+                .as_ref()
+                .is_some_and(|t| *t != TemplateRef::bundled_default()),
+        )?;
+        add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty())?;
+        write_error_pages(&html_dir, error_pages, &mut outputs)?;
+        write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
+        return Ok(GenerateResponse {
+            operation: "generate",
+            input: "schema snapshots".into(),
+            model_name: String::new(),
+            html_dir,
+            preview_dir,
+            outputs,
+            ignored,
+            schema: schema_counts,
+            warnings: schema_warnings,
+            pages: None,
+            index: None,
+            unresolved_links: Vec::new(),
+        });
+    }
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),
@@ -697,11 +1244,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 })
                 .collect(),
         });
-        rendered.push(render_generate_html(
+        let html = render_generate_html(
             model,
             req.template.as_ref(),
             req.theme.as_ref(),
             &page_context,
+        )?;
+        rendered.push(add_reference_links(
+            html,
+            has_schema_input,
+            !error_catalog.is_empty(),
         )?);
     }
     let index_html = if multi && !req.no_index {
@@ -751,6 +1303,9 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     } else {
         None
     };
+    let index_html = index_html
+        .map(|html| add_reference_links(html, has_schema_input, !error_catalog.is_empty()))
+        .transpose()?;
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
     for ((_, model, slug), html) in models.iter().zip(&rendered) {
@@ -765,7 +1320,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             let written = if outputs.is_empty() {
                 None
             } else {
-                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
+                Some(serialize_artifacts(&outputs)?)
             };
             return Err(ErrorBody::io(error, &path, written));
         }
@@ -780,24 +1335,43 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         outputs.push(report);
     }
-    let error_pages = render::error_catalog::render_pages(&error_catalog);
-    for page in error_pages {
-        let path = html_dir.join("errors").join(&page.filename);
-        if let Err(error) = write_file(&path, page.html.as_bytes()) {
-            let written = if outputs.is_empty() {
-                None
-            } else {
-                Some(serde_json::to_value(&outputs).expect("artifacts serialize"))
-            };
-            return Err(ErrorBody::io(error, &path, written));
-        }
-        outputs.push(artifact(page.kind, path, page.html.as_bytes()));
-    }
+    let error_style = if error_catalog.is_empty() {
+        String::new()
+    } else if let Some(style) = &reference_style {
+        style.clone()
+    } else {
+        render_reference_style(&req)?
+    };
+    let root_file = req
+        .html_file
+        .as_deref()
+        .and_then(Path::file_name)
+        .and_then(|v| v.to_str())
+        .unwrap_or(index_name);
+    let error_crumb = if req.no_index && has_schema_input {
+        "../schema/index.html".to_owned()
+    } else if req.no_index {
+        format!("../{}.html", models[0].2)
+    } else {
+        format!("../{}", crate::templates::page::escape_html(root_file))
+    };
+    let error_pages = render::error_catalog::render_pages_with_style(
+        &error_catalog,
+        &error_style,
+        &error_crumb,
+        has_schema_input,
+        req.template
+            .as_ref()
+            .is_some_and(|t| *t != TemplateRef::bundled_default()),
+    )?;
+    add_error_navigation(&mut schema_pages, !error_catalog.is_empty())?;
+    write_error_pages(&html_dir, error_pages, &mut outputs)?;
+    write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
     let mut index_page = None;
     if let Some(html) = index_html {
         let path = html_dir.join(index_name);
         if let Err(error) = write_file(&path, html.as_bytes()) {
-            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            let written = serialize_artifacts(&outputs)?;
             return Err(ErrorBody::io(error, &path, Some(written)));
         }
         let report = artifact("index", path, html.as_bytes());
@@ -815,7 +1389,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     if let Some(markdown_path) = req.markdown {
         let markdown = render::markdown::render(&models[0].1);
         if let Err(error) = write_file(&markdown_path, markdown.as_bytes()) {
-            let written = serde_json::to_value(&outputs).expect("artifacts serialize");
+            let written = serialize_artifacts(&outputs)?;
             return Err(ErrorBody::io(error, &markdown_path, Some(written)));
         }
         outputs.push(artifact("markdown", markdown_path, markdown.as_bytes()));
@@ -827,10 +1401,224 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         html_dir,
         preview_dir,
         outputs,
+        ignored,
+        schema: schema_counts,
+        warnings: schema_warnings,
         pages: multi.then_some(pages),
         index: multi.then_some(index_page),
         unresolved_links,
     })
+}
+
+fn add_reference_links(mut html: String, schema: bool, errors: bool) -> Result<String, ErrorBody> {
+    if !schema && !errors {
+        return Ok(html);
+    }
+    let mut nav = String::from("<nav aria-label=\"References\">");
+    if schema {
+        nav.push_str("<a href=\"schema/index.html\">Schemas</a> ");
+    }
+    if errors {
+        nav.push_str("<a href=\"errors/index.html\">Errors</a>");
+    }
+    nav.push_str("</nav>");
+    let position = html
+        .find("</header>")
+        .ok_or_else(|| ErrorBody::internal("CLI header slot missing"))?;
+    html.insert_str(position, &nav);
+    Ok(html)
+}
+fn add_error_navigation(
+    pages: &mut [render::schema::SchemaPage],
+    has_errors: bool,
+) -> Result<(), ErrorBody> {
+    if !has_errors {
+        return Ok(());
+    }
+    for page in pages {
+        {
+            let position = page
+                .html
+                .find(crate::render::reference_style::NAV_END)
+                .ok_or_else(|| ErrorBody::internal("schema navigation slot missing"))?;
+            let prefix = "../".repeat(page.path.components().count().saturating_sub(1));
+            page.html.insert_str(
+                position,
+                &format!(
+                    "<h2>Errors</h2><a href=\"{prefix}../errors/index.html\">Error catalog</a>"
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn schema_input_warnings(
+    set: &crate::schema_snapshot::SchemaSet,
+    label: Option<&str>,
+) -> Vec<SchemaWarning> {
+    let mut out = Vec::new();
+    for db in &set.databases {
+        for engine in &db.engines {
+            let source = label
+                .map(|v| format!("{v}/{}", engine.source))
+                .unwrap_or_else(|| engine.source.clone());
+            for table in &engine.tbls.tables {
+                let mut warn = |code: SchemaWarningCode, field: String| {
+                    out.push(SchemaWarning {
+                        code,
+                        snapshot: source.clone(),
+                        table: Some(table.name.clone()),
+                        field,
+                        fix: code.fix(),
+                    })
+                };
+                if table.comment.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    warn(SchemaWarningCode::TableComment, "comment".into());
+                }
+                if table.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                    warn(SchemaWarningCode::Definition, "table.def".into());
+                }
+                for column in &table.columns {
+                    if column
+                        .comment
+                        .as_deref()
+                        .is_none_or(|s| s.trim().is_empty())
+                    {
+                        warn(
+                            SchemaWarningCode::ColumnComment,
+                            format!("columns.{}.comment", column.name),
+                        );
+                    }
+                }
+                for (number, constraint) in table.constraints.iter().enumerate() {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && constraint.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
+                    if constraint.name.trim().is_empty() || constraint.name == "-" {
+                        warn(
+                            SchemaWarningCode::UnnamedConstraint,
+                            format!("constraints[{number}].name"),
+                        );
+                    }
+                    if constraint
+                        .def
+                        .as_deref()
+                        .is_none_or(|s| s.trim().is_empty())
+                    {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("constraints[{number}].def"),
+                        );
+                    }
+                }
+                for index in &table.indexes {
+                    if engine.engine.as_str().eq_ignore_ascii_case("sqlite")
+                        && index.name.starts_with("sqlite_autoindex")
+                    {
+                        continue;
+                    }
+                    if index.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("indexes.{}.def", index.name),
+                        );
+                    }
+                }
+                for trigger in &table.triggers {
+                    if trigger.def.as_deref().is_none_or(|s| s.trim().is_empty()) {
+                        warn(
+                            SchemaWarningCode::Definition,
+                            format!("triggers.{}.def", trigger.name),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn render_reference_style(req: &GenerateRequest) -> Result<String, ErrorBody> {
+    let selector = req
+        .template
+        .clone()
+        .unwrap_or_else(TemplateRef::bundled_default);
+    let pack = resolve_pack(&selector).map_err(pack_failure)?;
+    let empty = ThemeMap::new();
+    let theme = req.theme.as_ref().unwrap_or(&empty);
+    let selected = crate::templates::render_style(&pack, theme).map_err(map_render_failure)?;
+    if selector == TemplateRef::bundled_default() {
+        return Ok(selected);
+    }
+    let base_pack = resolve_pack(&TemplateRef::bundled_default()).map_err(pack_failure)?;
+    let base = crate::templates::render_style(&base_pack, theme).map_err(map_render_failure)?;
+    let base_shell = reference_base_shell(&base)?;
+    let border_alias = if !pack.manifest.theme_schema.contains_key("border")
+        && pack.manifest.theme_schema.contains_key("sidebar_border")
+    {
+        ":root{--border:var(--sidebar-border)}"
+    } else {
+        ""
+    };
+    let boundary = crate::render::reference_style::SELECTED_PACK_BOUNDARY;
+    Ok(format!(
+        "{base_shell}\n{boundary}\n{border_alias}{selected}"
+    ))
+}
+
+fn reference_base_shell(base: &str) -> Result<&str, ErrorBody> {
+    base.split_once(crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY)
+        .map(|(head, _)| head)
+        .ok_or_else(|| ErrorBody::internal("default reference stylesheet boundary missing"))
+}
+
+fn serialize_artifacts(outputs: &[ArtifactReport]) -> Result<serde_json::Value, ErrorBody> {
+    serde_json::to_value(outputs).map_err(|error| {
+        ErrorBody::internal(format!("failed to serialize written artifacts: {error}"))
+    })
+}
+
+fn write_error_pages(
+    html_dir: &Path,
+    pages: Vec<render::error_catalog::ErrorPage>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<(), ErrorBody> {
+    for page in pages {
+        let path = html_dir.join("errors").join(&page.filename);
+        if let Err(error) = write_file(&path, page.html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serialize_artifacts(outputs)?)
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        outputs.push(artifact(page.kind.as_str(), path, page.html.as_bytes()));
+    }
+    Ok(())
+}
+
+fn write_schema_pages(
+    html_dir: &Path,
+    pages: Vec<render::schema::SchemaPage>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<(), ErrorBody> {
+    for page in pages {
+        let path = html_dir.join("schema").join(&page.path);
+        if let Err(error) = write_file(&path, page.html.as_bytes()) {
+            let written = if outputs.is_empty() {
+                None
+            } else {
+                Some(serialize_artifacts(outputs)?)
+            };
+            return Err(ErrorBody::io(error, &path, written));
+        }
+        outputs.push(artifact(page.kind.as_str(), path, page.html.as_bytes()));
+    }
+    Ok(())
 }
 
 /// Flag name for `docli generate --dotnet-project`.
@@ -1962,10 +2750,121 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_artifact_serialization_returns_typed_error() {
+        use std::os::unix::ffi::OsStringExt;
+        let report = super::ArtifactReport {
+            kind: "html",
+            path: std::path::PathBuf::from(std::ffi::OsString::from_vec(vec![0xff])),
+            bytes: 1,
+            sha256: "hash".into(),
+        };
+        let err = super::serialize_artifacts(&[report]).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert!(err.details["cause"]
+            .as_str()
+            .unwrap()
+            .contains("failed to serialize written artifacts"));
+    }
+
+    #[test]
+    fn missing_default_reference_stylesheet_boundary_is_typed_error() {
+        let err = super::reference_base_shell("no media rule").unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(
+            err.details["cause"],
+            "default reference stylesheet boundary missing"
+        );
+        let css = format!(
+            "base{}tail",
+            crate::render::reference_style::DEFAULT_MOBILE_BOUNDARY
+        );
+        assert_eq!(super::reference_base_shell(&css).unwrap(), "base");
+    }
+    #[test]
+    fn warning_codes_match_serialized_wire_names() {
+        use super::SchemaWarningCode::*;
+        for code in [
+            TableComment,
+            ColumnComment,
+            UnnamedConstraint,
+            Definition,
+            NoHistoryLabels,
+        ] {
+            assert_eq!(serde_json::to_value(code).unwrap(), code.as_str());
+            assert!(!code.fix().is_empty());
+        }
+    }
+
+    #[test]
+    fn missing_schema_navigation_slot_is_a_hard_error() {
+        let mut pages = vec![crate::render::schema::SchemaPage {
+            path: "index.html".into(),
+            html: "<main></main>".into(),
+            kind: crate::render::schema::SchemaPageKind::Index,
+        }];
+        let err = super::add_error_navigation(&mut pages, true).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "schema navigation slot missing");
+    }
+    #[test]
+    fn missing_cli_header_slot_is_a_hard_error() {
+        let err = super::add_reference_links("<main></main>".into(), true, false).unwrap_err();
+        assert_eq!(err.code, crate::contract::ErrorCode::Internal);
+        assert_eq!(err.details["cause"], "CLI header slot missing");
+    }
+
     use super::*;
     use crate::contract::ErrorCode;
     use crate::schema::CliModel;
     use crate::templates::EMBEDDED_PACK_RECOVERY;
+
+    #[test]
+    fn schema_set_serialization_is_independent_of_absolute_input_root() {
+        fn request(root: PathBuf) -> GenerateRequest {
+            GenerateRequest {
+                inputs: vec![],
+                html_dir: None,
+                html_file: None,
+                up_href: None,
+                up_label: None,
+                no_up_link: false,
+                preview: true,
+                template: None,
+                theme: None,
+                markdown: None,
+                index_name: None,
+                index_title: None,
+                no_index: false,
+                cross_links: false,
+                error_catalogs: vec![],
+                error_overlays: vec![],
+                error_catalog_dir: None,
+                schema_dir: Some(root),
+                schema_files: vec![],
+                schema_membership: None,
+                schema_history: Vec::new(),
+                schema_label: None,
+                strict_links: false,
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/schema/synthetic/sqlite.tbls.json");
+        let roots = [temp.path().join("first"), temp.path().join("second")];
+        for root in &roots {
+            std::fs::create_dir_all(root.join("synthetic")).unwrap();
+            std::fs::copy(&source, root.join("synthetic/sqlite.tbls.json")).unwrap();
+        }
+        let (first, _) = load_schema_inputs(&request(roots[0].clone())).unwrap();
+        let (second, _) = load_schema_inputs(&request(roots[1].clone())).unwrap();
+        let first_json = serde_json::to_string(&first).unwrap();
+        let second_json = serde_json::to_string(&second).unwrap();
+        assert_eq!(first_json, second_json);
+        assert!(!first_json.contains(roots[0].to_str().unwrap()));
+        assert!(!first_json.contains(roots[1].to_str().unwrap()));
+    }
 
     #[test]
     fn output_identity_distinguishes_existing_parents_and_missing_depths() {

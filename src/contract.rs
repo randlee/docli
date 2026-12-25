@@ -79,6 +79,7 @@ impl<T> Envelope<T> {
 /// Stable error category used by automation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorKind {
     /// Caller supplied an invalid command, flag, or model.
     Validation,
@@ -94,6 +95,7 @@ macro_rules! declare_error_codes {
     ($( $variant:ident, $wire:literal, $meaning:literal, $kind:ident, $exit:ident; )+) => {
         /// Stable machine-readable error code.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[non_exhaustive]
         pub enum ErrorCode { $(#[serde(rename = $wire)] $variant,)+ }
 
         impl ErrorCode {
@@ -116,11 +118,8 @@ macro_rules! declare_error_codes {
             }
 
             /// Process exit code for this error code.
-            pub fn exit_code(self) -> i32 {
-                let declared = match self { $(Self::$variant => $exit,)+ };
-                EXIT_CODES.iter()
-                    .find_map(|(code, _)| (*code == declared).then_some(*code))
-                    .expect("every error code must use a declared process exit code")
+            pub const fn exit_code(self) -> i32 {
+                match self { $(Self::$variant => $exit,)+ }
             }
         }
     };
@@ -128,12 +127,13 @@ macro_rules! declare_error_codes {
 
 declare_error_codes! {
     Usage, "DOCLI.USAGE", "unknown command or invalid flags", Validation, EXIT_VALIDATION;
-    InputInvalid, "DOCLI.INPUT_INVALID", "model JSON is missing, empty, or invalid", Validation, EXIT_VALIDATION;
+    InputInvalid, "DOCLI.INPUT_INVALID", "model JSON or committed catalog, overlay, or schema input is missing, empty, or invalid", Validation, EXIT_VALIDATION;
     InputNotFound, "DOCLI.INPUT_NOT_FOUND", "the --input path does not exist", NotFound, EXIT_NOT_FOUND;
     OutputNotFound, "DOCLI.OUTPUT_NOT_FOUND", "a requested output artifact does not exist", NotFound, EXIT_NOT_FOUND;
     Io, "DOCLI.IO", "reading or writing a file or external dependency failed", Dependency, EXIT_DEPENDENCY;
     TemplateInvalid, "DOCLI.TEMPLATE_INVALID", "a template pack manifest or template is invalid", Validation, EXIT_VALIDATION;
     TemplateNotFound, "DOCLI.TEMPLATE_NOT_FOUND", "the requested template pack is not installed", NotFound, EXIT_NOT_FOUND;
+    DiffGateFailed, "DOCLI.DIFF_GATE_FAILED", "schema diff failed the requested compatibility gate", Validation, EXIT_VALIDATION;
     Internal, "DOCLI.INTERNAL", "an unexpected internal failure occurred", Internal, EXIT_INTERNAL;
 }
 
@@ -203,6 +203,8 @@ pub struct ErrorBody {
     pub docs: Option<String>,
 }
 
+impl std::error::Error for ErrorBody {}
+
 impl Display for ErrorBody {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: {}", self.code_name(), self.message)?;
@@ -262,6 +264,25 @@ impl ErrorBody {
             message: "model JSON is missing, empty, or does not match known field types".to_owned(),
             details,
             suggested_action,
+            docs: None,
+        }
+    }
+
+    /// Invalid committed input with the shared file/key/detail contract.
+    pub fn committed_input_invalid(file: &str, key: &str, detail: &str) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::InputInvalid,
+            message: "committed input is invalid".to_owned(),
+            details: serde_json::json!({"cause": detail, "file": file, "key": key, "detail": detail}),
+            suggested_action: format!(
+                "Fix {file}{}: {detail}",
+                if key.is_empty() {
+                    String::new()
+                } else {
+                    format!(" at {key}")
+                }
+            ),
             docs: None,
         }
     }
@@ -459,11 +480,37 @@ impl ErrorBody {
             docs: None,
         }
     }
+
+    /// A schema diff report failed the requested compatibility threshold.
+    pub fn diff_gate_failed(report: &crate::diff::report::DiffReport) -> Self {
+        Self {
+            kind: ErrorKind::Validation,
+            code: ErrorCode::DiffGateFailed,
+            message: "schema diff failed the requested compatibility gate".to_owned(),
+            details: serde_json::json!({"summary": report.summary, "report": report}),
+            suggested_action:
+                "Review the breaking or unknown schema changes before accepting this version"
+                    .to_owned(),
+            docs: Some(REQUIREMENTS_DOCS.to_owned()),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_error_code_uses_a_declared_exit_code() {
+        for &code in ErrorCode::ALL {
+            assert!(
+                EXIT_CODES.iter().any(|(exit, _)| *exit == code.exit_code()),
+                "{} uses undeclared exit {}",
+                code.as_str(),
+                code.exit_code()
+            );
+        }
+    }
 
     #[test]
     fn display_includes_suggested_action_cause_and_docs() {

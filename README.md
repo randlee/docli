@@ -28,7 +28,7 @@ Hard requirements (`REQ-DOCLI-*`) and QA baselines:
 
 Every `DOCLI.*` error code is integration-tested in
 [`tests/error_contract.rs`](tests/error_contract.rs)
-(`REQ-DOCLI-CLI-008`–`010`): one `--json` envelope on stdout, non-empty
+(`REQ-DOCLI-CLI-008`–`010`, including the f.3 schema diff gate): one `--json` envelope on stdout, non-empty
 `message` and `suggested_action`, and matching human stderr when not using
 `--json`. Run that gate with `cargo test --test error_contract`.
 
@@ -58,7 +58,7 @@ cargo install sc-docli
 ```
 
 The commands on your PATH are `docli` and `cargo-docli`. Pin a release if you
-need a specific version, for example `cargo install sc-docli --version 0.4.0`.
+need a specific version, for example `cargo install sc-docli --version 0.5.0`.
 
 ### GitHub Releases (prebuilt binaries)
 
@@ -108,6 +108,42 @@ cargo test --test error_contract
 `docli templates` is `list`, `show`, and `validate` (`REQ-DOCLI-CLI-011`).
 The agent preview workflow is
 [AGENT-PREVIEW.md](docs/templates/AGENT-PREVIEW.md).
+
+The optional browser layout gate needs Node.js, `playwright-core` and Chrome.
+It checks every generated schema page at 761, 960 and 1440 pixels, engine
+switching, search, JavaScript-disabled rendering and the hostile fixture. It
+also checks the `docli-generate` CLI route at widths from 761 to 1440. Set
+`DOCLI_CHROME` to your Chrome executable and run from the repository root:
+
+```sh
+work="$(mktemp -d)"
+npm install --prefix "$work" playwright-core
+cargo build --bin docli
+target/debug/docli generate --schema widgets/sqlite=tests/fixtures/schema/widgets/sqlite.tbls.json \
+  --schema widgets/mysql=tests/fixtures/schema/widgets/mysql.tbls.json \
+  --schema widgets/postgres=tests/fixtures/schema/widgets/postgres.tbls.json \
+  --schema synthetic/sqlite=tests/fixtures/schema/synthetic/sqlite.tbls.json \
+  --schema hostile/sqlite=tests/fixtures/schema/hostile/sqlite.tbls.json \
+  --html "$work/site" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" DOCLI_EXPECT_HOSTILE=1 \
+  node scripts/check-argument-layout.cjs --schema "$work/site"
+
+target/debug/docli generate \
+  --schema-history v1.2.0=fixtures/schema/atm-core/v1.2.0 \
+  --schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2 \
+  --html "$work/history" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
+  node scripts/check-argument-layout.cjs --schema "$work/history"
+
+target/debug/docli generate --input fixtures/repos/docli.json --html "$work/docli" --json
+NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" \
+  node scripts/check-argument-layout.cjs --cli "$work/docli" docli-generate
+```
+
+For each of the `default`, `cli-doc`, `quarto-docs`, and `fancytree-nav`
+template packs, generate a site with CLI, schema, and error inputs and run
+`NODE_PATH="$work/node_modules" DOCLI_CHROME="/path/to/chrome" node scripts/check-reference-layout.cjs "$work/site"`. The check visits every schema and error page and CLI route at 761, 800, 900, 901, 960, and 1440 pixels. It checks aside positioning and overlap on schema and error pages across the 900px stacking boundary, checks width and table overflow on CLI routes, and verifies local links.
+
 
 ## Usage
 
@@ -162,6 +198,95 @@ same generation. Unresolved targets remain text and appear in JSON
 `data.unresolved_links`; human output reports them on stderr. Pass
 `--strict-links` to reject unresolved targets before writing any files.
 
+To render committed tbls schema snapshots, use `--schema-dir schema` (files
+at `schema/<database>/<engine>.tbls.json`) or repeat
+`--schema <database>/<engine>=<FILE>`. A `--schema-membership FILE` TOML may
+list `shared = ["table_name"]`; each listed table must appear in every engine
+snapshot for that database. Unknown tbls fields are preserved. Schema-only
+generation reads no stdin and writes `schema/index.html` and per-table pages,
+without a CLI page. Non-JSON directory entries are returned in
+`data.ignored`. The vendored tbls schema is pinned to v1.97.0. For example, with
+the checked-in sc-runtime snapshots:
+
+```sh
+docli generate --schema widgets/sqlite=tests/fixtures/schema/widgets/sqlite.tbls.json \
+  --schema widgets/mysql=tests/fixtures/schema/widgets/mysql.tbls.json \
+  --schema widgets/postgres=tests/fixtures/schema/widgets/postgres.tbls.json \
+  --schema-membership tests/fixtures/schema/widgets/membership.toml --html site/reference --json
+```
+
+When using a directory, include only databases intended for the same membership
+file; alternatively copy the `widgets` fixture into a dedicated schema directory.
+Schema pages work offline and show engine sections stacked when JavaScript is off.
+The overview links related tables in a static diagram; release and removed-table
+pages are available from the navigation. Schema and error pages use the selected
+CLI template pack's theme. The CLI header links to the generated references.
+
+Schema generation reports missing comments, unnamed constraints, missing
+DDL or definitions, and missing history labels without changing the exit code.
+Human-readable warnings are summarized on stderr by code, count, up to three locations, and fix. With `--json`, `data.warnings` is an array
+of objects containing a stable `code`, logical `snapshot`, `table`, `field`, and
+suggested `fix`; an empty array means none were found. Codes are
+`DOCLI.SCHEMA.TABLE_COMMENT`, `DOCLI.SCHEMA.COLUMN_COMMENT`,
+`DOCLI.SCHEMA.UNNAMED_CONSTRAINT`, `DOCLI.SCHEMA.DEFINITION`, and
+`DOCLI.SCHEMA.NO_HISTORY_LABELS`. Snapshot names are logical paths; when
+history is supplied they are prefixed by the release label. Empty definitions
+are warned about; omitting a property required by the vendored tbls schema
+remains an input validation error.
+
+## Documenting a database schema
+
+Treat schema snapshots as generated test artifacts. Keep migrations in source
+control, test them against a fresh temporary database, and export the migrated
+schema with the pinned tbls release. Commit the resulting
+`schema/<database>/<engine>.tbls.json` files and a
+`crates/schema/membership.toml` when tables are shared across engines. A drift
+gate should regenerate each engine snapshot from its migrated test database
+and compare it with the committed file; fail the test when they differ.
+
+The sc-runtime template is a working example: its store membership tests open
+the migrated SQLite, Postgres, and MySQL stores and compare their live schemas
+with the membership file. `just tbls-install` installs the pinned tbls binary,
+and `just schema-check` runs those tests in check mode. See the [SQLite test](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/crates/store-sqlite/tests/membership.rs)
+and [`schema-check` task](https://github.com/randlee/sc-runtime/blob/e81aac9edb2d02d15c5c193b2f7a64ad2a864a55/template/Justfile) at sc-runtime develop `e81aac9`.
+
+Render committed snapshots with `--schema-dir`, or pass individual files with
+`--schema <database>/<engine>=<FILE>`. Add `--schema-membership` when the
+shared-table list should be checked. In CI, compare a regenerated snapshot
+directory with the checked-in one and gate breaking changes:
+
+```sh
+docli diff --kind schema --old schema --new "$GENERATED_SCHEMA" \
+  --fail-on breaking --json
+```
+
+Use repeated `--schema-history <label>=<directory>` flags and
+`--schema-label` to publish release-to-release history; `--html` selects the
+output directory and `--json` returns the result envelope for CI logs.
+`--fail-on unknown` also fails on changes whose compatibility needs review.
+
+To include version history, pass older directories in chronological order and
+label the current directory. Each directory has the same `<database>/<engine>.tbls.json`
+layout. For example, the checked-in atm-core snapshots can be rendered with:
+
+```sh
+docli generate \
+  --schema-history v1.2.0=fixtures/schema/atm-core/v1.2.0 \
+  --schema-history v1.2.2=fixtures/schema/atm-core/v1.2.2 \
+  --schema-history v1.4.2=fixtures/schema/atm-core/v1.4.2 \
+  --schema-history v1.5.0=fixtures/schema/atm-core/v1.5.0 \
+  --schema-history v1.6.0=fixtures/schema/atm-core/v1.6.0 \
+  --schema-history v1.7.0=fixtures/schema/atm-core/v1.7.0 \
+  --schema-dir fixtures/schema/atm-core/v1.7.2 --schema-label v1.7.2 \
+  --html site/reference --json
+```
+
+The changes index lists each consecutive comparison newest first. Table and
+column badges link to the changes, and the schema index lists removed tables.
+Labels must be distinct safe names with distinct slugs; `index` and Windows
+device names are reserved. `--schema-membership` applies only to the current
+snapshot. Generated history is self-contained and works offline.
+
 To add sc-error documentation to a generated site, repeat `--error-catalog`
 for base catalogs and `--error-overlay` for adapter overlays, or use
 `--error-catalog-dir` for a directory containing `*.errors.json` and
@@ -207,6 +332,64 @@ against the exact CLI names in the current input set; missing targets remain
 plain text and are reported as described above. An item may set `label`; by
 default HTML and Markdown use its command path or URL. `resolved_href` is a
 render-only field embedded in `#docli-data`, not valid input model data.
+
+## Comparing schema versions
+
+Compare two schema snapshot directories without rendering a CLI page:
+
+```sh
+docli diff --kind schema --old schema-before --new schema-after --json
+```
+
+The JSON result uses the standard version `"1"` envelope. `data.changes` is
+sorted by path, attribute, operation, and rule id. `--fail-on breaking` exits
+with `DOCLI.DIFF_GATE_FAILED` when any breaking change is present;
+`--fail-on unknown` fails on breaking or unknown changes. Without a gate, the
+command succeeds and reports the complete diff.
+
+Named constraints match by name. Unnamed constraints (`-` or an empty name)
+match by trimmed, uppercased type (underscores become spaces) and trimmed
+definition counts, preserving internal definition whitespace and case. Adding
+or removing duplicate constraints is reported once per extra occurrence.
+For unnamed constraints, one surplus old and one surplus new definition of the same type are paired as a single unknown modification. Larger or cross-type surplus sets stay as additions and removals because their pairing is ambiguous. Unnamed changes use `-` as the path segment for both `-` and empty constraint names.
+Snapshot validation errors name files relative to an opened schema directory.
+If the directory itself cannot be opened, `details.file` preserves the path
+supplied to the command. Constraint changes without a classified rule are reported as
+`SCHEMA.OTHER` with unknown compatibility.
+
+Compatibility comes from these schema rules:
+
+| Rule ID | Compatibility |
+| --- | --- |
+| `SCHEMA.DATABASE.ADDED` | `compatible` |
+| `SCHEMA.DATABASE.REMOVED` | `breaking` |
+| `SCHEMA.ENGINE.ADDED` | `compatible` |
+| `SCHEMA.ENGINE.REMOVED` | `breaking` |
+| `SCHEMA.TABLE.ADDED` | `compatible` |
+| `SCHEMA.TABLE.REMOVED` | `breaking` |
+| `SCHEMA.TABLE.TYPE_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.ADDED_NULLABLE` | `compatible` |
+| `SCHEMA.COLUMN.ADDED_DEFAULTED` | `compatible` |
+| `SCHEMA.COLUMN.ADDED_REQUIRED` | `breaking` |
+| `SCHEMA.COLUMN.REMOVED` | `breaking` |
+| `SCHEMA.COLUMN.NULLABLE_RELAXED` | `compatible` |
+| `SCHEMA.COLUMN.NULLABLE_TIGHTENED` | `breaking` |
+| `SCHEMA.COLUMN.TYPE_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.DEFAULT_CHANGED` | `unknown` |
+| `SCHEMA.COLUMN.COMMENT_CHANGED` | `compatible` |
+| `SCHEMA.TABLE.COMMENT_CHANGED` | `compatible` |
+| `SCHEMA.INDEX.ADDED` | `compatible` |
+| `SCHEMA.INDEX.REMOVED` | `compatible` |
+| `SCHEMA.INDEX.MODIFIED` | `compatible` |
+| `SCHEMA.UNIQUE.ADDED` | `breaking` |
+| `SCHEMA.UNIQUE.REMOVED` | `compatible` |
+| `SCHEMA.CONSTRAINT.ADDED` | `breaking` |
+| `SCHEMA.CONSTRAINT.REMOVED` | `compatible` |
+| `SCHEMA.CONSTRAINT.MODIFIED` | `unknown` |
+| `SCHEMA.TRIGGER.ADDED` | `unknown` |
+| `SCHEMA.TRIGGER.REMOVED` | `unknown` |
+| `SCHEMA.TRIGGER.MODIFIED` | `unknown` |
+| `SCHEMA.OTHER` | `unknown` |
 
 ## HTML templates
 
@@ -315,7 +498,7 @@ renderer dependencies:
 
 ```toml
 [dev-dependencies]
-sc-docli = { version = "0.3", default-features = false }
+sc-docli = { version = "0.5", default-features = false }
 ```
 
 A model written by library version X renders with any `docli` binary from the
@@ -393,7 +576,17 @@ from source and is not published to NuGet.
 
 A Go adapter is not implemented; any adapter that emits the JSON above works.
 
+Historical atm-core SQLite schema fixtures are documented in
+[`fixtures/schema/atm-core/SOURCE.md`](fixtures/schema/atm-core/SOURCE.md).
+The backfill script runs the tagged atm-core constructors and pinned tbls; it
+requires a local atm-core checkout and does not connect to a live database.
+
 ## Output
+
+Embedded JSON in generated pages uses HTML-safe escapes while retaining the
+same decoded data. Custom packs receive those escaped JSON strings through
+`model_json`, `search_json`, and `site_json`.
+
 
 - HTML — one self-contained two-pane page per model: `index.html` for one,
   `<slug>.html` pages plus an index for several, or the exact `--html-file`

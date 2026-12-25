@@ -1,7 +1,7 @@
 ---
 id: f.7
 title: Phase-end QA and close
-status: planned
+status: ready-for-qa
 branch: feature/phase-f-f7-phase-close
 worktree: ../docli-worktrees/feature/phase-f-f7-phase-close
 target: integrate/phase-f
@@ -27,7 +27,7 @@ Verify Phase F independently, prepare 0.5.0 and integrate to `develop`. Publicat
 
 - T has independent, revision-specific evidence; the release commit and phase-end PR are CI-green.
 - Every Phase F requirement id is closed by a cited test.
-- The semver and public-api reports match the CHANGELOG (expected breaks: `GenerateRequest` fields, `CatalogError` → `InputError`).
+- The semver and public-api reports match the CHANGELOG (expected breaks: `GenerateRequest` fields, `CatalogError` → `InputError`, `render::error_catalog::render_pages` returning `Result`).
 - Version, CHANGELOG and statuses agree.
 
 ## Required Validation

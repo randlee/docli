@@ -176,25 +176,31 @@ fn invalid_combinations_and_unsafe_urls_fail_before_writes() {
     ] {
         assert_eq!(data(&run(t.path(), &args))["error"]["code"], "DOCLI.USAGE");
     }
-    let req = GenerateRequest {
-        strict_links: false,
-        inputs: vec![InputSource::File(a.clone())],
-        html_dir: Some(t.path().join("dir")),
-        html_file: Some(t.path().join("out/a.html")),
-        up_href: None,
-        up_label: None,
-        no_up_link: false,
-        preview: false,
-        template: None,
-        theme: None,
-        markdown: None,
-        index_name: None,
-        index_title: None,
-        no_index: false,
-        cross_links: false,
-        error_catalogs: Vec::new(),
-        error_overlays: Vec::new(),
-        error_catalog_dir: None,
+    let req = {
+        let mut request = GenerateRequest::new(vec![InputSource::File(a.clone())]);
+        request.strict_links = false;
+        request.html_dir = Some(t.path().join("dir"));
+        request.html_file = Some(t.path().join("out/a.html"));
+        request.up_href = None;
+        request.up_label = None;
+        request.no_up_link = false;
+        request.preview = false;
+        request.template = None;
+        request.theme = None;
+        request.markdown = None;
+        request.index_name = None;
+        request.index_title = None;
+        request.no_index = false;
+        request.cross_links = false;
+        request.error_catalogs = Vec::new();
+        request.error_overlays = Vec::new();
+        request.error_catalog_dir = None;
+        request.schema_dir = None;
+        request.schema_files = Vec::new();
+        request.schema_membership = None;
+        request.schema_history = Vec::new();
+        request.schema_label = None;
+        request
     };
     assert!(generate(req).error.is_some());
     let req = ShowRequest {

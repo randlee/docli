@@ -1,0 +1,3 @@
+# Keep the database name and path independent of the temporary checkout.
+name: mail
+dsn: sqlite://./mail.db

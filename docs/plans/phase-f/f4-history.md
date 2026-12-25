@@ -1,7 +1,7 @@
 ---
 id: f.4
 title: Schema history, changes pages and badges
-status: planned
+status: complete
 branch: feature/phase-f-f4-history
 worktree: ../docli-worktrees/feature/phase-f-f4-history
 target: integrate/phase-f

@@ -7,55 +7,56 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::input_error::InputError;
 use crate::schema::{ErrorCodePlaceholder, ErrorCodeSpec};
 
 const CATALOG_SCHEMA: &str = include_str!("../tests/fixtures/error-catalog/catalog-1.schema.json");
-
-/// An invalid or unreadable error catalog or overlay.
-#[derive(Debug)]
-#[non_exhaustive]
-pub struct CatalogError {
-    message: String,
-}
-
-impl std::fmt::Display for CatalogError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for CatalogError {}
 
 /// Load, validate, and merge catalog and overlay paths.
 pub fn load(
     catalogs: &[PathBuf],
     overlays: &[PathBuf],
     directory: Option<&Path>,
-) -> Result<Vec<ErrorCodeSpec>, CatalogError> {
-    load_inner(catalogs, overlays, directory).map_err(|message| CatalogError { message })
+) -> Result<Vec<ErrorCodeSpec>, InputError> {
+    load_inner(catalogs, overlays, directory)
 }
 
 fn load_inner(
     catalogs: &[PathBuf],
     overlays: &[PathBuf],
     directory: Option<&Path>,
-) -> Result<Vec<ErrorCodeSpec>, String> {
+) -> Result<Vec<ErrorCodeSpec>, InputError> {
     let (catalog_paths, overlay_paths) = collect_paths(catalogs, overlays, directory)?;
     if catalog_paths.is_empty() && overlay_paths.is_empty() {
         return Ok(Vec::new());
     }
 
-    let schema: Value = serde_json::from_str(CATALOG_SCHEMA)
-        .map_err(|error| format!("vendored catalog schema is invalid: {error}"))?;
-    let base_validator = jsonschema::validator_for(&schema)
-        .map_err(|error| format!("vendored catalog schema is invalid: {error}"))?;
+    let schema: Value = serde_json::from_str(CATALOG_SCHEMA).map_err(|error| {
+        invalid_file(
+            Path::new("tests/fixtures/error-catalog/catalog-1.schema.json"),
+            "",
+            &format!("vendored catalog schema is invalid: {error}"),
+        )
+    })?;
+    let base_validator = jsonschema::validator_for(&schema).map_err(|error| {
+        invalid_file(
+            Path::new("tests/fixtures/error-catalog/catalog-1.schema.json"),
+            "",
+            &format!("vendored catalog schema is invalid: {error}"),
+        )
+    })?;
     let overlay_schema = serde_json::json!({
         "$schema": schema["$schema"],
         "$defs": schema["$defs"],
         "$ref": "#/$defs/overlay"
     });
-    let overlay_validator = jsonschema::validator_for(&overlay_schema)
-        .map_err(|error| format!("vendored overlay schema is invalid: {error}"))?;
+    let overlay_validator = jsonschema::validator_for(&overlay_schema).map_err(|error| {
+        invalid_file(
+            Path::new("tests/fixtures/error-catalog/catalog-1.schema.json"),
+            "",
+            &format!("vendored overlay schema is invalid: {error}"),
+        )
+    })?;
 
     let mut merged = BTreeMap::<String, ErrorCodeSpec>::new();
     let mut source_by_code = HashMap::<String, PathBuf>::new();
@@ -64,7 +65,7 @@ fn load_inner(
         ensure_schema_version(&value, "catalog", &path)?;
         validate_document(&base_validator, &value, &path)?;
         let catalog: RawCatalog = serde_json::from_value(value.clone())
-            .map_err(|error| invalid_file(&path, &error.to_string()))?;
+            .map_err(|error| invalid_file(&path, "", &error.to_string()))?;
         let mut catalog_metadata = catalog._extra.clone();
         catalog_metadata.insert("crate".into(), Value::String(catalog._crate_name.clone()));
         catalog_metadata.insert("version".into(), Value::String(catalog._version.clone()));
@@ -79,6 +80,7 @@ fn load_inner(
             if let Some(previous) = source_by_code.get(&error.code) {
                 return Err(invalid_file(
                     &path,
+                    "",
                     &format!(
                         "error code {} is repeated across files {} and {}",
                         error.code,
@@ -97,6 +99,7 @@ fn load_inner(
                 if primary_count != 1 {
                     return Err(invalid_file(
                         &path,
+                        "",
                         &format!(
                             "repeated error code {code} must include exactly one shares_wire: false row; all others must be shares_wire: true"
                         ),
@@ -121,11 +124,12 @@ fn load_inner(
         ensure_schema_version(&value, "overlay", &path)?;
         validate_document(&overlay_validator, &value, &path)?;
         let overlay: RawOverlay = serde_json::from_value(value.clone())
-            .map_err(|error| invalid_file(&path, &error.to_string()))?;
+            .map_err(|error| invalid_file(&path, "", &error.to_string()))?;
         for (code, entry) in overlay.codes {
             let Some(spec) = merged.get_mut(&code) else {
                 return Err(invalid_file(
                     &path,
+                    "",
                     &format!("overlay code {code} has no base catalog entry"),
                 ));
             };
@@ -135,6 +139,7 @@ fn load_inner(
             let Some(spec) = merged.get_mut(&code) else {
                 return Err(invalid_file(
                     &path,
+                    "",
                     &format!("omitted overlay code {code} has no base catalog entry"),
                 ));
             };
@@ -148,22 +153,20 @@ fn collect_paths(
     catalogs: &[PathBuf],
     overlays: &[PathBuf],
     directory: Option<&Path>,
-) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), InputError> {
     let mut catalogs = catalogs.to_vec();
     let mut overlays = overlays.to_vec();
     if let Some(directory) = directory {
         let entries = fs::read_dir(directory).map_err(|error| {
-            format!(
-                "cannot read error catalog directory {}: {error}",
-                directory.display()
-            )
+            invalid_file(directory, "", &format!("cannot read directory: {error}"))
         })?;
         let mut files = entries
             .map(|entry| {
                 entry.map(|entry| entry.path()).map_err(|error| {
-                    format!(
-                        "cannot read error catalog directory {}: {error}",
-                        directory.display()
+                    invalid_file(
+                        directory,
+                        "",
+                        &format!("cannot read directory entry: {error}"),
                     )
                 })
             })
@@ -184,13 +187,13 @@ fn collect_paths(
     Ok((catalogs, overlays))
 }
 
-fn read_json(path: &Path) -> Result<Value, String> {
-    let bytes =
-        fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    serde_json::from_slice(&bytes).map_err(|error| invalid_file(path, &error.to_string()))
+fn read_json(path: &Path) -> Result<Value, InputError> {
+    let bytes = fs::read(path)
+        .map_err(|error| invalid_file(path, "", &format!("cannot read file: {error}")))?;
+    serde_json::from_slice(&bytes).map_err(|error| invalid_file(path, "", &error.to_string()))
 }
 
-fn ensure_schema_version(value: &Value, kind: &str, path: &Path) -> Result<(), String> {
+fn ensure_schema_version(value: &Value, kind: &str, path: &Path) -> Result<(), InputError> {
     let version = value
         .get("schema")
         .and_then(Value::as_str)
@@ -203,6 +206,7 @@ fn ensure_schema_version(value: &Value, kind: &str, path: &Path) -> Result<(), S
     if version != expected {
         return Err(invalid_file(
             path,
+            "",
             &format!(
                 "unsupported {kind} schema version {version:?}; supported version is {expected}"
             ),
@@ -215,18 +219,19 @@ fn validate_document(
     validator: &jsonschema::Validator,
     value: &Value,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<(), InputError> {
     if let Err(error) = validator.validate(value) {
         return Err(invalid_file(
             path,
+            &error.instance_path().to_string(),
             &format!("schema validation failed: {error}"),
         ));
     }
     Ok(())
 }
 
-fn invalid_file(path: &Path, reason: &str) -> String {
-    format!("{}: {reason}", path.display())
+fn invalid_file(path: &Path, key: &str, reason: &str) -> InputError {
+    InputError::new(path.display().to_string(), key, reason)
 }
 
 fn apply_overlay(
@@ -235,13 +240,14 @@ fn apply_overlay(
     adapter: &str,
     catalog_extra: &Map<String, Value>,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<(), InputError> {
     if let Some(status) = overlay.exit_status {
         for base_key in ["exit_status", "exit_code"] {
             if let Some(base_status) = spec.extra.get(base_key).and_then(Value::as_i64) {
                 if base_status != i64::from(status) {
                     return Err(invalid_file(
                         path,
+                        "",
                         &format!(
                             "overlay {adapter} exit_status {status} disagrees with base {base_key} {base_status} for {}",
                             spec.code
@@ -253,6 +259,7 @@ fn apply_overlay(
         if spec.exit_code.is_some_and(|previous| previous != status) {
             return Err(invalid_file(
                 path,
+                "",
                 &format!(
                     "overlay exit_status disagrees with existing value for {}",
                     spec.code
@@ -266,6 +273,7 @@ fn apply_overlay(
             if base != exception {
                 return Err(invalid_file(
                     path,
+                    "",
                     &format!(
                         "overlay {adapter} python_exception {exception:?} disagrees with base value {base:?} for {}",
                         spec.code
@@ -280,6 +288,7 @@ fn apply_overlay(
         {
             return Err(invalid_file(
                 path,
+                "",
                 &format!(
                     "overlay python_exception disagrees with existing value for {}",
                     spec.code
