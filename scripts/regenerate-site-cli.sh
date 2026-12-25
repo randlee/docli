@@ -7,9 +7,18 @@ cd "$ROOT"
 
 cargo build --release --bin docli --bin dump-cli-model
 
+target_dir="${CARGO_TARGET_DIR:-$ROOT/target}"
+if [[ "$target_dir" != /* ]]; then
+  target_dir="$ROOT/$target_dir"
+fi
+
 mkdir -p fixtures/repos site/cli
-target/release/dump-cli-model > fixtures/repos/docli.json
-target/release/docli generate \
+model_tmp="$(mktemp "$ROOT/fixtures/repos/docli.json.XXXXXX")"
+trap 'rm -f "$model_tmp"' EXIT
+"$target_dir/release/dump-cli-model" > "$model_tmp"
+test -s "$model_tmp"
+mv "$model_tmp" fixtures/repos/docli.json
+"$target_dir/release/docli" generate \
   --input fixtures/repos/docli.json \
   --html site/cli \
   --json >/dev/null

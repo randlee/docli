@@ -156,7 +156,7 @@ fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
 
     let before = strip_json_payload(&before, "docli-data");
     let after = strip_json_payload(
-        &identifier_layout::without_identifier_layout(&after, true),
+        &identifier_layout::without_identifier_layout(&after, true, false),
         "docli-data",
     );
     assert_eq!(before, strip_see_also_runtime(&after));

@@ -9,7 +9,7 @@ fn replace_once(input: &mut String, from: &str, to: &str) {
     *input = input.replacen(from, to, 1);
 }
 
-pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
+pub fn without_identifier_layout(html: &str, argument_table: bool, two_pane_pack: bool) -> String {
     let mut out = html.to_owned();
     replace_once(
         &mut out,
@@ -26,7 +26,7 @@ pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
 }
 @media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}
 "#,
-        "",
+        if two_pane_pack { "\n" } else { "" },
     );
     replace_once(
         &mut out,
@@ -80,6 +80,13 @@ pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
   .docli-argument-table td:nth-child(6) .docli-identifier {max-width:clamp(8ch,calc(8ch + 25vw - 240px),24ch)}
   .docli-argument-table td.docli-choices > .docli-identifier {display:inline; width:auto; max-width:none; overflow:visible}
 }
+"#,
+            "",
+        );
+        if two_pane_pack {
+            replace_once(
+                &mut out,
+                r#"
 @media screen and (min-width:761px) and (max-width:900px) {
   .docli-argument-table th, .docli-argument-table td, .docli-section-table th, .docli-section-table td {padding-left:0; padding-right:0}
   .card:has(> .docli-argument-table) {padding-left:0; padding-right:0}
@@ -89,8 +96,9 @@ pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
   .docli-argument-table td:not(.docli-choices) .docli-identifier {width:auto; max-width:24ch}
 }
 "#,
-            "",
-        );
+                "",
+            );
+        }
         for (new, old) in [
             (r#"identifierCell(arg.name)"#, r#"el("td", arg.name)"#),
             (

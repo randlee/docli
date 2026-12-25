@@ -192,10 +192,14 @@ fn mobile_desktop_and_print_table_contracts_are_static_and_scoped() {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let breakpoint = if id == "default" { 900 } else { 760 };
+        let expected_breakpoint = match id {
+            "default" => "@media (max-width:900px){main{display:block}",
+            "cli-doc" => "@media (max-width:760px){.cli-doc-columns{display:block}",
+            "quarto-docs" | "fancytree-nav" => "@media screen and (max-width:760px) {",
+            _ => unreachable!("all_packs lists the four renderer packs"),
+        };
         assert!(
-            css.contains(&format!("@media (max-width:{breakpoint}px)"))
-                || css.contains(&format!("@media screen and (max-width:{breakpoint}px)")),
+            css.contains(expected_breakpoint),
             "{id} responsive breakpoint"
         );
         assert!(

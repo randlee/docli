@@ -92,7 +92,11 @@ fn multi_pages_have_ordered_real_artifacts_and_single_envelope_is_unchanged() {
     assert!(result.status.success());
     let bytes = fs::read(single.join("index.html")).unwrap();
     strict_json::assert_legacy_page(
-        &identifier_layout::without_identifier_layout(std::str::from_utf8(&bytes).unwrap(), true),
+        &identifier_layout::without_identifier_layout(
+            std::str::from_utf8(&bytes).unwrap(),
+            true,
+            false,
+        ),
         include_str!("../fixtures/join-single/first-cli.html"),
     );
     let expected = json!({"version":"1", "ok":true, "data":{"operation":"generate", "input":a, "model_name":"First CLI", "html_dir":single, "preview_dir":null, "outputs":[{"kind":"html", "path":single.join("index.html"), "bytes":bytes.len(), "sha256":hash(&bytes)}]}, "error":null});
