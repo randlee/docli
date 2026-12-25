@@ -619,7 +619,7 @@ fn schema_filenames_and_href_mapping_share_collision_rules() {
 }
 
 #[test]
-fn mixed_schema_inputs_leave_cli_page_unchanged() {
+fn mixed_schema_inputs_only_add_reference_navigation() {
     let temp = tempfile::tempdir().unwrap();
     let dir = copy_widgets(temp.path());
     let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/contract/model.json");
@@ -641,7 +641,10 @@ fn mixed_schema_inputs_leave_cli_page_unchanged() {
     let plain = fs::read_to_string(temp.path().join("plain/index.html")).unwrap();
     let mixed = fs::read_to_string(temp.path().join("mixed/index.html")).unwrap();
     assert_eq!(embedded_data(&plain), embedded_data(&mixed));
-    assert_eq!(plain, mixed);
+    let added_nav =
+        "<nav aria-label=\"References\"><a href=\"schema/index.html\">Schemas</a> </nav>";
+    assert!(mixed.contains(added_nav));
+    assert_eq!(plain, mixed.replacen(added_nav, "", 1));
 }
 
 #[test]

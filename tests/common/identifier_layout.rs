@@ -68,6 +68,22 @@ pub fn without_identifier_layout(html: &str, argument_table: bool) -> String {
         r#"        definition.columns.forEach(([label, field]) => {
           const cell = el("td", item[field] == null ? "" : String(item[field]));"#,
     );
+    if !argument_table {
+        // The cli-doc section-table containment fix is an intentional, exact CSS delta.
+        replace_once(
+            &mut out,
+            r#"
+@media screen and (min-width:761px) {
+  .docli-section-table {table-layout:fixed}
+  .docli-section-table th:first-child {width:35%}
+  .docli-section-table td:first-child {width:auto}
+  .docli-section-table th,.docli-section-table td {overflow-wrap:anywhere}
+  .docli-section-table .docli-identifier {max-width:100%}
+}
+"#,
+            "",
+        );
+    }
     if argument_table {
         replace_once(
             &mut out,

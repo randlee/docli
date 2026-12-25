@@ -64,3 +64,11 @@ code{overflow-wrap:anywhere}
   .docli-argument-table th:nth-child(n+4):not(:last-child) {font-size:.7rem}
 }
 @media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}
+
+@media screen and (min-width:761px) {
+  .docli-section-table {table-layout:fixed}
+  .docli-section-table th:first-child {width:35%}
+  .docli-section-table td:first-child {width:auto}
+  .docli-section-table th,.docli-section-table td {overflow-wrap:anywhere}
+  .docli-section-table .docli-identifier {max-width:100%}
+}

@@ -14,6 +14,8 @@ Release and channel checklists for maintainers are in
 
 ### Added
 
+- Schema overview relationship diagrams, removed-table snapshot pages, and
+  actionable missing-input warnings in human and JSON output.
 - Schema history from labelled snapshots, with classified changes pages, table
   and column badges, and tombstones for removed tables.
 - `docli diff --kind schema` compares validated tbls snapshots with typed,
@@ -27,6 +29,8 @@ Release and channel checklists for maintainers are in
 
 ### Changed (breaking)
 
+- Rust callers constructing or destructuring `GenerateResponse` must account
+  for its new schema `warnings` field.
 - Rust library callers constructing `GenerateRequest` must initialize its schema
   input and history fields. `CatalogError` is replaced by the shared public `InputError`
   file/key/detail type; committed input failures use that details shape.
@@ -38,6 +42,10 @@ Release and channel checklists for maintainers are in
 
 ### Changed
 
+- Schema and error references share the CLI shell and selected pack theme;
+  schema navigation, table details, and release descriptions were redesigned.
+- The `cli-doc` pack keeps long section-table identifiers contained at narrow
+  desktop widths.
 - Embedded JSON in generated CLI and error pages escapes HTML-sensitive and
   JavaScript line-separator characters while preserving the JSON values.
   Custom template packs receive these strict serialized strings in
