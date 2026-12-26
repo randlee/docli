@@ -245,6 +245,11 @@ fn diff_constraints_and_unique(
     path: &[String],
     out: &mut Vec<Change>,
 ) {
+    diff_named_constraints(a, b, path, out);
+    diff_unnamed_constraints(a, b, path, out);
+}
+
+fn diff_named_constraints(a: &TblsTable, b: &TblsTable, path: &[String], out: &mut Vec<Change>) {
     let old_named = named_constraints(&a.constraints);
     let new_named = named_constraints(&b.constraints);
     for name in union_keys(&old_named, &new_named) {
@@ -284,8 +289,10 @@ fn diff_constraints_and_unique(
             _ => unreachable!(),
         }
     }
+}
 
-    // tbls uses "-" (and some versions use an empty name) for anonymous
+fn diff_unnamed_constraints(a: &TblsTable, b: &TblsTable, path: &[String], out: &mut Vec<Change>) {
+    // tbls uses hyphen and some versions use an empty name for anonymous
     // constraints. Compare those as multisets so duplicate definitions and
     // count-only changes remain visible. Pair one old and one new surplus of
     // the same type as a modification; larger or cross-type surpluses remain
@@ -322,47 +329,55 @@ fn diff_constraints_and_unique(
     for kind in kinds {
         let old = old_surplus.get(&kind).map_or(&[][..], Vec::as_slice);
         let new = new_surplus.get(&kind).map_or(&[][..], Vec::as_slice);
-        if let ([before], [after]) = (old, new) {
-            let collection = if is_unique_constraint(before) {
-                "unique"
-            } else {
-                "constraints"
-            };
-            let mut p = path.to_vec();
-            p.extend([collection.into(), "-".into()]);
-            scalar(
-                out,
-                &p,
-                Some("def"),
-                before.def.as_ref(),
-                after.def.as_ref(),
-                &r::CONSTRAINT_MODIFIED,
-            );
-            continue;
-        }
-        for constraint in old {
-            let collection = if is_unique_constraint(constraint) {
-                "unique"
-            } else {
-                "constraints"
-            };
-            let mut p = path.to_vec();
-            p.extend([collection.into(), "-".into()]);
-            push_constraint(out, p, constraint, ChangeOp::Removed);
-        }
-        for constraint in new {
-            let collection = if is_unique_constraint(constraint) {
-                "unique"
-            } else {
-                "constraints"
-            };
-            let mut p = path.to_vec();
-            p.extend([collection.into(), "-".into()]);
-            push_constraint(out, p, constraint, ChangeOp::Added);
-        }
+        diff_unnamed_constraint_surplus(old, new, path, out);
     }
 }
 
+fn diff_unnamed_constraint_surplus(
+    old: &[&TblsConstraint],
+    new: &[&TblsConstraint],
+    path: &[String],
+    out: &mut Vec<Change>,
+) {
+    if let ([before], [after]) = (old, new) {
+        let collection = if is_unique_constraint(before) {
+            "unique"
+        } else {
+            "constraints"
+        };
+        let mut p = path.to_vec();
+        p.extend([collection.into(), "-".into()]);
+        scalar(
+            out,
+            &p,
+            Some("def"),
+            before.def.as_ref(),
+            after.def.as_ref(),
+            &r::CONSTRAINT_MODIFIED,
+        );
+        return;
+    }
+    for constraint in old {
+        let collection = if is_unique_constraint(constraint) {
+            "unique"
+        } else {
+            "constraints"
+        };
+        let mut p = path.to_vec();
+        p.extend([collection.into(), "-".into()]);
+        push_constraint(out, p, constraint, ChangeOp::Removed);
+    }
+    for constraint in new {
+        let collection = if is_unique_constraint(constraint) {
+            "unique"
+        } else {
+            "constraints"
+        };
+        let mut p = path.to_vec();
+        p.extend([collection.into(), "-".into()]);
+        push_constraint(out, p, constraint, ChangeOp::Added);
+    }
+}
 fn push_constraint(
     out: &mut Vec<Change>,
     path: Vec<String>,
