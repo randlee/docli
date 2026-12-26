@@ -552,13 +552,17 @@ fn source_label(source: &InputSource) -> String {
     }
 }
 
-type SchemaInput = (String, String, PathBuf);
+struct SchemaInput {
+    database: String,
+    engine: String,
+    path: PathBuf,
+}
 
 fn collect_schema_inputs(
     req: &GenerateRequest,
 ) -> Result<(Vec<SchemaInput>, Vec<String>), ErrorBody> {
     use std::fs;
-    let mut inputs = Vec::<(String, String, PathBuf)>::new();
+    let mut inputs = Vec::<SchemaInput>::new();
     let mut ignored = Vec::new();
     if let Some(root) = &req.schema_dir {
         let entries = fs::read_dir(root).map_err(|e| {
@@ -623,7 +627,11 @@ fn collect_schema_inputs(
                         .unwrap_or_default()
                         .trim_end_matches(".tbls.json")
                         .to_owned();
-                    inputs.push((database.clone(), engine, path));
+                    inputs.push(SchemaInput {
+                        database: database.clone(),
+                        engine,
+                        path,
+                    });
                 } else {
                     ignored.push(
                         path.strip_prefix(root)
@@ -635,7 +643,15 @@ fn collect_schema_inputs(
             }
         }
     } else {
-        inputs = req.schema_files.clone();
+        inputs = req
+            .schema_files
+            .iter()
+            .map(|(database, engine, path)| SchemaInput {
+                database: database.clone(),
+                engine: engine.clone(),
+                path: path.clone(),
+            })
+            .collect();
     }
     Ok((inputs, ignored))
 }
@@ -703,24 +719,24 @@ fn load_schema_inputs(
         ErrorBody::committed_input_invalid("spec/tbls.schema.json_schema.json", "", &e.to_string())
     })?;
     let db_reserved = crate::search::schema_reserved_names();
-    for (database, engine, path) in inputs {
-        let file = schema_input_file(req.schema_dir.as_deref(), &path);
+    for input in inputs {
+        let file = schema_input_file(req.schema_dir.as_deref(), &input.path);
         let flag_input = req.schema_dir.is_none();
-        let db = SafeName::parse(&database, &db_reserved).map_err(|e| {
+        let db = SafeName::parse(&input.database, &db_reserved).map_err(|e| {
             if flag_input {
                 ErrorBody::usage(format!("invalid --schema database name: {e}"))
             } else {
                 ErrorBody::committed_input_invalid(&file, "", &e)
             }
         })?;
-        let eng = SafeName::parse(&engine, crate::search::RESERVED_NAMES).map_err(|e| {
+        let eng = SafeName::parse(&input.engine, crate::search::RESERVED_NAMES).map_err(|e| {
             if flag_input {
                 ErrorBody::usage(format!("invalid --schema engine name: {e}"))
             } else {
                 ErrorBody::committed_input_invalid(&file, "", &e)
             }
         })?;
-        let text = fs::read_to_string(&path)
+        let text = fs::read_to_string(&input.path)
             .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
         let value: serde_json::Value = serde_json::from_str(&text)
             .map_err(|e| ErrorBody::committed_input_invalid(&file, "", &e.to_string()))?;
@@ -918,10 +934,9 @@ struct SchemaOutput {
 
 fn prepare_schema_output(
     req: &GenerateRequest,
-    has_schema_input: bool,
     reference_style: Option<&str>,
 ) -> Result<SchemaOutput, ErrorBody> {
-    let (pages, counts, ignored, warnings) = if has_schema_input {
+    let (pages, counts, ignored, warnings) = if let Some(reference_style) = reference_style {
         let (schemas, ignored) = load_schema_inputs(req)?;
         let mut warnings = schema_input_warnings(&schemas, req.schema_label.as_deref());
         if req.schema_history.is_empty() {
@@ -962,7 +977,7 @@ fn prepare_schema_output(
             &schemas,
             &versions,
             &history,
-            reference_style.expect("schema style"),
+            reference_style,
             if req.inputs.is_empty() || req.no_index {
                 None
             } else {
@@ -1015,11 +1030,13 @@ fn generate_schema_only(
     ignored: Vec<String>,
     schema_warnings: Option<Vec<SchemaWarning>>,
 ) -> Result<GenerateResponse, ErrorBody> {
+    let reference_style = reference_style
+        .ok_or_else(|| ErrorBody::internal("schema style missing for schema-only generation"))?;
     let (html_dir, preview_dir) = html_destination(req);
     let mut outputs = Vec::new();
     let error_pages = render::error_catalog::render_pages_with_style(
         loaded_catalog,
-        reference_style.unwrap_or(""),
+        reference_style,
         "../schema/index.html",
         true,
         req.template
@@ -1144,7 +1161,11 @@ fn validate_output_collision(req: &GenerateRequest, html_dir: &Path) -> Result<(
     Ok(())
 }
 
-type CliModelInput = (String, CliModel, String);
+struct CliModelInput {
+    label: String,
+    model: CliModel,
+    slug: String,
+}
 
 fn load_cli_models(
     req: &GenerateRequest,
@@ -1217,7 +1238,7 @@ fn load_cli_models(
                 ));
             }
         }
-        models.push((label, model, slug));
+        models.push(CliModelInput { label, model, slug });
     }
     Ok(models)
 }
@@ -1258,7 +1279,7 @@ fn render_cli_model_pages(
     let mut unresolved_links = Vec::new();
     let contexts: Vec<_> = models
         .iter()
-        .map(|(_, model, _)| resolve_see_also(model, models, multi, &mut unresolved_links))
+        .map(|input| resolve_see_also(&input.model, models, multi, &mut unresolved_links))
         .collect();
     if req.strict_links && !unresolved_links.is_empty() {
         return Err(ErrorBody::unresolved_links(
@@ -1266,22 +1287,22 @@ fn render_cli_model_pages(
         ));
     }
     let mut rendered = Vec::new();
-    for (page_index, ((_, model, _), links)) in models.iter().zip(contexts).enumerate() {
+    for (page_index, (model_input, links)) in models.iter().zip(contexts).enumerate() {
         let mut page_context = context.clone();
         page_context.links = links;
         page_context.site = req.cross_links.then(|| SwitcherSite {
             pages: models
                 .iter()
                 .enumerate()
-                .map(|(index, (_, model, slug))| SwitcherPage {
-                    name: model.name.clone(),
-                    file: format!("{slug}.html"),
+                .map(|(index, input)| SwitcherPage {
+                    name: input.model.name.clone(),
+                    file: format!("{}.html", input.slug),
                     current: index == page_index,
                 })
                 .collect(),
         });
         let html = render_generate_html(
-            model,
+            &model_input.model,
             req.template.as_ref(),
             req.theme.as_ref(),
             &page_context,
@@ -1302,10 +1323,11 @@ fn render_cli_index(
     let index_html = if multi && !req.no_index {
         let entries: Vec<IndexEntry> = models
             .iter()
-            .map(|(_, model, slug)| {
-                let anchors = crate::search::search_index_with_reserved(model, true);
+            .map(|input| {
+                let anchors = crate::search::search_index_with_reserved(&input.model, true);
                 let mut offset = 1;
-                let subcommands = model
+                let subcommands = input
+                    .model
                     .subcommands
                     .iter()
                     .map(|sub| {
@@ -1318,11 +1340,11 @@ fn render_cli_index(
                     })
                     .collect();
                 IndexEntry {
-                    name: model.name.clone(),
-                    file: format!("{slug}.html"),
-                    version: model.version.clone(),
-                    description: model.description.clone(),
-                    usage: model.usage.clone(),
+                    name: input.model.name.clone(),
+                    file: format!("{}.html", input.slug),
+                    version: input.model.version.clone(),
+                    description: input.model.description.clone(),
+                    usage: input.model.usage.clone(),
                     subcommands,
                 }
             })
@@ -1361,10 +1383,10 @@ fn write_cli_model_pages(
     let multi = models.len() > 1;
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
-    for ((_, model, slug), html) in models.iter().zip(rendered) {
+    for (model_input, html) in models.iter().zip(rendered) {
         let path = req.html_file.clone().unwrap_or_else(|| {
             html_dir.join(if multi {
-                format!("{slug}.html")
+                format!("{}.html", model_input.slug)
             } else {
                 "index.html".to_owned()
             })
@@ -1380,7 +1402,7 @@ fn write_cli_model_pages(
         let report = artifact("html", path, html.as_bytes());
         if multi {
             pages.push(PageOutput {
-                name: model.name.clone(),
+                name: model_input.model.name.clone(),
                 path: report.path.clone(),
                 bytes: report.bytes,
                 sha256: report.sha256.clone(),
@@ -1419,7 +1441,7 @@ fn write_cli_index_and_markdown(
         outputs.push(report);
     }
     if let Some(markdown_path) = &req.markdown {
-        let markdown = render::markdown::render(&models[0].1);
+        let markdown = render::markdown::render(&models[0].model);
         if let Err(error) = write_file(markdown_path, markdown.as_bytes()) {
             let written = serialize_artifacts(outputs)?;
             return Err(ErrorBody::io(error, markdown_path, Some(written)));
@@ -1472,7 +1494,7 @@ fn write_cli_reference_pages(
     let error_crumb = if req.no_index && has_schema_input {
         "../schema/index.html".to_owned()
     } else if req.no_index {
-        format!("../{}.html", models[0].2)
+        format!("../{}.html", models[0].slug)
     } else {
         format!("../{}", crate::templates::page::escape_html(root_file))
     };
@@ -1491,6 +1513,29 @@ fn write_cli_reference_pages(
     Ok(())
 }
 
+fn reference_style_for_generate(
+    req: &GenerateRequest,
+    has_schema_input: bool,
+    has_errors: bool,
+) -> Result<Option<String>, ErrorBody> {
+    if has_schema_input || has_errors {
+        Ok(Some(render_reference_style(req)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn style_for_schema_input(
+    has_schema_input: bool,
+    reference_style: Option<&str>,
+) -> Result<Option<&str>, ErrorBody> {
+    match (has_schema_input, reference_style) {
+        (true, Some(style)) => Ok(Some(style)),
+        (true, None) => Err(ErrorBody::internal("schema style missing for schema input")),
+        (false, _) => Ok(None),
+    }
+}
+
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     let has_schema_input = validate_generate_request(&req)?;
     let loaded_catalog = crate::error_catalog::load(
@@ -1499,22 +1544,21 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         req.error_catalog_dir.as_deref(),
     )
     .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
-    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
-        Some(render_reference_style(&req)?)
-    } else {
-        None
-    };
+    let reference_style =
+        reference_style_for_generate(&req, has_schema_input, !loaded_catalog.is_empty())?;
+    let schema_reference_style =
+        style_for_schema_input(has_schema_input, reference_style.as_deref())?;
     let SchemaOutput {
         pages: schema_pages,
         counts: schema_counts,
         ignored,
         warnings: schema_warnings,
-    } = prepare_schema_output(&req, has_schema_input, reference_style.as_deref())?;
+    } = prepare_schema_output(&req, schema_reference_style)?;
     if req.inputs.is_empty() {
         return generate_schema_only(
             &req,
             &loaded_catalog,
-            reference_style.as_deref(),
+            schema_reference_style,
             schema_pages,
             schema_counts,
             ignored,
@@ -1527,8 +1571,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     validate_output_collision(&req, &html_dir)?;
     let mut models = load_cli_models(&req, index_name)?;
     if !loaded_catalog.is_empty() {
-        for (_, model, _) in &mut models {
-            model.error_catalog = loaded_catalog.clone();
+        for model_input in &mut models {
+            model_input.model.error_catalog = loaded_catalog.clone();
         }
     }
     let error_catalog = loaded_catalog
@@ -1536,7 +1580,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         .then(|| {
             models
                 .first()
-                .map(|(_, model, _)| model.error_catalog.clone())
+                .map(|model_input| model_input.model.error_catalog.clone())
         })
         .flatten()
         .filter(|catalog| !catalog.is_empty())
@@ -1580,8 +1624,8 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     )?;
     Ok(GenerateResponse {
         operation: "generate",
-        input: models[0].0.clone(),
-        model_name: models[0].1.name.clone(),
+        input: models[0].label.clone(),
+        model_name: models[0].model.name.clone(),
         html_dir,
         preview_dir,
         outputs,
@@ -1919,7 +1963,7 @@ fn validated_model_from_json(json: &str) -> Result<CliModel, ModelJsonError> {
 
 fn resolve_see_also(
     model: &CliModel,
-    models: &[(String, CliModel, String)],
+    models: &[CliModelInput],
     reserve: bool,
     unresolved_links: &mut Vec<UnresolvedLink>,
 ) -> BTreeMap<Vec<String>, Vec<ResolvedLink>> {
@@ -1979,12 +2023,12 @@ fn resolve_see_also(
     }
     let targets = models
         .iter()
-        .map(|(_, model, slug)| {
+        .map(|input| {
             (
-                model.name.clone(),
+                input.model.name.clone(),
                 (
-                    format!("{slug}.html"),
-                    crate::search::command_anchors_by_path(model, reserve),
+                    format!("{}.html", input.slug),
+                    crate::search::command_anchors_by_path(&input.model, reserve),
                 ),
             )
         })

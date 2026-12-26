@@ -1,6 +1,6 @@
 //! Shared argv parsing and envelope output for `docli` and `cargo-docli`.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
@@ -9,9 +9,11 @@ use serde::Serialize;
 use crate::contract::{Envelope, ErrorBody};
 use crate::ops::{
     diff_schema_dirs, generate, parse_template_selector, parse_theme_json, show, templates_list,
-    templates_show, templates_validate, ArtifactReport, GenerateRequest, InputSource, ShowRequest,
-    TemplatesListResponse, TemplatesShowResponse, TemplatesValidateResponse,
+    templates_show, templates_validate, ArtifactReport, GenerateRequest, GenerateResponse,
+    InputSource, SchemaWarning, ShowRequest, TemplatesListResponse, TemplatesShowResponse,
+    TemplatesValidateResponse,
 };
+use crate::templates::{TemplateRef, ThemeMap};
 
 #[derive(Parser)]
 #[command(
@@ -156,6 +158,27 @@ pub struct SchemaInputArgs {
     pub schema_label: Option<String>,
 }
 
+struct GenerateArgs {
+    input: Vec<String>,
+    dotnet_project: Option<PathBuf>,
+    html: Option<PathBuf>,
+    html_file: Option<PathBuf>,
+    up_href: Option<String>,
+    up_label: Option<String>,
+    no_up_link: bool,
+    preview: bool,
+    template: Option<String>,
+    theme: Option<String>,
+    markdown: Option<PathBuf>,
+    index_name: Option<String>,
+    index_title: Option<String>,
+    no_index: bool,
+    cross_links: bool,
+    error_catalog: Box<ErrorCatalogArgs>,
+    strict_links: bool,
+    schema_input: Box<SchemaInputArgs>,
+}
+
 /// `templates` subcommand.
 #[derive(Subcommand)]
 pub enum TemplatesAction {
@@ -212,92 +235,12 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
             error_catalog,
             strict_links,
             schema_input,
-        } => {
-            let SchemaInputArgs {
-                schema_dir,
-                schema,
-                schema_membership,
-                schema_history,
-                schema_label,
-            } = *schema_input;
-            let template = match template.as_deref() {
-                Some(selector) => match parse_template_selector(selector) {
-                    Ok(template) => Some(template),
-                    Err(error) => finish(cli.json, Envelope::<()>::failure(error), |_| {}),
-                },
-                None => None,
-            };
-            let theme = match theme.as_deref() {
-                Some(json) => match parse_theme_json(json) {
-                    Ok(theme) => Some(theme),
-                    Err(error) => finish(cli.json, Envelope::<()>::failure(error), |_| {}),
-                },
-                None => None,
-            };
-            let mut inputs: Vec<InputSource> = input
-                .into_iter()
-                .map(|input| {
-                    if input == "-" {
-                        InputSource::Stdin
-                    } else {
-                        InputSource::File(PathBuf::from(input))
-                    }
-                })
-                .collect();
-            if let Some(csproj) = dotnet_project {
-                inputs.push(InputSource::DotnetProject(csproj));
-            } else if inputs.is_empty()
-                && schema_dir.is_none()
-                && schema.is_empty()
-                && schema_history.is_empty()
-                && schema_label.is_none()
-            {
-                inputs.push(InputSource::Stdin);
-            }
-            let schema_files = schema
-                .into_iter()
-                .map(|spec| {
-                    let Some((name, path)) = spec.split_once('=') else {
-                        return Err(format!(
-                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
-                        ));
-                    };
-                    let Some((database, engine)) = name.split_once('/') else {
-                        return Err(format!(
-                            "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
-                        ));
-                    };
-                    Ok((database.to_owned(), engine.to_owned(), PathBuf::from(path)))
-                })
-                .collect::<Result<Vec<_>, _>>();
-            let schema_files = match schema_files {
-                Ok(v) => v,
-                Err(message) => finish::<(), _>(
-                    cli.json,
-                    Envelope::failure(ErrorBody::usage(message)),
-                    |_| {},
-                ),
-            };
-            let schema_history = schema_history
-                .into_iter()
-                .map(|spec| {
-                    let (label, path) = spec.split_once('=').ok_or_else(|| {
-                        format!("invalid --schema-history {spec:?}; expected LABEL=DIR")
-                    })?;
-                    Ok((label.to_owned(), PathBuf::from(path)))
-                })
-                .collect::<Result<Vec<_>, String>>();
-            let schema_history = match schema_history {
-                Ok(v) => v,
-                Err(message) => finish::<(), _>(
-                    cli.json,
-                    Envelope::failure(ErrorBody::usage(message)),
-                    |_| {},
-                ),
-            };
-            let request = GenerateRequest {
-                inputs,
-                html_dir: html,
+        } => run_generate(
+            cli.json,
+            GenerateArgs {
+                input,
+                dotnet_project,
+                html,
                 html_file,
                 up_href,
                 up_label,
@@ -310,96 +253,11 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 index_title,
                 no_index,
                 cross_links,
-                error_catalogs: error_catalog.error_catalogs,
-                error_overlays: error_catalog.error_overlays,
-                error_catalog_dir: error_catalog.error_catalog_dir,
-                schema_dir,
-                schema_files,
-                schema_membership,
-                schema_history,
-                schema_label,
+                error_catalog,
                 strict_links,
-            };
-            let envelope = generate(request);
-            if !cli.json {
-                if let Some(warnings) = envelope
-                    .data
-                    .as_ref()
-                    .and_then(|data| data.warnings.as_ref())
-                {
-                    let mut groups = std::collections::BTreeMap::new();
-                    for warning in warnings {
-                        groups
-                            .entry(warning.code)
-                            .or_insert_with(Vec::new)
-                            .push(warning);
-                    }
-                    for (code, group) in groups {
-                        let locations = group
-                            .iter()
-                            .take(3)
-                            .map(|warning| {
-                                format!(
-                                    "{:?}{} {:?}",
-                                    warning.snapshot,
-                                    warning
-                                        .table
-                                        .as_ref()
-                                        .map(|t| format!(" / {t:?}"))
-                                        .unwrap_or_default(),
-                                    warning.field
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        eprintln!(
-                            "{}: {} occurrence(s); first locations: {}; {}",
-                            code.as_str(),
-                            group.len(),
-                            locations,
-                            code.fix()
-                        );
-                    }
-                }
-                let links = envelope
-                    .data
-                    .as_ref()
-                    .map(|data| {
-                        serde_json::to_value(&data.unresolved_links).expect("links serialize")
-                    })
-                    .or_else(|| {
-                        envelope
-                            .error
-                            .as_ref()
-                            .and_then(|error| error.details.get("unresolved_links").cloned())
-                    });
-                if let Some(links) = links.and_then(|value| value.as_array().cloned()) {
-                    for link in links {
-                        let cli = link["cli"].as_str().unwrap_or("(current)");
-                        let command = link["command"]
-                            .as_array()
-                            .map(|parts| {
-                                parts
-                                    .iter()
-                                    .filter_map(|part| part.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join(" ")
-                            })
-                            .unwrap_or_default();
-                        let target = if command.is_empty() {
-                            cli.to_owned()
-                        } else {
-                            format!("{cli} {command}")
-                        };
-                        eprintln!(
-                            "unresolved link: {} -> {target}",
-                            link["from"].as_str().unwrap_or("")
-                        );
-                    }
-                }
-            }
-            finish(cli.json, envelope, |data| print_artifacts(&data.outputs));
-        }
+                schema_input,
+            },
+        ),
         Command::Show {
             html,
             html_file,
@@ -442,6 +300,245 @@ pub fn run_with_args(app_name: &'static str, args: impl IntoIterator<Item = std:
                 );
             }
         },
+    }
+}
+
+fn run_generate(json: bool, args: GenerateArgs) -> ! {
+    let GenerateArgs {
+        input,
+        dotnet_project,
+        html,
+        html_file,
+        up_href,
+        up_label,
+        no_up_link,
+        preview,
+        template,
+        theme,
+        markdown,
+        index_name,
+        index_title,
+        no_index,
+        cross_links,
+        error_catalog,
+        strict_links,
+        schema_input,
+    } = args;
+    let SchemaInputArgs {
+        schema_dir,
+        schema,
+        schema_membership,
+        schema_history,
+        schema_label,
+    } = *schema_input;
+    let template = parse_template(template, json);
+    let theme = parse_theme(theme, json);
+    let has_schema_input = schema_dir.is_some()
+        || !schema.is_empty()
+        || !schema_history.is_empty()
+        || schema_label.is_some();
+    let inputs = input_sources(input, dotnet_project, has_schema_input);
+    let schema_files = parse_schema_files(schema, json);
+    let schema_history = parse_schema_history(schema_history, json);
+    let request = GenerateRequest {
+        inputs,
+        html_dir: html,
+        html_file,
+        up_href,
+        up_label,
+        no_up_link,
+        preview,
+        template,
+        theme,
+        markdown,
+        index_name,
+        index_title,
+        no_index,
+        cross_links,
+        error_catalogs: error_catalog.error_catalogs,
+        error_overlays: error_catalog.error_overlays,
+        error_catalog_dir: error_catalog.error_catalog_dir,
+        schema_dir,
+        schema_files,
+        schema_membership,
+        schema_history,
+        schema_label,
+        strict_links,
+    };
+    let envelope = generate(request);
+    report_generate(json, envelope)
+}
+
+fn parse_template(selector: Option<String>, json: bool) -> Option<TemplateRef> {
+    match selector.as_deref() {
+        Some(selector) => match parse_template_selector(selector) {
+            Ok(template) => Some(template),
+            Err(error) => finish(json, Envelope::<()>::failure(error), |_| {}),
+        },
+        None => None,
+    }
+}
+
+fn parse_theme(value: Option<String>, json: bool) -> Option<ThemeMap> {
+    match value.as_deref() {
+        Some(value) => match parse_theme_json(value) {
+            Ok(theme) => Some(theme),
+            Err(error) => finish(json, Envelope::<()>::failure(error), |_| {}),
+        },
+        None => None,
+    }
+}
+
+fn input_sources(
+    input: Vec<String>,
+    dotnet_project: Option<PathBuf>,
+    has_schema_input: bool,
+) -> Vec<InputSource> {
+    let mut inputs: Vec<InputSource> = input
+        .into_iter()
+        .map(|input| {
+            if input == "-" {
+                InputSource::Stdin
+            } else {
+                InputSource::File(PathBuf::from(input))
+            }
+        })
+        .collect();
+    if let Some(csproj) = dotnet_project {
+        inputs.push(InputSource::DotnetProject(csproj));
+    } else if inputs.is_empty() && !has_schema_input {
+        inputs.push(InputSource::Stdin);
+    }
+    inputs
+}
+
+fn parse_schema_files(specs: Vec<String>, json: bool) -> Vec<(String, String, PathBuf)> {
+    let files = specs
+        .into_iter()
+        .map(|spec| {
+            let Some((name, path)) = spec.split_once('=') else {
+                return Err(format!(
+                    "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                ));
+            };
+            let Some((database, engine)) = name.split_once('/') else {
+                return Err(format!(
+                    "invalid --schema {spec:?}; expected <database>/<engine>=<FILE>"
+                ));
+            };
+            Ok((database.to_owned(), engine.to_owned(), PathBuf::from(path)))
+        })
+        .collect::<Result<Vec<_>, _>>();
+    match files {
+        Ok(files) => files,
+        Err(message) => finish_usage(json, message),
+    }
+}
+
+fn parse_schema_history(specs: Vec<String>, json: bool) -> Vec<(String, PathBuf)> {
+    let history = specs
+        .into_iter()
+        .map(|spec| {
+            let (label, path) = spec
+                .split_once('=')
+                .ok_or_else(|| format!("invalid --schema-history {spec:?}; expected LABEL=DIR"))?;
+            Ok((label.to_owned(), PathBuf::from(path)))
+        })
+        .collect::<Result<Vec<_>, String>>();
+    match history {
+        Ok(history) => history,
+        Err(message) => finish_usage(json, message),
+    }
+}
+
+fn finish_usage(json: bool, message: String) -> ! {
+    finish::<(), _>(json, Envelope::failure(ErrorBody::usage(message)), |_| {})
+}
+
+fn report_generate(json: bool, envelope: Envelope<GenerateResponse>) -> ! {
+    if !json {
+        if let Some(warnings) = envelope
+            .data
+            .as_ref()
+            .and_then(|data| data.warnings.as_deref())
+        {
+            print_schema_warnings(warnings);
+        }
+        print_unresolved_links(&envelope);
+    }
+    finish(json, envelope, |data| print_artifacts(&data.outputs));
+}
+
+fn print_schema_warnings(warnings: &[SchemaWarning]) {
+    let mut groups = BTreeMap::new();
+    for warning in warnings {
+        groups
+            .entry(warning.code)
+            .or_insert_with(Vec::new)
+            .push(warning);
+    }
+    for (code, group) in groups {
+        let locations = group
+            .iter()
+            .take(3)
+            .map(|warning| {
+                format!(
+                    "{:?}{} {:?}",
+                    warning.snapshot,
+                    warning
+                        .table
+                        .as_ref()
+                        .map(|table| format!(" / {table:?}"))
+                        .unwrap_or_default(),
+                    warning.field
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        eprintln!(
+            "{}: {} occurrence(s); first locations: {}; {}",
+            code.as_str(),
+            group.len(),
+            locations,
+            code.fix()
+        );
+    }
+}
+
+fn print_unresolved_links(envelope: &Envelope<GenerateResponse>) {
+    let links = envelope
+        .data
+        .as_ref()
+        .map(|data| serde_json::to_value(&data.unresolved_links).expect("links serialize"))
+        .or_else(|| {
+            envelope
+                .error
+                .as_ref()
+                .and_then(|error| error.details.get("unresolved_links").cloned())
+        });
+    if let Some(links) = links.and_then(|value| value.as_array().cloned()) {
+        for link in links {
+            let cli = link["cli"].as_str().unwrap_or("(current)");
+            let command = link["command"]
+                .as_array()
+                .map(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|part| part.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_default();
+            let target = if command.is_empty() {
+                cli.to_owned()
+            } else {
+                format!("{cli} {command}")
+            };
+            eprintln!(
+                "unresolved link: {} -> {target}",
+                link["from"].as_str().unwrap_or("")
+            );
+        }
     }
 }
 
