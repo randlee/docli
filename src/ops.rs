@@ -552,13 +552,12 @@ fn source_label(source: &InputSource) -> String {
     }
 }
 
-fn load_schema_inputs(
+type SchemaInput = (String, String, PathBuf);
+
+fn collect_schema_inputs(
     req: &GenerateRequest,
-) -> Result<(crate::schema_snapshot::SchemaSet, Vec<String>), ErrorBody> {
-    use crate::schema_snapshot::{
-        check_set, parse_snapshot, DatabaseSchema, Membership, SafeName, SchemaSet,
-    };
-    use std::{collections::BTreeMap, fs};
+) -> Result<(Vec<SchemaInput>, Vec<String>), ErrorBody> {
+    use std::fs;
     let mut inputs = Vec::<(String, String, PathBuf)>::new();
     let mut ignored = Vec::new();
     if let Some(root) = &req.schema_dir {
@@ -638,6 +637,50 @@ fn load_schema_inputs(
     } else {
         inputs = req.schema_files.clone();
     }
+    Ok((inputs, ignored))
+}
+
+fn load_schema_membership(
+    path: Option<&Path>,
+) -> Result<Option<crate::schema_snapshot::Membership>, ErrorBody> {
+    use crate::schema_snapshot::Membership;
+    use std::fs;
+    if let Some(path) = path {
+        let text = fs::read_to_string(path).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let value: toml::Value = toml::from_str(&text).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        if !value.is_table() {
+            return Err(ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "",
+                "membership must be a TOML table",
+            ));
+        }
+        let json = serde_json::to_value(value).map_err(|e| {
+            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
+        })?;
+        let membership: Membership = serde_json::from_value(json).map_err(|e| {
+            ErrorBody::committed_input_invalid(
+                &path.display().to_string(),
+                "/shared",
+                &e.to_string(),
+            )
+        })?;
+        Ok(Some(membership))
+    } else {
+        Ok(None)
+    }
+}
+
+fn load_schema_inputs(
+    req: &GenerateRequest,
+) -> Result<(crate::schema_snapshot::SchemaSet, Vec<String>), ErrorBody> {
+    use crate::schema_snapshot::{check_set, parse_snapshot, DatabaseSchema, SafeName, SchemaSet};
+    use std::{collections::BTreeMap, fs};
+    let (inputs, mut ignored) = collect_schema_inputs(req)?;
     if inputs.is_empty() {
         let file = req
             .schema_dir
@@ -692,34 +735,7 @@ fn load_schema_inputs(
             .map_err(|e| ErrorBody::committed_input_invalid(&file, &e.key, &e.detail))?;
         grouped.entry(db).or_default().push(snap);
     }
-    let membership = if let Some(path) = &req.schema_membership {
-        let text = fs::read_to_string(path).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
-        let value: toml::Value = toml::from_str(&text).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
-        if !value.is_table() {
-            return Err(ErrorBody::committed_input_invalid(
-                &path.display().to_string(),
-                "",
-                "membership must be a TOML table",
-            ));
-        }
-        let json = serde_json::to_value(value).map_err(|e| {
-            ErrorBody::committed_input_invalid(&path.display().to_string(), "", &e.to_string())
-        })?;
-        let membership: Membership = serde_json::from_value(json).map_err(|e| {
-            ErrorBody::committed_input_invalid(
-                &path.display().to_string(),
-                "/shared",
-                &e.to_string(),
-            )
-        })?;
-        Some(membership)
-    } else {
-        None
-    };
+    let membership = load_schema_membership(req.schema_membership.as_deref())?;
     let mut databases = grouped
         .into_iter()
         .map(|(name, engines)| {
@@ -797,7 +813,7 @@ fn schema_input_file(root: Option<&Path>, path: &Path) -> String {
     path.display().to_string().replace('\\', "/")
 }
 
-fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+fn validate_schema_request(req: &GenerateRequest) -> Result<(), ErrorBody> {
     if req.schema_history.is_empty() != req.schema_label.is_none() {
         return Err(ErrorBody::usage(
             "--schema-history and --schema-label must be supplied together",
@@ -858,6 +874,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "--schema expects <database>/<engine>=<FILE> with non-empty names and file",
         ));
     }
+    Ok(())
+}
+
+fn validate_generate_request(req: &GenerateRequest) -> Result<bool, ErrorBody> {
+    validate_schema_request(req)?;
     if req.html_file.is_some() && (req.html_dir.is_some() || req.preview || req.inputs.len() > 1) {
         return Err(usage_problem(
             "--html-file requires one input and cannot be combined with --html or --preview".into(),
@@ -885,19 +906,23 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Provide an input source",
         ));
     }
-    let loaded_catalog = crate::error_catalog::load(
-        &req.error_catalogs,
-        &req.error_overlays,
-        req.error_catalog_dir.as_deref(),
-    )
-    .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
-    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
-        Some(render_reference_style(&req)?)
-    } else {
-        None
-    };
-    let (mut schema_pages, schema_counts, ignored, schema_warnings) = if has_schema_input {
-        let (schemas, ignored) = load_schema_inputs(&req)?;
+    Ok(has_schema_input)
+}
+
+struct SchemaOutput {
+    pages: Vec<render::schema::SchemaPage>,
+    counts: Option<serde_json::Value>,
+    ignored: Vec<String>,
+    warnings: Option<Vec<SchemaWarning>>,
+}
+
+fn prepare_schema_output(
+    req: &GenerateRequest,
+    has_schema_input: bool,
+    reference_style: Option<&str>,
+) -> Result<SchemaOutput, ErrorBody> {
+    let (pages, counts, ignored, warnings) = if has_schema_input {
+        let (schemas, ignored) = load_schema_inputs(req)?;
         let mut warnings = schema_input_warnings(&schemas, req.schema_label.as_deref());
         if req.schema_history.is_empty() {
             warnings.push(SchemaWarning {
@@ -910,7 +935,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         let mut versions = Vec::new();
         for (label, dir) in &req.schema_history {
-            let mut historic = req.clone();
+            let mut historic = (*req).clone();
             historic.schema_dir = Some(dir.clone());
             historic.schema_files.clear();
             historic.schema_membership = None;
@@ -937,7 +962,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             &schemas,
             &versions,
             &history,
-            reference_style.as_deref().expect("schema style"),
+            reference_style.expect("schema style"),
             if req.inputs.is_empty() || req.no_index {
                 None
             } else {
@@ -973,54 +998,54 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     } else {
         (Vec::new(), None, Vec::new(), None)
     };
-    if req.inputs.is_empty() {
-        let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
-            (
-                path.parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .unwrap_or(Path::new("."))
-                    .to_path_buf(),
-                None,
-            )
-        } else if req.preview {
-            let dir = preview_output_dir();
-            (dir.clone(), Some(dir))
-        } else {
-            (
-                req.html_dir
-                    .clone()
-                    .unwrap_or_else(|| PathBuf::from("site/cli")),
-                None,
-            )
-        };
-        let mut outputs = Vec::new();
-        let error_pages = render::error_catalog::render_pages_with_style(
-            &loaded_catalog,
-            reference_style.as_deref().unwrap_or(""),
-            "../schema/index.html",
-            true,
-            req.template
-                .as_ref()
-                .is_some_and(|t| *t != TemplateRef::bundled_default()),
-        )?;
-        add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty())?;
-        write_error_pages(&html_dir, error_pages, &mut outputs)?;
-        write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
-        return Ok(GenerateResponse {
-            operation: "generate",
-            input: "schema snapshots".into(),
-            model_name: String::new(),
-            html_dir,
-            preview_dir,
-            outputs,
-            ignored,
-            schema: schema_counts,
-            warnings: schema_warnings,
-            pages: None,
-            index: None,
-            unresolved_links: Vec::new(),
-        });
-    }
+    Ok(SchemaOutput {
+        pages,
+        counts,
+        ignored,
+        warnings,
+    })
+}
+
+fn generate_schema_only(
+    req: &GenerateRequest,
+    loaded_catalog: &[crate::schema::ErrorCodeSpec],
+    reference_style: Option<&str>,
+    mut schema_pages: Vec<render::schema::SchemaPage>,
+    schema_counts: Option<serde_json::Value>,
+    ignored: Vec<String>,
+    schema_warnings: Option<Vec<SchemaWarning>>,
+) -> Result<GenerateResponse, ErrorBody> {
+    let (html_dir, preview_dir) = html_destination(req);
+    let mut outputs = Vec::new();
+    let error_pages = render::error_catalog::render_pages_with_style(
+        loaded_catalog,
+        reference_style.unwrap_or(""),
+        "../schema/index.html",
+        true,
+        req.template
+            .as_ref()
+            .is_some_and(|t| *t != TemplateRef::bundled_default()),
+    )?;
+    add_error_navigation(&mut schema_pages, !loaded_catalog.is_empty())?;
+    write_error_pages(&html_dir, error_pages, &mut outputs)?;
+    write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
+    Ok(GenerateResponse {
+        operation: "generate",
+        input: "schema snapshots".into(),
+        model_name: String::new(),
+        html_dir,
+        preview_dir,
+        outputs,
+        ignored,
+        schema: schema_counts,
+        warnings: schema_warnings,
+        pages: None,
+        index: None,
+        unresolved_links: Vec::new(),
+    })
+}
+
+fn validate_cli_request(req: &GenerateRequest) -> Result<(), ErrorBody> {
     if req.cross_links && req.inputs.len() == 1 {
         return Err(usage_problem(
             "--cross-links requires multiple inputs".into(),
@@ -1072,7 +1097,11 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             "Use one input or omit --markdown",
         ));
     }
-    let (html_dir, preview_dir) = if let Some(path) = &req.html_file {
+    Ok(())
+}
+
+fn html_destination(req: &GenerateRequest) -> (PathBuf, Option<PathBuf>) {
+    if let Some(path) = &req.html_file {
         (
             path.parent()
                 .filter(|p| !p.as_os_str().is_empty())
@@ -1090,7 +1119,10 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
                 .unwrap_or_else(|| PathBuf::from("site/cli")),
             None,
         )
-    };
+    }
+}
+
+fn validate_output_collision(req: &GenerateRequest, html_dir: &Path) -> Result<(), ErrorBody> {
     if let Some(markdown) = &req.markdown {
         let html = req
             .html_file
@@ -1109,6 +1141,15 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             ));
         }
     }
+    Ok(())
+}
+
+type CliModelInput = (String, CliModel, String);
+
+fn load_cli_models(
+    req: &GenerateRequest,
+    index_name: &str,
+) -> Result<Vec<CliModelInput>, ErrorBody> {
     let mut models = Vec::new();
     let mut names = BTreeMap::<String, String>::new();
     let mut slugs = BTreeMap::<String, String>::new();
@@ -1178,21 +1219,16 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         models.push((label, model, slug));
     }
-    if !loaded_catalog.is_empty() {
-        for (_, model, _) in &mut models {
-            model.error_catalog = loaded_catalog.clone();
-        }
-    }
-    let error_catalog = loaded_catalog
-        .is_empty()
-        .then(|| {
-            models
-                .first()
-                .map(|(_, model, _)| model.error_catalog.clone())
-        })
-        .flatten()
-        .filter(|catalog| !catalog.is_empty())
-        .unwrap_or(loaded_catalog);
+    Ok(models)
+}
+
+fn render_cli_model_pages(
+    req: &GenerateRequest,
+    models: &[CliModelInput],
+    index_name: &str,
+    has_schema_input: bool,
+    has_errors: bool,
+) -> Result<(Vec<String>, Vec<UnresolvedLink>), ErrorBody> {
     let multi = models.len() > 1;
     let default_href = if multi && !req.no_index {
         encode_path_segment(index_name)
@@ -1222,7 +1258,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     let mut unresolved_links = Vec::new();
     let contexts: Vec<_> = models
         .iter()
-        .map(|(_, model, _)| resolve_see_also(model, &models, multi, &mut unresolved_links))
+        .map(|(_, model, _)| resolve_see_also(model, models, multi, &mut unresolved_links))
         .collect();
     if req.strict_links && !unresolved_links.is_empty() {
         return Err(ErrorBody::unresolved_links(
@@ -1250,12 +1286,19 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             req.theme.as_ref(),
             &page_context,
         )?;
-        rendered.push(add_reference_links(
-            html,
-            has_schema_input,
-            !error_catalog.is_empty(),
-        )?);
+        rendered.push(add_reference_links(html, has_schema_input, has_errors)?);
     }
+    Ok((rendered, unresolved_links))
+}
+
+fn render_cli_index(
+    req: &GenerateRequest,
+    models: &[CliModelInput],
+    index_name: &str,
+    has_schema_input: bool,
+    has_errors: bool,
+) -> Result<Option<String>, ErrorBody> {
+    let multi = models.len() > 1;
     let index_html = if multi && !req.no_index {
         let entries: Vec<IndexEntry> = models
             .iter()
@@ -1304,11 +1347,21 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         None
     };
     let index_html = index_html
-        .map(|html| add_reference_links(html, has_schema_input, !error_catalog.is_empty()))
+        .map(|html| add_reference_links(html, has_schema_input, has_errors))
         .transpose()?;
+    Ok(index_html)
+}
+
+fn write_cli_model_pages(
+    req: &GenerateRequest,
+    models: &[CliModelInput],
+    rendered: &[String],
+    html_dir: &Path,
+) -> Result<(Vec<ArtifactReport>, Vec<PageOutput>), ErrorBody> {
+    let multi = models.len() > 1;
     let mut outputs = Vec::new();
     let mut pages = Vec::new();
-    for ((_, model, slug), html) in models.iter().zip(&rendered) {
+    for ((_, model, slug), html) in models.iter().zip(rendered) {
         let path = req.html_file.clone().unwrap_or_else(|| {
             html_dir.join(if multi {
                 format!("{slug}.html")
@@ -1335,12 +1388,80 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         }
         outputs.push(report);
     }
+    Ok((outputs, pages))
+}
+
+fn write_cli_index_and_markdown(
+    req: &GenerateRequest,
+    models: &[CliModelInput],
+    html_dir: &Path,
+    index_name: &str,
+    index_html: Option<String>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<Option<PageOutput>, ErrorBody> {
+    let mut index_page = None;
+    if let Some(html) = index_html {
+        let path = html_dir.join(index_name);
+        if let Err(error) = write_file(&path, html.as_bytes()) {
+            let written = serialize_artifacts(outputs)?;
+            return Err(ErrorBody::io(error, &path, Some(written)));
+        }
+        let report = artifact("index", path, html.as_bytes());
+        index_page = Some(PageOutput {
+            name: req
+                .index_title
+                .clone()
+                .unwrap_or_else(|| "CLI Reference".into()),
+            path: report.path.clone(),
+            bytes: report.bytes,
+            sha256: report.sha256.clone(),
+        });
+        outputs.push(report);
+    }
+    if let Some(markdown_path) = &req.markdown {
+        let markdown = render::markdown::render(&models[0].1);
+        if let Err(error) = write_file(markdown_path, markdown.as_bytes()) {
+            let written = serialize_artifacts(outputs)?;
+            return Err(ErrorBody::io(error, markdown_path, Some(written)));
+        }
+        outputs.push(artifact(
+            "markdown",
+            markdown_path.clone(),
+            markdown.as_bytes(),
+        ));
+    }
+    Ok(index_page)
+}
+
+struct CliReferences<'a> {
+    req: &'a GenerateRequest,
+    models: &'a [CliModelInput],
+    index_name: &'a str,
+    has_schema_input: bool,
+    error_catalog: &'a [crate::schema::ErrorCodeSpec],
+    reference_style: Option<&'a str>,
+}
+
+fn write_cli_reference_pages(
+    references: CliReferences<'_>,
+    html_dir: &Path,
+    mut schema_pages: Vec<render::schema::SchemaPage>,
+    outputs: &mut Vec<ArtifactReport>,
+) -> Result<(), ErrorBody> {
+    let CliReferences {
+        req,
+        models,
+        index_name,
+        has_schema_input,
+        error_catalog,
+        reference_style,
+    } = references;
     let error_style = if error_catalog.is_empty() {
         String::new()
-    } else if let Some(style) = &reference_style {
-        style.clone()
+    } else if let Some(style) = reference_style {
+        style.to_owned()
     } else {
-        render_reference_style(&req)?
+        render_reference_style(req)?
     };
     let root_file = req
         .html_file
@@ -1356,7 +1477,7 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         format!("../{}", crate::templates::page::escape_html(root_file))
     };
     let error_pages = render::error_catalog::render_pages_with_style(
-        &error_catalog,
+        error_catalog,
         &error_style,
         &error_crumb,
         has_schema_input,
@@ -1365,35 +1486,98 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
             .is_some_and(|t| *t != TemplateRef::bundled_default()),
     )?;
     add_error_navigation(&mut schema_pages, !error_catalog.is_empty())?;
-    write_error_pages(&html_dir, error_pages, &mut outputs)?;
-    write_schema_pages(&html_dir, schema_pages, &mut outputs)?;
-    let mut index_page = None;
-    if let Some(html) = index_html {
-        let path = html_dir.join(index_name);
-        if let Err(error) = write_file(&path, html.as_bytes()) {
-            let written = serialize_artifacts(&outputs)?;
-            return Err(ErrorBody::io(error, &path, Some(written)));
-        }
-        let report = artifact("index", path, html.as_bytes());
-        index_page = Some(PageOutput {
-            name: req
-                .index_title
-                .clone()
-                .unwrap_or_else(|| "CLI Reference".into()),
-            path: report.path.clone(),
-            bytes: report.bytes,
-            sha256: report.sha256.clone(),
-        });
-        outputs.push(report);
+    write_error_pages(html_dir, error_pages, outputs)?;
+    write_schema_pages(html_dir, schema_pages, outputs)?;
+    Ok(())
+}
+
+fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
+    let has_schema_input = validate_generate_request(&req)?;
+    let loaded_catalog = crate::error_catalog::load(
+        &req.error_catalogs,
+        &req.error_overlays,
+        req.error_catalog_dir.as_deref(),
+    )
+    .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
+    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
+        Some(render_reference_style(&req)?)
+    } else {
+        None
+    };
+    let SchemaOutput {
+        pages: schema_pages,
+        counts: schema_counts,
+        ignored,
+        warnings: schema_warnings,
+    } = prepare_schema_output(&req, has_schema_input, reference_style.as_deref())?;
+    if req.inputs.is_empty() {
+        return generate_schema_only(
+            &req,
+            &loaded_catalog,
+            reference_style.as_deref(),
+            schema_pages,
+            schema_counts,
+            ignored,
+            schema_warnings,
+        );
     }
-    if let Some(markdown_path) = req.markdown {
-        let markdown = render::markdown::render(&models[0].1);
-        if let Err(error) = write_file(&markdown_path, markdown.as_bytes()) {
-            let written = serialize_artifacts(&outputs)?;
-            return Err(ErrorBody::io(error, &markdown_path, Some(written)));
+    validate_cli_request(&req)?;
+    let index_name = req.index_name.as_deref().unwrap_or("index.html");
+    let (html_dir, preview_dir) = html_destination(&req);
+    validate_output_collision(&req, &html_dir)?;
+    let mut models = load_cli_models(&req, index_name)?;
+    if !loaded_catalog.is_empty() {
+        for (_, model, _) in &mut models {
+            model.error_catalog = loaded_catalog.clone();
         }
-        outputs.push(artifact("markdown", markdown_path, markdown.as_bytes()));
     }
+    let error_catalog = loaded_catalog
+        .is_empty()
+        .then(|| {
+            models
+                .first()
+                .map(|(_, model, _)| model.error_catalog.clone())
+        })
+        .flatten()
+        .filter(|catalog| !catalog.is_empty())
+        .unwrap_or(loaded_catalog);
+    let multi = models.len() > 1;
+    let (rendered, unresolved_links) = render_cli_model_pages(
+        &req,
+        &models,
+        index_name,
+        has_schema_input,
+        !error_catalog.is_empty(),
+    )?;
+    let index_html = render_cli_index(
+        &req,
+        &models,
+        index_name,
+        has_schema_input,
+        !error_catalog.is_empty(),
+    )?;
+    let (mut outputs, pages) = write_cli_model_pages(&req, &models, &rendered, &html_dir)?;
+    write_cli_reference_pages(
+        CliReferences {
+            req: &req,
+            models: &models,
+            index_name,
+            has_schema_input,
+            error_catalog: &error_catalog,
+            reference_style: reference_style.as_deref(),
+        },
+        &html_dir,
+        schema_pages,
+        &mut outputs,
+    )?;
+    let index_page = write_cli_index_and_markdown(
+        &req,
+        &models,
+        &html_dir,
+        index_name,
+        index_html,
+        &mut outputs,
+    )?;
     Ok(GenerateResponse {
         operation: "generate",
         input: models[0].0.clone(),
