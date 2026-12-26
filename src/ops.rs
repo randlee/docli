@@ -1513,6 +1513,29 @@ fn write_cli_reference_pages(
     Ok(())
 }
 
+fn reference_style_for_generate(
+    req: &GenerateRequest,
+    has_schema_input: bool,
+    has_errors: bool,
+) -> Result<Option<String>, ErrorBody> {
+    if has_schema_input || has_errors {
+        Ok(Some(render_reference_style(req)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn style_for_schema_input(
+    has_schema_input: bool,
+    reference_style: Option<&str>,
+) -> Result<Option<&str>, ErrorBody> {
+    match (has_schema_input, reference_style) {
+        (true, Some(style)) => Ok(Some(style)),
+        (true, None) => Err(ErrorBody::internal("schema style missing for schema input")),
+        (false, _) => Ok(None),
+    }
+}
+
 fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
     let has_schema_input = validate_generate_request(&req)?;
     let loaded_catalog = crate::error_catalog::load(
@@ -1521,20 +1544,10 @@ fn generate_inner(req: GenerateRequest) -> Result<GenerateResponse, ErrorBody> {
         req.error_catalog_dir.as_deref(),
     )
     .map_err(|error| ErrorBody::committed_input_invalid(&error.file, &error.key, &error.detail))?;
-    let reference_style = if has_schema_input || !loaded_catalog.is_empty() {
-        Some(render_reference_style(&req)?)
-    } else {
-        None
-    };
-    let schema_reference_style = if has_schema_input {
-        Some(
-            reference_style
-                .as_deref()
-                .ok_or_else(|| ErrorBody::internal("schema style missing for schema input"))?,
-        )
-    } else {
-        None
-    };
+    let reference_style =
+        reference_style_for_generate(&req, has_schema_input, !loaded_catalog.is_empty())?;
+    let schema_reference_style =
+        style_for_schema_input(has_schema_input, reference_style.as_deref())?;
     let SchemaOutput {
         pages: schema_pages,
         counts: schema_counts,
