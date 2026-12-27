@@ -120,6 +120,24 @@ fn sample_catalog_groups_shared_wire_and_applies_overlay() {
     assert_eq!(entry.class.as_deref(), Some("INPUT"));
     assert_eq!(entry.placeholders[0].name, "name");
 
+    let rate_low = catalog
+        .iter()
+        .find(|entry| entry.code == "DEMO.RATE_LOW")
+        .unwrap();
+    assert_eq!(rate_low.meaning, "rate {rate} at slot {slot}");
+    assert_eq!(rate_low.severity.as_deref(), Some("warning"));
+    assert_eq!(rate_low.hint.as_deref(), Some("raise the rate"));
+    assert_eq!(rate_low.description.as_deref(), Some(""));
+    assert_eq!(rate_low.placeholders.len(), 2);
+    assert_eq!(rate_low.placeholders[0].name, "rate");
+    assert_eq!(rate_low.placeholders[0].kind.as_deref(), Some("f64"));
+    assert_eq!(rate_low.placeholders[1].name, "slot");
+    assert_eq!(rate_low.placeholders[1].kind.as_deref(), Some("usize"));
+    assert_eq!(
+        rate_low.placeholders[1].description.as_deref(),
+        Some("Slot that was measured.")
+    );
+
     let response = generate(generate_request(
         temp.path(),
         vec![fixture("catalog.sample.json")],
@@ -389,6 +407,10 @@ fn real_sc_compose_catalogs_render_end_to_end() {
         .filter(|path| path.file_name().unwrap() != "index.html")
         .collect::<Vec<_>>();
     assert_eq!(detail_pages.len(), 150);
+    for code in ["BEADS_OUTPUT_PATH_INVALID", "BEADS_GRAPH_CONFLICT"] {
+        let entry = catalog.iter().find(|entry| entry.code == code).unwrap();
+        assert_eq!(entry.alternative_messages.len(), 1, "{code}");
+    }
     let mut actual_names: Vec<_> = fs::read_dir(&error_dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -424,6 +446,8 @@ fn real_sc_compose_catalogs_render_end_to_end() {
     for page in detail_pages {
         let html = fs::read_to_string(page).unwrap();
         assert!(!html.contains("id=\"docli-data\""));
+        // The largest detail page in the pinned 1.11.0 fixture set is 5,090 bytes.
+        assert!(html.len() < 6_000, "unexpectedly large detail page");
     }
 }
 

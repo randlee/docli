@@ -301,6 +301,8 @@ fn push_term(terms: &mut Vec<String>, value: &str) {
 
 #[cfg(test)]
 mod search_index {
+    #[cfg(feature = "render")]
+    use super::reference_name;
     use super::{matching_anchors, search_index};
     use crate::schema::CliModel;
 
@@ -435,6 +437,34 @@ mod search_index {
         unique.sort_unstable();
         unique.dedup();
         assert_eq!(anchors.len(), unique.len());
+    }
+
+    #[cfg(feature = "render")]
+    #[test]
+    fn reference_name_hash_fallback_is_stable_distinct_and_bounded() {
+        use sha2::{Digest, Sha256};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let values = ["日本語", "!!!", "猫"];
+        let mut used = BTreeSet::new();
+        let names: BTreeMap<_, _> = values
+            .iter()
+            .map(|value| (*value, reference_name(value, "error", &mut used)))
+            .collect();
+        assert_eq!(names.values().collect::<BTreeSet<_>>().len(), values.len());
+        for (value, name) in &names {
+            let digest = format!("{:x}", Sha256::digest(value.as_bytes()));
+            assert_eq!(name, &format!("error-{}", &digest[..8]));
+            assert_eq!(name.len(), "error-12345678".len());
+        }
+
+        let mut reverse_used = BTreeSet::new();
+        let reverse_names: BTreeMap<_, _> = values
+            .iter()
+            .rev()
+            .map(|value| (*value, reference_name(value, "error", &mut reverse_used)))
+            .collect();
+        assert_eq!(names, reverse_names);
     }
 
     #[test]

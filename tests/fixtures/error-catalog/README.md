@@ -1,6 +1,6 @@
 # Vendored sc-error catalog inputs
 
-These files are pinned to `randlee/sc-compose` commit
+These files are pinned to sc-compose 1.11.0 (`fa379cb6`), commit
 `fa379cb6558ae3b0fcca889aeb3947bf9582db20` (2026-12-26):
 
 - `catalog-1.schema.json` from `schemas/catalog-1.json`
