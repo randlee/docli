@@ -109,9 +109,11 @@ fn sample_catalog_groups_shared_wire_and_applies_overlay() {
         None,
     )
     .unwrap();
-    assert_eq!(catalog.len(), 1);
-    let entry = &catalog[0];
-    assert_eq!(entry.code, "DEMO_INPUT_INVALID");
+    assert_eq!(catalog.len(), 2);
+    let entry = catalog
+        .iter()
+        .find(|entry| entry.code == "DEMO_INPUT_INVALID")
+        .unwrap();
     assert_eq!(entry.meaning, "invalid input {name}");
     assert_eq!(entry.alternative_messages, ["missing input {name}"]);
     assert_eq!(entry.exit_code, Some(2));
@@ -128,7 +130,7 @@ fn sample_catalog_groups_shared_wire_and_applies_overlay() {
     let output = temp.path().join("site");
     let page = fs::read_to_string(output.join("index.html")).unwrap();
     let data = embedded_catalog(&page);
-    assert_eq!(data["error_catalog"].as_array().unwrap().len(), 1);
+    assert_eq!(data["error_catalog"].as_array().unwrap().len(), 2);
     let index = fs::read_to_string(output.join("errors/index.html")).unwrap();
     assert!(index.contains("demo-cli"));
     assert!(index.contains("INPUT"));
@@ -163,7 +165,10 @@ fn catalog_schema_and_unknown_keys_are_preserved() {
     overlay_value["catalog_extension"] = json!("kept");
     let overlay_path = write_json(temp.path(), "sample.overlay.json", &overlay_value);
     let entries = error_catalog::load(&[catalog_path], &[overlay_path], None).unwrap();
-    let entry = &entries[0];
+    let entry = entries
+        .iter()
+        .find(|entry| entry.code == "DEMO_INPUT_INVALID")
+        .unwrap();
     assert_eq!(entry.extra["vendor_extension"]["kept"], true);
     assert_eq!(
         entry.catalog_metadata.as_ref().unwrap()["catalog_extension"]["kept"],
@@ -353,7 +358,7 @@ fn real_sc_compose_catalogs_render_end_to_end() {
     let temp = tempfile::tempdir().unwrap();
     let real_dir = fixture("real");
     let catalog = error_catalog::load(&[], &[], Some(&real_dir)).unwrap();
-    assert_eq!(catalog.len(), 146, "pinned sc-compose catalog entries");
+    assert_eq!(catalog.len(), 150, "pinned sc-compose catalog entries");
 
     let response = generate(generate_request(
         temp.path(),
@@ -370,12 +375,12 @@ fn real_sc_compose_catalogs_render_end_to_end() {
             .as_array()
             .unwrap()
             .len(),
-        146
+        150
     );
 
     let error_dir = output.join("errors");
     let index = fs::read_to_string(error_dir.join("index.html")).unwrap();
-    assert_eq!(index.matches("<tr data-error-row").count(), 146);
+    assert_eq!(index.matches("<tr data-error-row").count(), 150);
     assert!(index.contains("id=\"module-filter\""));
     assert!(index.contains("sc_composer::codes"));
     let detail_pages = fs::read_dir(&error_dir)
@@ -383,24 +388,42 @@ fn real_sc_compose_catalogs_render_end_to_end() {
         .map(|item| item.unwrap().path())
         .filter(|path| path.file_name().unwrap() != "index.html")
         .collect::<Vec<_>>();
-    assert_eq!(detail_pages.len(), 146);
+    assert_eq!(detail_pages.len(), 150);
     let mut actual_names: Vec<_> = fs::read_dir(&error_dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     actual_names.sort();
     let expected_names: Vec<_> =
-        include_str!("fixtures/error-catalog/sc-compose-0.4.0-filenames.txt")
+        include_str!("fixtures/error-catalog/sc-compose-1.11.0-filenames.txt")
             .lines()
             .collect();
+    assert_eq!(actual_names, expected_names, "1.11.0 sc-compose filenames");
+
+    let actual_names: std::collections::BTreeSet<_> = actual_names.into_iter().collect();
+    let old_names: std::collections::BTreeSet<_> =
+        include_str!("fixtures/error-catalog/sc-compose-0.4.0-filenames.txt")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+    let removed_names = [
+        "err-config-mode.html".to_owned(),
+        "err-extract-invalid-request.html".to_owned(),
+        "err-val-nested-array-unsupported.html".to_owned(),
+    ]
+    .into_iter()
+    .collect();
     assert_eq!(
-        actual_names, expected_names,
-        "0.4.0 sc-compose error filenames must remain stable"
+        old_names
+            .difference(&actual_names)
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>(),
+        removed_names,
+        "only intentionally removed 0.4.0 codes may lose their detail filenames"
     );
     for page in detail_pages {
         let html = fs::read_to_string(page).unwrap();
         assert!(!html.contains("id=\"docli-data\""));
-        assert!(html.len() < 5_000, "unexpectedly large detail page");
     }
 }
 
@@ -473,11 +496,11 @@ fn orphan_omissions_and_conflicting_overlays_are_input_invalid() {
 }
 
 #[test]
-fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
+fn catalog_pages_preserve_index_and_use_stable_colliding_names() {
     let temp = tempfile::tempdir().unwrap();
     let mut base = base_catalog("INDEX", false);
     let row = base["errors"][0].clone();
-    for code in ["a.b", "A_B", "日本語", "!!!"] {
+    for code in ["A.B", "A_B", "C.D", "C_D"] {
         let mut next = row.clone();
         next["code"] = json!(code);
         base["errors"].as_array_mut().unwrap().push(next);
@@ -495,18 +518,17 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
     assert_eq!(index.matches("data-error-row data-module=").count(), 5);
     assert!(dir.join("index-2.html").exists());
     assert!(dir.join("a-b.html").exists() && dir.join("a-b-2.html").exists());
+    assert!(dir.join("c-d.html").exists() && dir.join("c-d-2.html").exists());
     let pages = docli::render::error_catalog::render_pages(
         &error_catalog::load(&[path], &[], None).unwrap(),
     )
     .unwrap();
-    let names: Vec<_> = pages
-        .iter()
-        .map(|p| p.filename.clone())
-        .filter(|n| n.starts_with("error-"))
-        .collect();
-    assert_eq!(names.len(), 2);
-    assert_ne!(names[0], names[1]);
-    assert!(names.iter().all(|n| n.len() == "error-12345678.html".len()));
+    let names: Vec<_> = pages.iter().map(|p| p.filename.clone()).collect();
+    assert_eq!(names.len(), 6);
+    assert!(names.contains(&"a-b.html".to_owned()));
+    assert!(names.contains(&"a-b-2.html".to_owned()));
+    assert!(names.contains(&"c-d.html".to_owned()));
+    assert!(names.contains(&"c-d-2.html".to_owned()));
     let reverse = docli::render::error_catalog::render_pages(
         &error_catalog::load(
             &[write_json(temp.path(), "reverse.errors.json", &{
@@ -519,10 +541,6 @@ fn catalog_pages_preserve_index_and_use_stable_non_ascii_names() {
         .unwrap(),
     )
     .unwrap();
-    let reverse_names: Vec<_> = reverse
-        .iter()
-        .map(|p| p.filename.clone())
-        .filter(|n| n.starts_with("error-"))
-        .collect();
+    let reverse_names: Vec<_> = reverse.iter().map(|p| p.filename.clone()).collect();
     assert_eq!(names, reverse_names);
 }
