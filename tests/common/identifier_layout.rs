@@ -11,9 +11,7 @@ fn replace_once(input: &mut String, from: &str, to: &str) {
 
 pub fn without_identifier_layout(html: &str, argument_table: bool, two_pane_pack: bool) -> String {
     let mut out = html.to_owned();
-    replace_once(
-        &mut out,
-        r#"
+    let table_layout = r#"
 @media screen and (min-width:761px) {
   .docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}
   .docli-argument-table td:last-child {overflow-wrap:anywhere}
@@ -25,9 +23,23 @@ pub fn without_identifier_layout(html: &str, argument_table: bool, two_pane_pack
   .docli-argument-table th:nth-child(n+4):not(:last-child) {font-size:.7rem}
 }
 @media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}
-"#,
-        if two_pane_pack { "\n" } else { "" },
-    );
+"#;
+    let cli_doc_layout = r#"
+@media screen and (min-width:761px) {
+  .docli-identifier {display:inline-block; width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal; overflow-x:auto; vertical-align:top}
+  .docli-identifier > span {white-space:nowrap}
+}
+@media print, screen and (max-width:760px) {.docli-identifier wbr {display:none}}
+"#;
+    if argument_table {
+        replace_once(
+            &mut out,
+            table_layout,
+            if two_pane_pack { "\n" } else { "" },
+        );
+    } else {
+        replace_once(&mut out, cli_doc_layout, "");
+    }
     replace_once(
         &mut out,
         r#"  function identifierSpan(text) {
@@ -95,6 +107,15 @@ pub fn without_identifier_layout(html: &str, argument_table: bool, two_pane_pack
   .docli-argument-table td:nth-child(3) .docli-identifier,
   .docli-argument-table td:nth-child(6) .docli-identifier {max-width:clamp(8ch,calc(8ch + 25vw - 240px),24ch)}
   .docli-argument-table td.docli-choices > .docli-identifier {display:inline; width:auto; max-width:none; overflow:visible}
+}
+"#,
+            "",
+        );
+        replace_once(
+            &mut out,
+            r#"
+@media screen and (min-width:761px) and (max-width:1240px) {
+  .docli-argument-table td:nth-child(3) .docli-identifier {width:min-content; min-width:0; max-width:16ch}
 }
 "#,
             "",

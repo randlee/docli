@@ -118,7 +118,7 @@ def test_api_transport_is_bounded_read_only_and_does_not_echo_failure_body():
 
 def test_empty_read_token_fails_with_secret_and_permission_guidance():
     with patch.dict(os.environ, {"GH_TOKEN": ""}), patch("release_immutability.subprocess.run") as run:
-        with pytest.raises(ImmutabilityError, match="IMMUTABLE_RELEASES_READ_TOKEN.*Administration:read"):
+        with pytest.raises(ImmutabilityError, match="GH_TOKEN.*IMMUTABLE_RELEASES_READ_TOKEN.*Administration:read"):
             api("repos/o/r/immutable-releases")
         run.assert_not_called()
 

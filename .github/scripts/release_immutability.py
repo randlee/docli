@@ -16,7 +16,7 @@ def api(path):
     """Return HTTP status and JSON, without printing credentials or API bodies."""
     if not os.environ.get("GH_TOKEN"):
         raise ImmutabilityError(
-            "IMMUTABLE_RELEASES_READ_TOKEN is missing or empty; configure it with repository Administration:read access"
+            "GH_TOKEN is missing or empty (set it from IMMUTABLE_RELEASES_READ_TOKEN with repository Administration:read access)"
         )
     try:
         result = subprocess.run(

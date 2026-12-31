@@ -82,3 +82,7 @@ code{overflow-wrap:anywhere}
   .docli-argument-table td:nth-child(6) .docli-identifier {max-width:clamp(8ch,calc(8ch + 25vw - 240px),24ch)}
   .docli-argument-table td.docli-choices > .docli-identifier {display:inline; width:auto; max-width:none; overflow:visible}
 }
+
+@media screen and (min-width:761px) and (max-width:1240px) {
+  .docli-argument-table td:nth-child(3) .docli-identifier {width:min-content; min-width:0; max-width:16ch}
+}

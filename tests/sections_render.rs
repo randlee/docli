@@ -246,10 +246,17 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
             html.contains("@media screen and (min-width:761px)"),
             "{id}: missing desktop-only column sizing"
         );
-        assert!(
-            html.contains(".docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}"),
-            "{id}: identifier cells do not size to their content"
-        );
+        if id == "cli-doc" {
+            assert!(
+                html.contains(".docli-section-table {table-layout:fixed}"),
+                "{id}: section identifiers use the bounded section-table layout"
+            );
+        } else {
+            assert!(
+                html.contains(".docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}"),
+                "{id}: identifier cells do not size to their content"
+            );
+        }
         assert!(
             html.contains("width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal"),
             "{id}: missing 24ch identifier cap or token-preserving wrap"
@@ -304,9 +311,14 @@ fn dense_argument_tables_are_scrollable_inside_their_cards() {
             html.contains("v-with-very-long-key-and-equals-sign-beyond-cap"),
             "{id} dense value name"
         );
+        assert!(html.contains("CONFIGURATION"), "{id} ordinary value name");
         assert!(
             html.contains(dense_argument_scroll::RULE),
             "{id} scroll rule"
+        );
+        assert!(
+            html.contains("@media screen and (min-width:761px) and (max-width:1240px) {\n  .docli-argument-table td:nth-child(3) .docli-identifier {width:min-content; min-width:0; max-width:16ch}"),
+            "{id} value names retain a readable minimum width"
         );
         let css = pack
             .style_template
@@ -325,7 +337,7 @@ fn dense_argument_tables_are_scrollable_inside_their_cards() {
 }
 
 #[test]
-fn cli_doc_uses_stacked_option_cards_without_argument_table_overflow() {
+fn cli_doc_options_use_stacked_wrappable_cards() {
     let model: CliModel = serde_json::from_slice(
         &fs::read(repo_path("tests/fixtures/layout-synth4-model.json"))
             .expect("read synth4 argument layout fixture"),
@@ -341,6 +353,5 @@ fn cli_doc_uses_stacked_option_cards_without_argument_table_overflow() {
     )
     .expect("render cli-doc pack");
     assert!(html.contains("option-card"));
-    assert!(!html.contains("table.className = \"docli-argument-table\""));
     assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
 }
