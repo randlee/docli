@@ -353,5 +353,6 @@ fn cli_doc_options_use_stacked_wrappable_cards() {
     )
     .expect("render cli-doc pack");
     assert!(html.contains("option-card"));
+    assert!(!html.contains("table.className = \"docli-argument-table\""));
     assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
 }
