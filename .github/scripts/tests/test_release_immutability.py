@@ -1,5 +1,6 @@
 """No network or publication: exercise immutable-release admission and receipts."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -101,7 +102,7 @@ def test_inventory_error_not_absence_and_pagination_finds_existing_release():
 
 
 def test_api_transport_is_bounded_read_only_and_does_not_echo_failure_body():
-    with patch("release_immutability.subprocess.run") as run:
+    with patch.dict(os.environ, {"GH_TOKEN": "test-read-token"}), patch("release_immutability.subprocess.run") as run:
         run.return_value = subprocess.CompletedProcess([], 0, 'HTTP/2.0 200 OK\ncontent-type: application/json\n\n{"enabled":true}', '')
         assert api("repos/o/r/immutable-releases") == (200, {"enabled": True})
         assert run.call_args.kwargs["timeout"] == 30
@@ -113,6 +114,13 @@ def test_api_transport_is_bounded_read_only_and_does_not_echo_failure_body():
         run.side_effect = subprocess.TimeoutExpired("gh", 30)
         with pytest.raises(ImmutabilityError, match="timed out"):
             api("repos/o/r/immutable-releases")
+
+
+def test_empty_read_token_fails_with_secret_and_permission_guidance():
+    with patch.dict(os.environ, {"GH_TOKEN": ""}), patch("release_immutability.subprocess.run") as run:
+        with pytest.raises(ImmutabilityError, match="IMMUTABLE_RELEASES_READ_TOKEN.*Administration:read"):
+            api("repos/o/r/immutable-releases")
+        run.assert_not_called()
 
 
 def test_shared_workflow_admission_and_finalization_order():

@@ -21,7 +21,7 @@
       "name": "long-option-key-with-no-room-left-for-the-next-column",
       "long": "--long-option-key-with-no-room-left-for-the-next-column",
       "short": "-k",
-      "value_name": "VALUE-NAME-WITH-A-LONG-HYPHENATED-SUFFIX-1234567890",
+      "value_name": "VALUE-NAME-FOR-SYNTH4",
       "help": "A deliberately long description that exercises the final table column at the same time.",
       "required": true,
       "default_value": "DEFAULT_WITH_UNDERSCORES_AND_NO_NATURAL_BREAKPOINTS_12345678901234567890",

@@ -8,6 +8,9 @@ use docli::schema::CliModel;
 use docli::templates::{render_pack, resolve_pack, BundledPackId, TemplateRef, ThemeMap};
 use serde_json::Value;
 
+#[path = "common/dense_argument_scroll.rs"]
+mod dense_argument_scroll;
+
 const SECTION_MODEL: &str = r#"{
   "name":"demo",
   "description":"CLI sections",
@@ -301,13 +304,17 @@ fn dense_argument_tables_are_scrollable_inside_their_cards() {
             html.contains("v-with-very-long-key-and-equals-sign-beyond-cap"),
             "{id} dense value name"
         );
+        assert!(
+            html.contains(dense_argument_scroll::RULE),
+            "{id} scroll rule"
+        );
         let css = pack
             .style_template
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
         let scroll_rule = css
-            .find(".card:has(> .docli-argument-table) { overflow-x: auto; }")
+            .find(dense_argument_scroll::RULE)
             .unwrap_or_else(|| panic!("{id} dense argument card must contain horizontal overflow"));
         let first_media = css.find("@media screen").expect("screen media query");
         assert!(
@@ -315,4 +322,25 @@ fn dense_argument_tables_are_scrollable_inside_their_cards() {
             "{id} argument card overflow must apply at desktop stress widths"
         );
     }
+}
+
+#[test]
+fn cli_doc_uses_stacked_option_cards_without_argument_table_overflow() {
+    let model: CliModel = serde_json::from_slice(
+        &fs::read(repo_path("tests/fixtures/layout-synth4-model.json"))
+            .expect("read synth4 argument layout fixture"),
+    )
+    .expect("parse synth4 argument layout fixture");
+    let pack = resolve_pack(&TemplateRef::dir(repo_path("templates/html/cli-doc")))
+        .expect("resolve cli-doc pack");
+    let html = render_pack(
+        &pack,
+        &model,
+        &ThemeMap::new(),
+        &docli::templates::RenderContext::default(),
+    )
+    .expect("render cli-doc pack");
+    assert!(html.contains("option-card"));
+    assert!(!html.contains("table.className = \"docli-argument-table\""));
+    assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
 }

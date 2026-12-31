@@ -2,10 +2,14 @@
 
 //! Byte-lock both renderers against `fixtures/contract/`.
 
+#[path = "common/dense_argument_scroll.rs"]
+mod dense_argument_scroll;
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
 #[path = "common/strict_json.rs"]
 mod strict_json;
+
+use dense_argument_scroll::RULE;
 
 use std::fs;
 use std::path::PathBuf;
@@ -157,10 +161,8 @@ fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
     let before = strip_json_payload(&before, "docli-data");
     // #111 adds a card-local scrollport for unusually dense argument tables;
     // keep this historical e.8 comparison focused on the e.8 projection delta.
-    let after = after.replace(
-        ".card:has(> .docli-argument-table) { overflow-x: auto; }\n",
-        "",
-    );
+    assert!(after.contains(RULE), "contract output scroll rule");
+    let after = after.replace(&format!("{RULE}\n"), "");
     let after = strip_json_payload(
         &identifier_layout::without_identifier_layout(&after, true, false),
         "docli-data",
