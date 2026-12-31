@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, fail-closed GitHub immutable release state and receipt check."""
+"""Read-only, fail-closed repository setting and release immutability check."""
 import argparse
 import json
 import os
@@ -14,6 +14,10 @@ class ImmutabilityError(RuntimeError):
 
 def api(path):
     """Return HTTP status and JSON, without printing credentials or API bodies."""
+    if not os.environ.get("GH_TOKEN"):
+        raise ImmutabilityError(
+            "GH_TOKEN is missing or empty (set it from IMMUTABLE_RELEASES_READ_TOKEN with repository Administration:read access)"
+        )
     try:
         result = subprocess.run(
             ["gh", "api", "--include", "-H", "Accept: application/vnd.github+json",
@@ -44,10 +48,12 @@ def check(repository, tag, *, finalized=False, replace_assets=False, query=api):
         raise ImmutabilityError("invalid release tag")
     if replace_assets:
         raise ImmutabilityError("immutable releases prohibit replace_release_assets; use a new version")
-    # The repository setting itself is readable only with Administration:read,
-    # which no workflow token carries. Immutability is proven on the release
-    # object instead: an existing release must report immutable == true, and
-    # --finalized denies downstream publication until the published one does.
+    status, setting = query(f"repos/{repository}/immutable-releases")
+    if status != 200 or not isinstance(setting, dict) or not isinstance(setting.get("enabled"), bool):
+        raise ImmutabilityError(f"indeterminate: repository immutable-releases setting unavailable (HTTP {status})")
+    if setting["enabled"] is not True:
+        raise ImmutabilityError("repository immutable-releases setting is disabled")
+
     # Listing includes drafts visible to the credential, unlike lookup by tag.
     # Bound pagination; exhaustion is an error rather than guessed absence.
     for page in range(1, 101):

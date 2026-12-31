@@ -134,7 +134,8 @@ Each block merges into the minimum JSON. `project` and `channels` blocks add key
 
 - **JSON:** none. Binary archives come from `release_binaries` × `release_targets`. Wheels, sdists and npm tarballs come from their own blocks.
 - **Templates:** none.
-- **Setup:** immutable releases. No secret: `release.yml` uses `GITHUB_TOKEN` with `contents: write`.
+- **Setup:** enable immutable releases and add the repository secret `IMMUTABLE_RELEASES_READ_TOKEN` under **Settings → Secrets and variables → Actions**. Set it to a fine-grained token with read-only repository Administration access; the release workflows need it to inspect the setting because `GITHUB_TOKEN` cannot read it.
+- **Rotate:** before the token expires, create a replacement with the same permission, update the secret value, and confirm Release Preflight reports `immutable-releases: success`. Revoke the old token after the replacement is verified.
 - **Confirm:** `gh api repos/OWNER/REPO/releases/tags/v0.1.0 --jq '.immutable, [.assets[].name]'` prints `true` and lists every asset plus `checksums.txt`.
 
 ### PyPI and TestPyPI

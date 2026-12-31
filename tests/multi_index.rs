@@ -1,8 +1,11 @@
 #![cfg(feature = "render")]
+#[path = "common/dense_argument_scroll.rs"]
+mod dense_argument_scroll;
 #[path = "common/identifier_layout.rs"]
 mod identifier_layout;
 #[path = "common/strict_json.rs"]
 mod strict_json;
+use dense_argument_scroll::RULE;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
@@ -281,12 +284,28 @@ fn single_input_matches_track_a_except_identifier_layout() {
                 .join(format!("{pack}.html")),
         )
         .unwrap();
+        // #111 adds a card-local scrollport for dense argument tables. Keep
+        // the historical Track A comparison focused on its original projection.
+        let actual = std::str::from_utf8(&actual).unwrap();
+        let normalized = if pack == "cli-doc" {
+            actual.to_owned()
+        } else {
+            assert!(actual.contains(RULE), "{pack} rendered scroll rule");
+            actual.replace(&format!("{RULE}\n"), "")
+        };
         let normalized = identifier_layout::without_identifier_layout(
-            std::str::from_utf8(&actual).unwrap(),
+            &normalized,
             pack != "cli-doc",
             matches!(pack, "quarto-docs" | "fancytree-nav"),
         );
-        strict_json::assert_legacy_page(&normalized, std::str::from_utf8(&track_a).unwrap());
+        let track_a = std::str::from_utf8(&track_a).unwrap();
+        let track_a = if pack == "cli-doc" {
+            track_a.to_owned()
+        } else {
+            assert!(track_a.contains(RULE), "{pack} Track A scroll rule");
+            track_a.replace(&format!("{RULE}\n"), "")
+        };
+        strict_json::assert_legacy_page(&normalized, &track_a);
     }
 }
 

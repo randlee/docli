@@ -8,6 +8,9 @@ use docli::schema::CliModel;
 use docli::templates::{render_pack, resolve_pack, BundledPackId, TemplateRef, ThemeMap};
 use serde_json::Value;
 
+#[path = "common/dense_argument_scroll.rs"]
+mod dense_argument_scroll;
+
 const SECTION_MODEL: &str = r#"{
   "name":"demo",
   "description":"CLI sections",
@@ -243,10 +246,17 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
             html.contains("@media screen and (min-width:761px)"),
             "{id}: missing desktop-only column sizing"
         );
-        assert!(
-            html.contains(".docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}"),
-            "{id}: identifier cells do not size to their content"
-        );
+        if id == "cli-doc" {
+            assert!(
+                html.contains(".docli-section-table {table-layout:fixed}"),
+                "{id}: section identifiers use the bounded section-table layout"
+            );
+        } else {
+            assert!(
+                html.contains(".docli-argument-table td:nth-child(-n+3), .docli-section-table td:first-child {width:1%}"),
+                "{id}: identifier cells do not size to their content"
+            );
+        }
         assert!(
             html.contains("width:max-content; max-width:24ch; white-space:normal; overflow-wrap:normal; word-break:normal"),
             "{id}: missing 24ch identifier cap or token-preserving wrap"
@@ -264,4 +274,85 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
         assert!(html.contains("function identifierCell(text)"), "{id}");
         assert!(html.contains("span.append(el(\"wbr\"))"), "{id}");
     }
+}
+
+#[test]
+fn dense_argument_tables_are_scrollable_inside_their_cards() {
+    let model: CliModel = serde_json::from_slice(
+        &fs::read(repo_path("tests/fixtures/layout-synth4-model.json"))
+            .expect("read synth4 argument layout fixture"),
+    )
+    .expect("parse synth4 argument layout fixture");
+
+    for (id, reference) in [
+        ("default", TemplateRef::bundled(BundledPackId::Default)),
+        (
+            "quarto-docs",
+            TemplateRef::dir(repo_path("templates/html/quarto-docs")),
+        ),
+        (
+            "fancytree-nav",
+            TemplateRef::dir(repo_path("templates/html/fancytree-nav")),
+        ),
+    ] {
+        let pack = resolve_pack(&reference).unwrap_or_else(|err| panic!("{id}: {err}"));
+        let html = render_pack(
+            &pack,
+            &model,
+            &ThemeMap::new(),
+            &docli::templates::RenderContext::default(),
+        )
+        .unwrap_or_else(|err| panic!("{id}: {err}"));
+        assert!(
+            html.contains("table.className = \"docli-argument-table\""),
+            "{id} argument-table renderer"
+        );
+        assert!(
+            html.contains("v-with-very-long-key-and-equals-sign-beyond-cap"),
+            "{id} dense value name"
+        );
+        assert!(html.contains("CONFIGURATION"), "{id} ordinary value name");
+        assert!(
+            html.contains(dense_argument_scroll::RULE),
+            "{id} scroll rule"
+        );
+        assert!(
+            html.contains("@media screen and (min-width:761px) and (max-width:1240px) {\n  .docli-argument-table td:nth-child(3) .docli-identifier {width:min-content; min-width:0; max-width:16ch}"),
+            "{id} value names retain a readable minimum width"
+        );
+        let css = pack
+            .style_template
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let scroll_rule = css
+            .find(dense_argument_scroll::RULE)
+            .unwrap_or_else(|| panic!("{id} dense argument card must contain horizontal overflow"));
+        let first_media = css.find("@media screen").expect("screen media query");
+        assert!(
+            scroll_rule < first_media,
+            "{id} argument card overflow must apply at desktop stress widths"
+        );
+    }
+}
+
+#[test]
+fn cli_doc_options_use_stacked_wrappable_cards() {
+    let model: CliModel = serde_json::from_slice(
+        &fs::read(repo_path("tests/fixtures/layout-synth4-model.json"))
+            .expect("read synth4 argument layout fixture"),
+    )
+    .expect("parse synth4 argument layout fixture");
+    let pack = resolve_pack(&TemplateRef::dir(repo_path("templates/html/cli-doc")))
+        .expect("resolve cli-doc pack");
+    let html = render_pack(
+        &pack,
+        &model,
+        &ThemeMap::new(),
+        &docli::templates::RenderContext::default(),
+    )
+    .expect("render cli-doc pack");
+    assert!(html.contains("option-card"));
+    assert!(!html.contains("table.className = \"docli-argument-table\""));
+    assert!(html.contains(".option-card{overflow-wrap:anywhere;"));
 }

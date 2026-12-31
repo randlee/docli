@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verify generated site-{default,quarto-docs,fancytree-nav}/{camera,discover,layout-stress}.html.
+// Verify generated site-{default,quarto-docs,fancytree-nav}/{camera,discover,layout-stress,synth4}.html.
 // Usage: NODE_PATH=/path/to/node_modules DOCLI_CHROME=/path/to/chrome \
 //   node scripts/check-argument-layout.cjs /path/to/sites-root
 //   node scripts/check-argument-layout.cjs --cli /path/to/generated-site [route]
@@ -20,6 +20,12 @@ const widths = process.env.DOCLI_LAYOUT_WIDTHS
   ? process.env.DOCLI_LAYOUT_WIDTHS.split(",").map(Number)
   : defaultWidths;
 if (widths.some(width => !Number.isInteger(width) || width < 761)) throw new Error("Invalid desktop width");
+// #107 intentionally caps unbreakable identifiers in section cells and lets
+// those cells scroll. These exact fixture values exercise that contract.
+const allowedScrollableSectionIdentifiers = new Set([
+  "DOCLI_EXTREMELY_LONG_ENVIRONMENT_VARIABLE_NAME_FOR_LAYOUT_TESTING",
+  "DOCLI.LAYOUT_STRESS_ERROR_CODE_WITH_LONG_SUFFIX",
+]);
 
 (async () => {
   const options = {headless: true};
@@ -29,7 +35,7 @@ if (widths.some(width => !Number.isInteger(width) || width < 761)) throw new Err
   try {
     for (const pack of ["default", "quarto-docs", "fancytree-nav"]) {
       for (const width of widths) {
-        for (const model of ["camera", "discover", "layout-stress"]) {
+        for (const model of ["camera", "discover", "layout-stress", "synth4"]) {
           const url = pathToFileURL(path.join(root, `site-${pack}`, `${model}.html`)).href;
           const page = await browser.newPage({viewport: {width, height: 1000}});
           try {
@@ -76,7 +82,8 @@ if (widths.some(width => !Number.isInteger(width) || width < 761)) throw new Err
                 descriptionText.selectNodeContents(description);
                 const descriptionSpare = Math.max(0, description.clientWidth - descriptionText.getBoundingClientRect().width - 2);
                 return {cellCount: allCells.length, pageWidth: document.documentElement.scrollWidth, descriptionSpare,
-                  cardWidth: card.clientWidth, cardScrollWidth: card.scrollWidth, tableWidth: table.offsetWidth,
+                  cardWidth: card.clientWidth, cardScrollWidth: card.scrollWidth,
+                  cardOverflowX: getComputedStyle(card).overflowX, tableWidth: table.offsetWidth,
                   crossesCard: tableBox.right > cardBox.right + 0.5 || tableBox.left < cardBox.left - 0.5,
                   clipped, clippedIdentifiers, headerOverlap, headerOutside, names, sections, choices, defaults};
               });
@@ -85,7 +92,7 @@ if (widths.some(width => !Number.isInteger(width) || width < 761)) throw new Err
               tables++; cells += result.cellCount;
               sectionTables += result.sections.length;
               containedIdentifiers += result.sections.reduce((count, section) => count + section.contained.length, 0);
-              const badSections = result.sections.filter(section => section.tableWidth > section.cardWidth || section.cardScrollWidth > section.cardWidth || section.crossesCard || section.clipped.length || section.contained.some(text => text !== "DOCLI_EXTREMELY_LONG_ENVIRONMENT_VARIABLE_NAME_FOR_LAYOUT_TESTING" && text !== "DOCLI.LAYOUT_STRESS_ERROR_CODE_WITH_LONG_SUFFIX"));
+              const badSections = result.sections.filter(section => section.tableWidth > section.cardWidth || section.cardScrollWidth > section.cardWidth || section.crossesCard || section.clipped.length || section.contained.some(text => !allowedScrollableSectionIdentifiers.has(text)));
               if (badSections.length) throw new Error(JSON.stringify({pack, width, model, anchor, badSections}));
               if (model === "layout-stress" && anchor === "layout-stress") {
                 const expected = ["json", "text", "yaml", "pretty-print", "html", "csv", "raw-data", "structured-output"];
@@ -96,7 +103,14 @@ if (widths.some(width => !Number.isInteger(width) || width < 761)) throw new Err
                 stressChecks++;
               }
               const unexpectedlyWrapped = width >= 1440 && result.names.filter(name => name.lines > 1 && name.intrinsicWidth <= name.maxWidth + 0.5 && name.intrinsicWidth <= name.availableWidth + result.descriptionSpare);
-              if (result.pageWidth > width || result.tableWidth > result.cardWidth || result.cardScrollWidth > result.cardWidth || result.crossesCard || result.clipped.length || result.clippedIdentifiers.length || result.headerOverlap || result.headerOutside.length || (unexpectedlyWrapped && unexpectedlyWrapped.length)) {
+              const scrollContainedOverflow = result.cardOverflowX === "auto"
+                && result.cardScrollWidth > result.cardWidth
+                && result.pageWidth <= width;
+              const expectedSynth4Scroll = model === "synth4" && width >= 1440
+                && (pack === "quarto-docs" || pack === "fancytree-nav")
+                && anchor === "synth4";
+              const tableExceedsCard = result.tableWidth > result.cardWidth || result.cardScrollWidth > result.cardWidth || result.crossesCard;
+              if ((expectedSynth4Scroll && !scrollContainedOverflow) || result.pageWidth > width || (tableExceedsCard && !scrollContainedOverflow) || result.clipped.length || result.clippedIdentifiers.length || result.headerOverlap || result.headerOutside.length || (unexpectedlyWrapped && unexpectedlyWrapped.length)) {
                 throw new Error(JSON.stringify({pack, width, model, anchor, ...result, unexpectedlyWrapped}));
               }
             }
