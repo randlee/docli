@@ -1,0 +1,86 @@
+{
+  "name": "synth4",
+  "description": "Dense arguments, values, defaults, choices, environment names, and error codes stress all reference columns.",
+  "usage": "synth4 [OPTIONS] <positional-with-forty-three-characters-long>",
+  "arguments": [
+    {
+      "name": "positional-with-forty-three-characters-long",
+      "help": "A dense positional with five distinct hyphenated choices.",
+      "required": true,
+      "choices": [
+        "first-choice",
+        "second-choice",
+        "third-choice",
+        "fourth-choice",
+        "fifth-choice"
+      ]
+    }
+  ],
+  "options": [
+    {
+      "name": "long-option-key-with-no-room-left-for-the-next-column",
+      "long": "--long-option-key-with-no-room-left-for-the-next-column",
+      "short": "-k",
+      "value_name": "VALUE-NAME-WITH-A-LONG-HYPHENATED-SUFFIX-1234567890",
+      "help": "A deliberately long description that exercises the final table column at the same time.",
+      "required": true,
+      "default_value": "DEFAULT_WITH_UNDERSCORES_AND_NO_NATURAL_BREAKPOINTS_12345678901234567890",
+      "choices": [
+        "first-choice",
+        "second-choice",
+        "third-choice",
+        "fourth-choice",
+        "fifth-choice",
+        "sixth-choice",
+        "seventh-choice",
+        "eighth-choice",
+        "ninth-choice",
+        "tenth-choice"
+      ]
+    },
+    {
+      "name": "k",
+      "long": "--k=v-with-very-long-key-and-equals-sign-beyond-cap",
+      "value_name": "A|B|C|D|E|F|G|H|I|J",
+      "help": "The combined dense row used by the issue 111 regression fixture.",
+      "required": true,
+      "default_value": "DEFAULT_VALUE_WITH_LONG_CONTENT_1234567890",
+      "choices": [
+        "a-b",
+        "c-d"
+      ]
+    }
+  ],
+  "sections": {
+    "environment": [
+      {
+        "name": "DOCLI_LONG_HYPHENATED_ENVIRONMENT_NAME_FOR_SYNTH4_ALPHA",
+        "description": "Controls the selected output mode.",
+        "option": "--output-mode"
+      },
+      {
+        "name": "DOCLI_LONG_HYPHENATED_ENVIRONMENT_NAME_FOR_SYNTH4_BRAVO",
+        "description": "Sets the default path.",
+        "option": "--path"
+      },
+      {
+        "name": "DOCLI_LONG_HYPHENATED_ENVIRONMENT_NAME_FOR_SYNTH4_CHARLIE",
+        "description": "Enables strict validation.",
+        "option": "--strict"
+      }
+    ],
+    "exit_codes": [],
+    "error_codes": [
+      {
+        "code": "DOCLI.LAYOUT-STRESS-ERROR-CODE-WITH-A-LONG-HYPHENATED-SUFFIX",
+        "meaning": "A long hyphenated error code remains breakable.",
+        "exit_code": 1
+      },
+      {
+        "code": "DOCLI.LAYOUT-STRESS-ANOTHER-LONG-HYPHENATED-CODE",
+        "meaning": "A second long error code for reference table layout.",
+        "exit_code": 2
+      }
+    ]
+  }
+}

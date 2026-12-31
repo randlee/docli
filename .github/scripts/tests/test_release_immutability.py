@@ -13,20 +13,43 @@ from release_immutability import ImmutabilityError, api, check
 from test_install import INSTALL
 
 
-def query_for(releases=None):
+def query_for(releases=None, *, setting=True):
     def query(path):
-        assert "immutable-releases" not in path, "repository setting needs Administration:read; never read it"
+        if path == "repos/owner/repo/immutable-releases":
+            return 200, {"enabled": setting}
+        assert path.startswith("repos/owner/repo/releases?")
         return 200, releases or []
     return query
 
 
-def test_repository_setting_is_never_read():
+def test_repository_setting_must_be_enabled_before_release_inventory():
     calls = []
     def query(path):
         calls.append(path)
+        if path == "repos/owner/repo/immutable-releases":
+            return 200, {"enabled": True}
         return 200, []
     assert check("owner/repo", "v1.2.3", query=query)["release_state"] == "absent"
-    assert calls == ["repos/owner/repo/releases?per_page=100&page=1"]
+    assert calls == [
+        "repos/owner/repo/immutable-releases",
+        "repos/owner/repo/releases?per_page=100&page=1",
+    ]
+
+
+@pytest.mark.parametrize("setting", [False, None, "true"])
+def test_disabled_or_unknown_repository_setting_fails_closed(setting):
+    with pytest.raises(ImmutabilityError, match="repository immutable-releases setting"):
+        check("owner/repo", "v1.2.3", query=query_for(setting=setting))
+
+
+def test_unreadable_repository_setting_fails_before_release_inventory():
+    calls = []
+    def query(path):
+        calls.append(path)
+        return 403, None
+    with pytest.raises(ImmutabilityError, match="setting unavailable"):
+        check("owner/repo", "v1.2.3", query=query)
+    assert calls == ["repos/owner/repo/immutable-releases"]
 
 
 @pytest.mark.parametrize("release,state", [
@@ -61,13 +84,20 @@ def test_inventory_error_not_absence_and_pagination_finds_existing_release():
     calls = []
     def query(path):
         calls.append(path)
+        if path == "repos/owner/repo/immutable-releases":
+            return 200, {"enabled": True}
         if path.endswith("&page=1"):
             return 200, [{"tag_name": "v0.0.1"}] * 100
         return 200, [{"tag_name": "v1.2.3", "draft": False, "immutable": True}]
     assert check("owner/repo", "v1.2.3", query=query)["release_state"] == "immutable"
-    assert len(calls) == 2
+    assert len(calls) == 3
+
+    def unreadable_inventory(path):
+        if path == "repos/owner/repo/immutable-releases":
+            return 200, {"enabled": True}
+        return 403, None
     with pytest.raises(ImmutabilityError, match="inventory unavailable"):
-        check("owner/repo", "v1.2.3", query=lambda _: (403, None))
+        check("owner/repo", "v1.2.3", query=unreadable_inventory)
 
 
 def test_api_transport_is_bounded_read_only_and_does_not_echo_failure_body():
@@ -97,7 +127,10 @@ def test_shared_workflow_admission_and_finalization_order():
     assert steps[-1].get("continue-on-error", False) is False
     preflight = yaml.safe_load((root / "release-preflight.yml").read_text())["jobs"]["preflight"]["steps"]
     prerequisite = next(s for s in preflight if s.get("id") == "immutable_releases")
-    assert prerequisite["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert prerequisite["env"]["GH_TOKEN"] == "${{ secrets.IMMUTABLE_RELEASES_READ_TOKEN }}"
+    for step in [*gate, *steps]:
+        if "release_immutability.py" in step.get("run", ""):
+            assert step["env"]["GH_TOKEN"] == "${{ secrets.IMMUTABLE_RELEASES_READ_TOKEN }}"
     summary = preflight[-1]
     assert summary["env"]["IMMUTABLE_RELEASES"] == "${{ steps.immutable_releases.outcome }}"
     assert 'record immutable-releases "${IMMUTABLE_RELEASES}"' in summary["run"]

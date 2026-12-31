@@ -281,12 +281,22 @@ fn single_input_matches_track_a_except_identifier_layout() {
                 .join(format!("{pack}.html")),
         )
         .unwrap();
+        // #111 adds a card-local scrollport for dense argument tables. Keep
+        // the historical Track A comparison focused on its original projection.
+        let normalized = std::str::from_utf8(&actual).unwrap().replace(
+            ".card:has(> .docli-argument-table) { overflow-x: auto; }\n",
+            "",
+        );
         let normalized = identifier_layout::without_identifier_layout(
-            std::str::from_utf8(&actual).unwrap(),
+            &normalized,
             pack != "cli-doc",
             matches!(pack, "quarto-docs" | "fancytree-nav"),
         );
-        strict_json::assert_legacy_page(&normalized, std::str::from_utf8(&track_a).unwrap());
+        let track_a = std::str::from_utf8(&track_a).unwrap().replace(
+            ".card:has(> .docli-argument-table) { overflow-x: auto; }\n",
+            "",
+        );
+        strict_json::assert_legacy_page(&normalized, &track_a);
     }
 }
 

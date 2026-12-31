@@ -155,6 +155,12 @@ fn contract_golden_diff_is_limited_to_see_also_and_identifier_layout() {
     );
 
     let before = strip_json_payload(&before, "docli-data");
+    // #111 adds a card-local scrollport for unusually dense argument tables;
+    // keep this historical e.8 comparison focused on the e.8 projection delta.
+    let after = after.replace(
+        ".card:has(> .docli-argument-table) { overflow-x: auto; }\n",
+        "",
+    );
     let after = strip_json_payload(
         &identifier_layout::without_identifier_layout(&after, true, false),
         "docli-data",

@@ -265,3 +265,54 @@ fn identifier_columns_have_content_sizing_and_bounded_wrapping() {
         assert!(html.contains("span.append(el(\"wbr\"))"), "{id}");
     }
 }
+
+#[test]
+fn dense_argument_tables_are_scrollable_inside_their_cards() {
+    let model: CliModel = serde_json::from_slice(
+        &fs::read(repo_path("tests/fixtures/layout-synth4-model.json"))
+            .expect("read synth4 argument layout fixture"),
+    )
+    .expect("parse synth4 argument layout fixture");
+
+    for (id, reference) in [
+        ("default", TemplateRef::bundled(BundledPackId::Default)),
+        (
+            "quarto-docs",
+            TemplateRef::dir(repo_path("templates/html/quarto-docs")),
+        ),
+        (
+            "fancytree-nav",
+            TemplateRef::dir(repo_path("templates/html/fancytree-nav")),
+        ),
+    ] {
+        let pack = resolve_pack(&reference).unwrap_or_else(|err| panic!("{id}: {err}"));
+        let html = render_pack(
+            &pack,
+            &model,
+            &ThemeMap::new(),
+            &docli::templates::RenderContext::default(),
+        )
+        .unwrap_or_else(|err| panic!("{id}: {err}"));
+        assert!(
+            html.contains("table.className = \"docli-argument-table\""),
+            "{id} argument-table renderer"
+        );
+        assert!(
+            html.contains("v-with-very-long-key-and-equals-sign-beyond-cap"),
+            "{id} dense value name"
+        );
+        let css = pack
+            .style_template
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let scroll_rule = css
+            .find(".card:has(> .docli-argument-table) { overflow-x: auto; }")
+            .unwrap_or_else(|| panic!("{id} dense argument card must contain horizontal overflow"));
+        let first_media = css.find("@media screen").expect("screen media query");
+        assert!(
+            scroll_rule < first_media,
+            "{id} argument card overflow must apply at desktop stress widths"
+        );
+    }
+}
